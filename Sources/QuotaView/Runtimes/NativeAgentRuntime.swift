@@ -38,16 +38,11 @@ final class NativeAgentRuntime: ObservableObject {
     private var antigravity: AntigravityAgentAdapter?
     private lazy var hook = GenericHookAgentAdapter(context: context, devin: devin, antigravity: antigravity, openCode: openCode, dsh: dsh)
 
-    var devinInteractive: Bool { devin?.interactive == true }
-    private var dshInteractive: Bool {
-        preferences.dshInteractiveApprovals && preferences.codexActivityIslandEnabled && !preferences.codexIslandPrivacy
+    var canHandleIslandRequests: Bool {
+        preferences.allowsIslandInteraction(for: provider) && (status == .waiting || status == .connected)
     }
     typealias AnswerNativeQuestion = @MainActor (AntigravityDesktopApproval.Card, String, () -> Bool) async -> Bool
     private var openCode: OpenCodeInteractionAdapter?
-    private var openCodeInteractive: Bool {
-        provider == .openCode && preferences.openCodeInteractionsEnabled &&
-            preferences.codexActivityIslandEnabled && !preferences.codexIslandPrivacy
-    }
     private var dsh: DSHInteractionAdapter?
 
     init(provider: IslandAgentProvider, preferences: AppPreferences, island: IslandSession, defaults: UserDefaults, installer suppliedInstaller: NativeAgentInstaller? = nil,
@@ -71,7 +66,7 @@ final class NativeAgentRuntime: ObservableObject {
         }
         if provider == .openCode {
             openCode = OpenCodeInteractionAdapter(model: island.model, bridge: bridge) { [weak self] key in
-                guard let self, context.running, context.listening, enabled, openCodeInteractive,
+                guard let self, context.running, context.listening, preferences.allowsIslandInteraction(for: .openCode),
                       let session = context.sessions[key], session.active, session.parent == nil,
                       let turn = session.turn, let nativeTurn = session.nativeTurn, let epoch = session.epoch
                 else { return nil }
@@ -91,7 +86,7 @@ final class NativeAgentRuntime: ObservableObject {
         }
         if provider == .dsh {
             dsh = DSHInteractionAdapter(model: island.model, bridge: bridge, home: installer.home,
-                isInteractive: { [weak self] in self?.dshInteractive == true },
+                isInteractive: { [weak self] in self?.preferences.allowsIslandInteraction(for: .dsh) == true },
                 currentTurn: { [weak self] key in
                     guard let self, context.running, context.listening, enabled, let session = context.sessions[key], session.active,
                           let turn = session.turn else { return nil }
@@ -143,11 +138,12 @@ final class NativeAgentRuntime: ObservableObject {
     }
     private func reconcile(force: Bool = false) {
         antigravity?.refreshApprovalMonitor()
-        if let dsh, !enabled || !dshInteractive { dsh.releaseAll() }
-        if !openCodeInteractive {
+        let interactive = preferences.allowsIslandInteraction(for: provider)
+        if !interactive {
+            dsh?.releaseAll()
             openCode?.closeAll()
+            devin?.closeAll()
         }
-        if !devinInteractive { devin?.closeAll() }
         if preferences.codexIslandPrivacy {
             for (key, session) in context.sessions where session.terminalBinding != nil {
                 if let id = session.terminalBinding { ClaudeTerminalNavigation.bind(nil, to: id) }
@@ -156,7 +152,6 @@ final class NativeAgentRuntime: ObservableObject {
                 context.publishMetadata(key)
             }
         }
-        let interactive = openCodeInteractive || devinInteractive || (provider == .dsh && dshInteractive)
         if context.running, enabled, context.listening, provider == .openCode || provider.isDevin || provider == .dsh, approvalRouteEnabled != interactive {
             do {
                 try installer.writeRoute(interactiveApprovals: interactive)

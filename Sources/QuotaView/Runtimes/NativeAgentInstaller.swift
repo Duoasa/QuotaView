@@ -61,11 +61,39 @@ struct NativeAgentInstaller: Sendable {
 
     enum Failure: Error { case missingInstallation, invalidConfiguration, configurationChanged, missingHelper, listenerUnavailable }
 
+    private struct Route: Codable, Equatable {
+        let version: Int
+        let socketPath: String
+        let authenticationToken: String
+        let interactiveApprovals: Bool
+        let agentProvider: String
+    }
+
+    private func routeConfiguration(interactiveApprovals: Bool) -> Route {
+        let supportsReplies = provider == .openCode || provider.isDevin || provider == .dsh
+        return Route(version: 1, socketPath: socketURL.path, authenticationToken: authenticationToken,
+                     interactiveApprovals: supportsReplies && interactiveApprovals, agentProvider: provider.rawValue)
+    }
+
     func writeRoute(interactiveApprovals: Bool) throws {
-        let fields: [String: Any] = ["version": 1, "socketPath": socketURL.path,
-            "authenticationToken": authenticationToken, "interactiveApprovals": (provider == .openCode || provider.isDevin || provider == .dsh) && interactiveApprovals,
-            "agentProvider": provider.rawValue]
-        try privateWrite(JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys]), to: route)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        try privateWrite(encoder.encode(routeConfiguration(interactiveApprovals: interactiveApprovals)), to: route)
+    }
+
+    /// On-demand settings check of this runtime's generated route and local listener.
+    func hasInteractiveRoute() -> Bool {
+        var info = stat()
+        guard lstat(socketURL.path, &info) == 0, info.st_mode & S_IFMT == S_IFSOCK, info.st_uid == getuid() else { return false }
+        let fd = Darwin.open(route.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        defer { Darwin.close(fd) }
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
+              info.st_mode & 0o077 == 0, info.st_size > 0, info.st_size <= 65_536 else { return false }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
+        guard let data = try? file.read(upToCount: 65_537), data.count <= 65_536,
+              let stored = try? JSONDecoder().decode(Route.self, from: data) else { return false }
+        return stored.interactiveApprovals && stored == routeConfiguration(interactiveApprovals: true)
     }
 
     /// Returns the homes configured during this pass. The ledger also remembers

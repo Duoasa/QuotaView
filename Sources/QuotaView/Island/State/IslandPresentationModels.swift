@@ -201,12 +201,15 @@ enum IslandAgentProvider: String, CaseIterable, Equatable, Sendable {
         switch self { case .codex: "Codex"; case .claudeCode: "Claude Code"; case .dsh: "DSH"; case .kimiCode: "Kimi Code"; case .cursor: "Cursor"; case .geminiCLI: "Gemini CLI"; case .antigravity: "Antigravity"; case .openCode: "OpenCode"; case .copilotCLI: "GitHub Copilot CLI"; case .devinDesktop: "Devin Desktop"; case .devinCLI: "Devin CLI" }
     }
 }
-enum IslandConfirmationDecision: Equatable { case allowOnce, reject, skipQuestion, reply(IslandApprovalJSON) }
+enum IslandConfirmationDecision: Equatable { case allowOnce, reject, skipQuestion, reply(IslandApprovalJSON), sendVisibleCodexQuestion(IslandApprovalJSON) }
 struct IslandConfirmation: Identifiable, Equatable {
     enum Phase: Equatable {
-        case ready, submitting(IslandConfirmationDecision), sent, resultUnknown, resolved
+        case ready, submitting(IslandConfirmationDecision), awaitingQuestionReceipt, sent, resultUnknown, resolved
         case failed(IslandConfirmationDecision, IslandDetailText)
         var canSubmit: Bool { switch self { case .ready, .failed: true; default: false } }
+    }
+    var showsOriginalQuestionAction: Bool {
+        provider == .codex && protocolRequest?.kind == .questions && !canRespond
     }
     var id = UUID(); var question: IslandDetailText; var impact: IslandDetailText
     var resumeOperation = IslandDetailText(""); var phase: Phase = .ready
@@ -225,7 +228,7 @@ struct IslandTaskDetailData: Equatable {
     var conversationURL: URL? {
         if let nativeConversation, nativeConversation.provider == provider { return nativeConversation.url }
         guard provider == .codex, let desktopThreadID else { return nil }
-        return URL(string: "codex://threads/\(desktopThreadID.uuidString.lowercased())")
+        return CodexDesktopQuestionInput.conversationURL(for: desktopThreadID)
     }
     var visibleEntries: [IslandTraceEntry] { entries }
     // Older native protocols omit phase. Use their last assistant message only

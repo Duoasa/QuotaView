@@ -1,6 +1,7 @@
 import Foundation
 import ApplicationServices
 import SQLite3
+import SwiftUI
 import XCTest
 @testable import QuotaView
 @testable import QuotaViewCore
@@ -28,7 +29,7 @@ final class LocalAsyncReplySettlementSmokeTests: XCTestCase {
         return try XCTUnwrap(CodexLocalPublicContent.decode(line, sessionHash: session,
             activeTurnHash: CodexActivityPrivacy.hashIdentifier(turn)))
     }
-    private func acceptedReply(source: String = "call-fixture", questions: [(Int, String)], turn: String = "turn") throws -> CodexLocalPublicContent {
+    private func acceptedReply(source: String = "call-fixture", questions: [(Int, String)], turn: String = "turn", sessionHash: String? = nil) throws -> CodexLocalPublicContent {
         let values: [[String: String]] = try questions.map { index, title in
             let id = String(decoding: try JSONSerialization.data(withJSONObject: ["request_user_input_async", source, index],
                 options: [.withoutEscapingSlashes]), as: UTF8.self)
@@ -39,7 +40,7 @@ final class LocalAsyncReplySettlementSmokeTests: XCTestCase {
             + "\n" + CodexDesktopRequestProjector.asyncReplyClosingTag
         let line = try CodexDesktopIPCClientTests.data(["type": "response_item", "payload": [
             "type": "message", "role": "user", "content": [["type": "input_text", "text": text]]]])
-        return try XCTUnwrap(CodexLocalPublicContent.decode(line, sessionHash: session,
+        return try XCTUnwrap(CodexLocalPublicContent.decode(line, sessionHash: sessionHash ?? session,
             activeTurnHash: CodexActivityPrivacy.hashIdentifier(turn)))
     }
     private func nativeItem(source: String = "call-fixture", titles: [String]) -> [String: Any] {
@@ -203,7 +204,7 @@ final class LocalAsyncReplySettlementSmokeTests: XCTestCase {
         let target = try XCTUnwrap(model.nativeQuestionTargets([.init(threadID: rawID, sessionHash: session, sessionKind: .user)]).first)
         let element = AXUIElementCreateApplication(getpid())
         func card(_ target: CodexDesktopQuestionInput.Target) -> CodexDesktopQuestionInput.Card {
-            .init(target: target, window: element, form: element, editor: element, send: element)
+            .init(target: target, window: element, form: element, editor: element, send: element, options: [])
         }
         model.respond = { _, _ in XCTFail("Drafts must not send") }
         model.responseCapability = { $0.nativeQuestionCard != nil }
@@ -221,10 +222,141 @@ final class LocalAsyncReplySettlementSmokeTests: XCTestCase {
         for answer in ["A", "自己的回答"] {
             let result = IslandApprovalJSON.object(["answers": .object([question.id: .object(["answers": .array([.string(answer)])])])])
             XCTAssertTrue(wire.permits(result))
+            model.submit(model.tasks[0].id, requestID: request.id, decision: .reply(result))
+            XCTAssertEqual(model.tasks[0].requests[0].value.phase, .ready, "Even mounted forms need explicit navigation consent")
         }
         model.updateNativeQuestionCards([])
         XCTAssertFalse(model.tasks[0].requests[0].value.canRespond)
         XCTAssertEqual(model.tasks[0].requests[0].value.id, original.id)
+    }
+
+    func testOnlyForegroundConfirmationSendsOnceAndWaitsForReceipt() async throws {
+        let thread = UUID(), rawID = thread.uuidString.lowercased()
+        let session = CodexActivityPrivacy.hashIdentifier(rawID), turn = CodexActivityPrivacy.hashIdentifier("turn")
+        let model = IslandLiveStore()
+        model.receiveLegacy(.init(event: .userPromptSubmit, sessionHash: session, turnHash: turn,
+                                  sessionKind: .user, source: .appServer))
+        let args = #"{"questions":[{"title":"Choose?","options":["A","B"]}]}"#
+        func receive(_ call: String) throws {
+            let data = try CodexDesktopIPCClientTests.data(["type": "response_item", "payload": [
+                "type": "function_call", "name": "request_user_input_async", "call_id": call, "arguments": args]])
+            model.receiveLocalContent(try XCTUnwrap(CodexLocalPublicContent.decode(data, sessionHash: session, activeTurnHash: turn)))
+        }
+        try receive("call")
+        let identities = [CodexLocalRolloutThreadIdentity(threadID: rawID, sessionHash: session, sessionKind: .user)]
+        let target = try XCTUnwrap(model.nativeQuestionTargets(identities).first)
+        let el = AXUIElementCreateApplication(getpid())
+        let card = CodexDesktopQuestionInput.Card(target: target, window: el, form: el, editor: el, send: el, options: [])
+        var attempts = 0
+        model.responseCapability = { $0.nativeQuestionCard != nil }
+        model.respond = { wire, result in
+            XCTAssertEqual(wire.nativeQuestionCard, card)
+            XCTAssertEqual(model.nativeQuestionSubmission(for: card), .sendVisibleCodexQuestion(result))
+            attempts += 1
+            if attempts == 1 { throw CodexDesktopQuestionInput.PreparationError.differentDraft }
+        }
+        model.receiveThreadMetadata(.init(desktopThreadID: thread), identity: .init(sessionHash: session, turnHash: turn))
+        XCTAssertEqual(model.nativeQuestionTargets([]), [target])
+        model.updateNativeQuestionCards([])
+        XCTAssertFalse(model.tasks[0].requests[0].value.canRespond, "Knowing the background chat only permits navigation")
+        model.updateNativeQuestionCards([card])
+        let task = model.tasks[0], request = task.requests[0].value
+        var draft = IslandApprovalDraft()
+        func entry() -> IslandQuestionInteractionEntry {
+            .init(request: model.tasks[0].requests[0].value, draft: .init(get: { draft }, set: { draft = $0 }),
+                  onDecision: { model.submit(task.id, requestID: $0, decision: $1) })
+        }
+        let wire = try XCTUnwrap(request.protocolRequest), q = try XCTUnwrap(wire.questions.first)
+        XCTAssertTrue(entry().choose("A", questionID: q.id))
+        XCTAssertTrue(entry().choose("B", questionID: q.id))
+        let selected = try XCTUnwrap(draft.result(for: wire))
+        model.updateNativeQuestionCards([])
+        XCTAssertFalse(entry().confirm(), "Switching chats withdraws the editable card")
+        model.submit(task.id, requestID: request.id, decision: .sendVisibleCodexQuestion(selected))
+        XCTAssertEqual(attempts, 0)
+        model.updateNativeQuestionCards([card])
+        model.submit(task.id, requestID: request.id, decision: .reply(selected))
+        XCTAssertEqual(attempts, 0)
+        XCTAssertEqual(model.tasks[0].requests[0].value.phase, .ready)
+        XCTAssertTrue(entry().confirm())
+        XCTAssertFalse(entry().confirm())
+        await Task.yield()
+        XCTAssertEqual(attempts, 1)
+        guard case .failed = model.tasks[0].requests[0].value.phase else { return XCTFail("Expected a retryable preparation failure") }
+        XCTAssertTrue(entry().isSelected("B", questionID: q.id))
+        XCTAssertTrue(entry().chooseCustom(questionID: q.id))
+        XCTAssertTrue(entry().edit("B", questionID: q.id), "Typing an option label still uses the text path")
+        XCTAssertTrue(entry().confirm())
+        await Task.yield()
+        XCTAssertEqual(attempts, 2)
+        XCTAssertEqual(model.tasks[0].requests[0].value.phase, .awaitingQuestionReceipt)
+        XCTAssertFalse(entry().confirm())
+        let sentAt = Date()
+        _ = model.display(english: true, remaining: nil, enabled: true, privacy: false, at: sentAt)
+        _ = model.display(english: true, remaining: nil, enabled: true, privacy: false, at: sentAt.addingTimeInterval(6))
+        model.updateSharedQuestionCapabilities(handles: [])
+        XCTAssertEqual(model.tasks[0].requests[0].value.phase, .resultUnknown)
+        XCTAssertFalse(model.tasks[0].requests[0].value.canRespond)
+        XCTAssertFalse(entry().confirm())
+        XCTAssertEqual(attempts, 2)
+        try receive("other-call")
+        XCTAssertTrue(model.nativeQuestionTargets(identities).isEmpty, "Identical concurrent prompts cannot identify a native card")
+        model.receiveLocalContent(try acceptedReply(source: "call", questions: [(0, "Choose?")], sessionHash: session))
+        XCTAssertFalse(model.tasks[0].requests.contains { $0.value.id == request.id })
+        XCTAssertEqual(model.tasks[0].requests.count, 1, "A late receipt leaves the other call pending")
+        XCTAssertEqual(attempts, 2, "Receipt processing cannot click again")
+    }
+
+    func testSendRequiresStableHitsAndStopsWhenTheQuestionChanges() async throws {
+        var samples = [false, true, false, true, true]
+        try await CodexDesktopQuestionInput.waitForSendButton { samples.removeFirst() }
+        XCTAssertTrue(samples.isEmpty)
+        var checks = 0
+        do {
+            try await CodexDesktopQuestionInput.waitForSendButton {
+                checks += 1
+                if checks == 2 { throw CodexDesktopQuestionInput.PreparationError.cardUnavailable }
+                return true
+            }
+            XCTFail("Switching away must stop the send")
+        } catch CodexDesktopQuestionInput.PreparationError.cardUnavailable { }
+        XCTAssertEqual(checks, 2)
+        do {
+            try await CodexDesktopQuestionInput.waitForSendButton { false }
+            XCTFail("A covered button cannot authorize a click")
+        } catch CodexDesktopQuestionInput.PreparationError.sendUnavailable { }
+    }
+
+    func testCanonicalOptionOrExactTextCanAuthorizeSendOnTheOriginalForm() throws {
+        let choices = ["樱桃", "柚子", "蓝莓"]
+        typealias Draft = CodexDesktopQuestionInput.DraftState
+        XCTAssertEqual(try Draft(answer: "蓝莓", text: "", choices: choices, checked: []), .empty)
+        XCTAssertEqual(try Draft(answer: "蓝莓", text: "蓝莓", choices: choices, checked: []), .matchingText)
+        XCTAssertEqual(try Draft(answer: "蓝莓", text: "", choices: choices, checked: ["蓝莓"]), .matchingOption)
+        XCTAssertEqual(try Draft(answer: "自填", text: "自填", choices: [], checked: []), .matchingText)
+        XCTAssertThrowsError(try Draft(answer: "蓝莓", text: "", choices: choices, checked: ["柚子"]))
+        XCTAssertThrowsError(try Draft(answer: "蓝莓", text: "另一条草稿", choices: choices, checked: ["蓝莓"]))
+        XCTAssertThrowsError(try Draft(answer: "蓝莓", text: "", choices: choices, checked: ["蓝莓", "樱桃"]))
+        XCTAssertThrowsError(try Draft(answer: "蓝莓", text: "蓝莓", choices: choices + ["蓝莓"], checked: []))
+    }
+
+    func testUnavailableRadioValueDoesNotHideAVerifiedDraft() throws {
+        typealias Draft = CodexDesktopQuestionInput.DraftState
+        let choices = ["钢琴", "吉他", "小提琴"]
+        XCTAssertNil(CodexDesktopQuestionInput.checkedFlag(nil))
+        XCTAssertNil(CodexDesktopQuestionInput.checkedFlag("unknown" as CFString))
+        XCTAssertEqual(CodexDesktopQuestionInput.checkedFlag("false" as CFString), false)
+        XCTAssertEqual(CodexDesktopQuestionInput.checkedFlag(NSNumber(value: true)), true)
+        XCTAssertEqual(try Draft(answer: "小提琴", text: "", choices: choices, checked: [],
+                                 fullyReadable: false, sendEnabled: false), .empty)
+        XCTAssertEqual(try Draft(answer: "小提琴", text: "小提琴", choices: choices, checked: [],
+                                 fullyReadable: false, sendEnabled: true), .matchingText)
+        XCTAssertEqual(try Draft(answer: "小提琴", text: "", choices: choices, checked: ["小提琴"],
+                                 fullyReadable: false, sendEnabled: true), .matchingOption)
+        XCTAssertEqual(try Draft(answer: "小提琴", text: "", choices: choices, checked: [],
+                                 fullyReadable: false, sendEnabled: true), .unreadable)
+        XCTAssertThrowsError(try Draft(answer: "小提琴", text: "", choices: choices, checked: ["吉他"],
+                                       fullyReadable: false, sendEnabled: true))
     }
 
     func testNativeQuestionMatchesCompleteRenderedMarkdown() {

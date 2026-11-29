@@ -297,6 +297,7 @@ struct SettingsView: View {
                 connectionSettings(
                     selected: navigation.current.agent,
                     openAgent: { navigation.visit(.agent($0)) },
+                    openPrivacySettings: { navigation.visit(.page(.general)) },
                     detailsExpanded: $codexConnectionDetailsExpanded
                 ).environment(\.settingsDetailIconSize, SettingsLayoutMetrics.agentIconSize)
             case .proxy: proxySettings($proxyDraft: $proxyDraft, $proxySaveFailure: $proxySaveFailure)

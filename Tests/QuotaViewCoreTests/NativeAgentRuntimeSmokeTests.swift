@@ -304,6 +304,7 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let prefs = AppPreferences(defaults: defaults), island = IslandSession()
+        prefs.codexActivityIslandEnabled = false
         let helper = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QV_NATIVE_HELPER"] ?? FileManager.default.currentDirectoryPath + "/.build/debug/QuotaViewActivityHook")
         let installer = NativeAgentInstaller(provider: .antigravity, socketURL: root.appendingPathComponent("hook.sock"), authenticationToken: "fixture", homeOverride: home, supportOverride: root.appendingPathComponent("support"), helperOverride: helper)
         var nativeCard: AntigravityDesktopApproval.Card?
@@ -1199,7 +1200,7 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let preferences = AppPreferences(defaults: defaults), island = IslandSession()
         preferences.openCodeEnabled = true
-        preferences.codexActivityIslandEnabled = true
+        preferences.codexActivityIslandEnabled = false
         preferences.openCodeInteractionsEnabled = true
         let installer = NativeAgentInstaller(provider: .openCode, socketURL: root.appendingPathComponent("events.sock"),
             authenticationToken: "fixture", homeOverride: home, supportOverride: root.appendingPathComponent("support"),

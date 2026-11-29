@@ -222,9 +222,7 @@ final class IslandBoardState: ObservableObject {
     var maximumExpandedWidth: CGFloat { geometry.maximumExpandedWidth }
     var compactWidth: CGFloat { min(geometry.compactWidth, maximumExpandedWidth) }
     var expandedWidth: CGFloat {
-        // Approval has its own layout contract; only the task list and usage respond.
-        if approval != nil { return maximumExpandedWidth }
-        return geometry.expandedWidth(preferred: display?.expandedWidth ?? AppPreferences.IslandExpandedWidth.defaultValue)
+        geometry.expandedWidth(preferred: display?.expandedWidth ?? AppPreferences.IslandExpandedWidth.defaultValue)
     }
     var headerHeight: CGFloat { max(IslandVibeLayout.headerHeight, geometry.bandHeight) }
     var maximumApprovalViewportHeight: CGFloat {

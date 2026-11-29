@@ -155,6 +155,20 @@ final class IslandTaskScrollLink: ObservableObject {
     }
     @Published private(set) var bottomFade = BottomFade()
     private var metrics = Metrics()
+    private var pendingBottomFade: BottomFade?
+    // AppKit delivers scroll/detach notifications during SwiftUI layout. Publish
+    // only the latest mask on the next main-queue turn, including a final reset.
+    private func publishBottomFade(_ value: BottomFade) {
+        if pendingBottomFade != nil { pendingBottomFade = value; return }
+        guard bottomFade != value else { return }
+        pendingBottomFade = value
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let next = pendingBottomFade else { return }
+            pendingBottomFade = nil
+            if bottomFade != next { bottomFade = next }
+        }
+    }
+
     func attach(_ probe: IslandTaskScrollProbe) { self.probe = probe }
     func attach(_ edges: IslandTaskEdgeView) { self.edges = edges; edges.update(metrics) }
     func detach(_ edges: IslandTaskEdgeView) { if self.edges === edges { self.edges = nil } }
@@ -164,7 +178,7 @@ final class IslandTaskScrollLink: ObservableObject {
     func detach(_ probe: IslandTaskScrollProbe) {
         guard self.probe === probe else { return }
         self.probe = nil; metrics.visible = false; rail?.update(metrics); edges?.update(metrics)
-        bottomFade = BottomFade()
+        publishBottomFade(BottomFade())
     }
     func detach(_ rail: IslandTaskScrollRail) {
         if self.rail === rail { self.rail = nil }
@@ -174,7 +188,7 @@ final class IslandTaskScrollLink: ObservableObject {
         self.metrics = metrics; rail?.update(metrics); edges?.update(metrics)
         let next = metrics.visible && metrics.bottomFade > 0
             ? BottomFade(boundary: metrics.offset + metrics.viewport, depth: metrics.bottomFade) : BottomFade()
-        if bottomFade != next { bottomFade = next }
+        publishBottomFade(next)
     }
     func move(_ rail: IslandTaskScrollRail) { probe?.scrollFromRail(rail) }
     func prepareLayoutChange() { probe?.prepareLayoutChange() }

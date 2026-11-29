@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import OSLog
 
 enum IslandTaskTextMetrics {
     static func height(_ text: String, size: CGFloat = 11, semibold: Bool = false,
@@ -130,7 +131,7 @@ struct IslandApprovalMetrics {
         self.maximumViewportHeight = max(0, min(Self.maximumContentViewport, maximumViewportHeight))
         contentWidth = width
         let copy = AppCopy(language: language ?? (english ? .english : .simplifiedChinese))
-        let needsInlineLink = conversationURL != nil && (request.protocolRequest.map { IslandApprovalLayout($0) == .questions } ?? true)
+        let needsInlineLink = conversationURL != nil && !request.showsOriginalQuestionAction && (request.protocolRequest.map { IslandApprovalLayout($0) == .questions } ?? true)
         if needsInlineLink {
             let font = NSFont.systemFont(ofSize: 13, weight: .medium)
             let labels = [copy.text("前往对话", "Open conversation"), copy.text("打开失败，重试", "Couldn’t open. Retry")]
@@ -257,6 +258,9 @@ struct IslandQuestionInteractionEntry {
               question.options.contains(where: { $0["label"].text == label }) else { return false }
         var value = draft.wrappedValue
         value.selectAnswer(label, for: question)
+        if request.provider == .codex, wire?.localObservation?.asynchronous == true {
+            CodexDesktopQuestionInput.log.notice("Island question choice selected")
+        }
         draft.wrappedValue = value
         return true
     }
@@ -283,7 +287,7 @@ struct IslandQuestionInteractionEntry {
     @discardableResult
     func confirm() -> Bool {
         guard let result = confirmationResult else { return false }
-        onDecision(request.id, .reply(result))
+        onDecision(request.id, wire?.nativeQuestionCard != nil ? .sendVisibleCodexQuestion(result) : .reply(result))
         return true
     }
     @discardableResult
@@ -331,7 +335,8 @@ struct IslandApprovalView: View {
     var primaryAction: IslandApprovalAction? {
         if let wire {
             let label: IslandDetailText? = switch wire.kind {
-            case .questions: .init("确认", "Confirm")
+            case .questions: wire.nativeQuestionCard != nil
+                ? .init("确认并发送", "Confirm and send") : .init("确认", "Confirm")
             case .permissions: .init("授予所选权限", "Grant selected")
             case .mcpForm: wire.isApprovalOnlyForm ? .init("批准", "Approve") : .init("提交参数", "Submit form")
             case .mcpURL: .init("完成授权，继续", "Authorization complete, continue")
@@ -364,7 +369,8 @@ struct IslandApprovalView: View {
     private var submitting: Bool { if case .submitting = request.phase { true } else { false } }
     private var canDismissLocally: Bool { showsLocalDismiss && onDismiss != nil && !submitting }
     private var submittingTitle: String {
-        wire?.isApprovalOnlyForm == true ? text("批准中…", "Approving…") : text("提交中…", "Submitting…")
+        if wire?.nativeQuestionCard != nil { return text("发送中…", "Sending…") }
+        return wire?.isApprovalOnlyForm == true ? text("批准中…", "Approving…") : text("提交中…", "Submitting…")
     }
 
     var body: some View {
@@ -410,7 +416,7 @@ struct IslandApprovalView: View {
     private var actionBar: some View {
         IslandApprovalActionLayout {
             if !request.canRespond || wire?.kind == .nativeOnly || (wire?.kind == .mcpForm && wire?.supportedForm == false) || (wire?.kind == .questions && wire?.supportedQuestions == false) || wire?.kind == .mcpURL {
-                specialButton(request.provider == .openCode ? text("在 OpenCode 中处理", "Continue in OpenCode") : request.provider == .antigravity ? text("在 Antigravity 中处理", "Continue in Antigravity") : isDSH ? text("在 DSH 中处理", "Continue in DSH") : isClaude ? text("在终端处理", "Use terminal") : request.provider == .codex ? text("在 Codex 处理", "Open Codex") : text("在原会话中处理", "Use original chat"), icon: "arrow.up.right", enabled: true) { openOriginalConversation() }
+                specialButton(request.provider == .openCode ? text("在 OpenCode 中处理", "Continue in OpenCode") : request.provider == .antigravity ? text("在 Antigravity 中处理", "Continue in Antigravity") : isDSH ? text("在 DSH 中处理", "Continue in DSH") : isClaude ? text("在终端处理", "Use terminal") : request.provider == .codex ? (wire?.kind == .questions && metrics.conversationURL != nil ? text("前往原题", "Open original question") : text("在 Codex 处理", "Open Codex")) : text("在原会话中处理", "Use original chat"), icon: "arrow.up.right", enabled: true) { openOriginalConversation() }
                 if showsLocalDismiss { localDismissButton }
             } else if wire?.kind == .questions {
                 if let delegate = actions.first(where: { $0.id == "dshDelegate" }) {
@@ -516,7 +522,7 @@ struct IslandApprovalView: View {
         }
     }
     @ViewBuilder private var questionConversationButton: some View {
-        if let url = metrics.conversationURL {
+        if !request.showsOriginalQuestionAction, let url = metrics.conversationURL {
             IslandConversationButton(url: url, language: appLanguage ?? (english ? .english : .simplifiedChinese), fontSize: 13)
                 .fixedSize().id(url)
         }
@@ -718,6 +724,8 @@ struct IslandApprovalView: View {
         if !codexJumpMessage.isEmpty { return codexJumpMessage }
         switch request.phase {
         case .submitting: return submittingTitle
+        case .failed(_, let reason): return reason.value(appLanguage ?? (english ? .english : .simplifiedChinese))
+        case .awaitingQuestionReceipt: return text("等待 Codex 确认收件", "Waiting for Codex to confirm receipt")
         case .sent: return text("已发送，等待 \(agentName) 确认", "Sent, awaiting \(agentName) confirmation")
         case .resultUnknown: return text("结果未确认，请在\(handlerName)核对", "Result unconfirmed; check in \(handlerNameEnglish)")
         case .resolved: return text("请求已处理", "Request resolved")
@@ -733,6 +741,7 @@ struct IslandApprovalView: View {
         guard let wire else { return text("等待选择", "Awaiting a choice") }
         switch wire.kind {
         case .questions:
+            if wire.nativeQuestionCard != nil { return text("确认后发送到当前原题", "Confirm to send the answer in the original question") }
             return text("已填写 \(wire.questions.filter { answered($0) }.count) / \(wire.questions.count) · 确认后发送",
                 "\(wire.questions.filter { answered($0) }.count) of \(wire.questions.count) ready · Confirm to send")
         case .permissions:
@@ -833,6 +842,9 @@ struct IslandApprovalView: View {
     private var handlerName: String { request.provider == .openCode ? "OpenCode" : request.provider == .antigravity ? " Antigravity " : isDSH ? " DSH " : isClaude ? "运行 Claude Code 的终端" : " " + agentName + " " }
     private var handlerNameEnglish: String { request.provider == .openCode ? "OpenCode" : request.provider == .antigravity ? "Antigravity" : isDSH ? "DSH" : isClaude ? "the Claude Code terminal" : agentName }
     private func openOriginalConversation() {
+        if request.provider == .codex, wire?.kind == .questions {
+            CodexDesktopQuestionInput.log.notice("Island question handed to original conversation")
+        }
         if let url = metrics.conversationURL {
             Task { @MainActor in
                 if !(await IslandConversationNavigation.open(url)) {

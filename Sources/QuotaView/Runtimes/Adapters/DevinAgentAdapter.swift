@@ -24,8 +24,7 @@ final class DevinAgentAdapter: NativeHookInteractionAdapter {
     }
     private var permissions: [String: Permission] = [:]
     var interactive: Bool {
-        context.provider.isDevin && (context.provider == .devinCLI ? context.preferences.devinCLIApprovals : context.preferences.devinDesktopApprovals)
-            && context.preferences.codexActivityIslandEnabled && !context.preferences.codexIslandPrivacy
+        context.preferences.allowsIslandInteraction(for: context.provider)
     }
 
     init(context hookContext: NativeAgentHookContext) {

@@ -1,4 +1,214 @@
 {
+  "The original Send button is unavailable. Your answer is saved.": {
+    "ja": "元の質問の送信ボタンは現在使えません。回答は保持されています。",
+    "ko": "원래 질문의 전송 버튼을 사용할 수 없습니다. 답변은 보관되었습니다.",
+    "es": "El botón Enviar de la pregunta original no está disponible. Tu respuesta está guardada."
+  },
+  "Confirm and send": {
+    "ja": "確認して送信",
+    "ko": "확인 후 전송",
+    "es": "Confirmar y enviar"
+  },
+  "Open original question": {
+    "ja": "元の質問を開く",
+    "ko": "원래 질문 열기",
+    "es": "Abrir la pregunta original"
+  },
+  "Sending…": {
+    "ja": "送信中…",
+    "ko": "전송 중…",
+    "es": "Enviando…"
+  },
+  "Waiting for Codex to confirm receipt": {
+    "ja": "Codex の受信確認を待っています",
+    "ko": "Codex 수신 확인 대기 중",
+    "es": "Esperando confirmación de Codex"
+  },
+  "Confirm to send the answer in the original question": {
+    "ja": "確認すると元の質問で回答を送信します",
+    "ko": "확인하면 원래 질문에서 답변을 전송합니다",
+    "es": "Confirma para enviar la respuesta en la pregunta original"
+  },
+  "Answer visible questions or open the original chat": {
+    "ja": "表示中の質問に回答するか、元のチャットを開く",
+    "ko": "표시된 질문에 답하거나 원래 대화 열기",
+    "es": "Responder a la pregunta visible o abrir el chat original"
+  },
+  "Approve and answer visible questions from the island": {
+    "ja": "アイランドで承認し、表示中の質問に回答",
+    "ko": "아일랜드에서 승인하고 표시된 질문에 답하기",
+    "es": "Aprobar y responder a las preguntas visibles desde la isla"
+  },
+  "Confirm in the island to send an answer to the visible Codex question. For background questions, open the original chat.": {
+    "ja": "アイランドで確認すると、Codex に表示中の質問に回答を送信します。バックグラウンドの質問は元のチャットで開けます。",
+    "ko": "아일랜드에서 확인하면 Codex에 표시된 질문에 답변을 보냅니다. 백그라운드 질문은 원래 대화에서 여세요.",
+    "es": "Confirma en la isla para enviar la respuesta a la pregunta visible en Codex. Para otras preguntas, abre el chat original."
+  },
+  "Accessibility lets QuotaView answer visible Codex questions, open DSH and Antigravity conversations, and read Antigravity quotas.": {
+    "ja": "アクセシビリティで Codex に表示中の質問に回答し、DSH と Antigravity の会話を開き、Antigravity の利用枠を読み取ります。",
+    "ko": "손쉬운 사용으로 표시된 Codex 질문에 답하고 DSH 및 Antigravity 대화를 열고 Antigravity 할당량을 읽습니다.",
+    "es": "Accesibilidad permite responder a preguntas visibles de Codex, abrir chats de DSH y Antigravity y leer las cuotas de Antigravity."
+  },
+  "Found the original question, but could not verify the answer.": {
+    "ja": "元の質問は見つかりましたが、回答を確認できませんでした。",
+    "ko": "원래 질문을 찾았지만 답변을 확인할 수 없습니다.",
+    "es": "Se encontró la pregunta original, pero no se pudo verificar la respuesta."
+  },
+  "Open question and send": {
+    "ja": "元の質問を開いて送信",
+    "ko": "원래 질문을 열고 전송",
+    "es": "Abrir la pregunta y enviar"
+  },
+  "Could not match the original question. Your draft is saved.": {
+    "ja": "元の質問を確認できませんでした。下書きは保持されています。",
+    "ko": "원래 질문을 확인할 수 없습니다. 초안은 보관됩니다.",
+    "es": "No se pudo verificar la pregunta original. Se conserva el borrador."
+  },
+  "The original question has a different draft. Check it in Codex.": {
+    "ja": "元の質問に別の下書きがあります。Codex で確認してください。",
+    "ko": "원래 질문에 다른 초안이 있습니다. Codex에서 확인하세요.",
+    "es": "La pregunta original tiene otro borrador. Revísalo en Codex."
+  },
+  "Accessibility lets you answer individual Codex questions in the island.": {
+    "ja": "アクセシビリティを許可すると、アイランドで Codex の単一質問に回答できます。",
+    "ko": "손쉬운 사용을 허용하면 아일랜드에서 Codex의 개별 질문에 답할 수 있습니다.",
+    "es": "Accesibilidad permite responder preguntas individuales de Codex en la isla."
+  },
+  "Choose or type an answer in the island. Confirm to open the original chat and send.": {
+    "ja": "アイランドで回答を選択または入力します。確認すると元のチャットが開き、回答が送信されます。",
+    "ko": "아일랜드에서 답을 선택하거나 입력하세요. 확인하면 원래 채팅을 열어 답을 보냅니다.",
+    "es": "Elige o escribe la respuesta en la isla. Confirma para abrir el chat original y enviarla."
+  },
+  "The local approval channel does not match the current settings.": {
+    "ja": "ローカルの承認チャネルが現在の設定と一致しません。",
+    "ko": "로컬 승인 채널이 현재 설정과 일치하지 않습니다.",
+    "es": "El canal de aprobación local no coincide con los ajustes actuales."
+  },
+  "Repair connection": {
+    "ja": "接続を修復",
+    "ko": "연결 복구",
+    "es": "Reparar conexión"
+  },
+  "Local approval channel verified.": {
+    "ja": "ローカルの承認チャネルを確認しました。",
+    "ko": "로컬 승인 채널을 확인했습니다.",
+    "es": "Canal de aprobación local verificado."
+  },
+  "Island actions depend on the current Codex chat’s permissions": {
+    "ja": "アイランドでの操作は現在の Codex チャットの権限によって異なります",
+    "ko": "아일랜드에서 가능한 작업은 현재 Codex 채팅 권한에 따라 달라집니다",
+    "es": "Las acciones en la isla dependen de los permisos del chat actual de Codex"
+  },
+  "The island shows actions when the current chat accepts external replies. Handle read-only requests in Codex.": {
+    "ja": "現在のチャットが外部からの回答を受け付けると、アイランドに操作が表示されます。読み取り専用のリクエストは Codex で処理してください。",
+    "ko": "현재 채팅이 외부 답변을 허용하면 아일랜드에 가능한 작업이 표시됩니다. 읽기 전용 요청은 Codex에서 처리하세요.",
+    "es": "La isla muestra acciones cuando el chat actual admite respuestas externas. Gestiona las solicitudes de solo lectura en Codex."
+  },
+  "This integration uses the original chat for replies": {
+    "ja": "この連携の承認と回答は元のチャットで行います",
+    "ko": "이 연동의 승인과 답변은 원래 채팅에서 처리합니다",
+    "es": "Esta integración gestiona las respuestas en el chat original"
+  },
+  "Island handling is off": {
+    "ja": "アイランドでの処理はオフです",
+    "ko": "아일랜드 처리가 꺼져 있습니다",
+    "es": "La gestión en la isla está desactivada"
+  },
+  "Waiting for the approval connection": {
+    "ja": "承認用の接続を待機中",
+    "ko": "승인 연결 대기 중",
+    "es": "Esperando la conexión de aprobaciones"
+  },
+  "Accessibility permission required": {
+    "ja": "アクセシビリティの許可が必要です",
+    "ko": "손쉬운 사용 권한이 필요합니다",
+    "es": "Se requiere permiso de accesibilidad"
+  },
+  "Prefer the island for supported requests": {
+    "ja": "対応するリクエストはアイランドで優先的に処理します",
+    "ko": "지원되는 요청은 아일랜드에서 우선 처리합니다",
+    "es": "Las solicitudes compatibles se gestionan preferentemente en la isla"
+  },
+  "Approvals in the island, questions in the original chat": {
+    "ja": "承認はアイランド、質問は元のチャットで処理します",
+    "ko": "승인은 아일랜드에서, 질문은 원래 채팅에서 처리합니다",
+    "es": "Aprobaciones en la isla y preguntas en el chat original"
+  },
+  "Questions in the island, approvals in the original chat": {
+    "ja": "質問はアイランド、承認は元のチャットで処理します",
+    "ko": "질문은 아일랜드에서, 승인은 원래 채팅에서 처리합니다",
+    "es": "Preguntas en la isla y aprobaciones en el chat original"
+  },
+  "Approvals and replies": {
+    "ja": "承認と回答",
+    "ko": "승인 및 답변",
+    "es": "Aprobaciones y respuestas"
+  },
+  "Troubleshoot": {
+    "ja": "問題を診断",
+    "ko": "문제 진단",
+    "es": "Diagnosticar"
+  },
+  "Prefer the island": {
+    "ja": "アイランドを優先",
+    "ko": "아일랜드 우선 사용",
+    "es": "Priorizar la isla"
+  },
+  "This integration has no reply channel. Approve or answer in the original chat.": {
+    "ja": "この連携は回答の送信に対応していません。元のチャットで承認または回答してください。",
+    "ko": "이 연동에는 응답을 보낼 경로가 없습니다. 원래 채팅에서 승인하거나 답변하세요.",
+    "es": "Esta integración no dispone de un canal de respuesta. Aprueba o responde en el chat original."
+  },
+  "Privacy mode sends requests to the original chat.": {
+    "ja": "プライバシーモードでは元のチャットでリクエストを処理します。",
+    "ko": "개인정보 보호 모드에서는 원래 채팅에서 요청을 처리합니다.",
+    "es": "El modo de privacidad deriva las solicitudes al chat original."
+  },
+  "Open General settings": {
+    "ja": "一般設定を開く",
+    "ko": "일반 설정 열기",
+    "es": "Abrir los ajustes generales"
+  },
+  "Turn on this row’s switch to handle new supported requests in the island.": {
+    "ja": "この行のスイッチをオンにすると、対応する新しいリクエストをアイランドで処理できます。",
+    "ko": "이 행의 스위치를 켜면 지원되는 새 요청을 아일랜드에서 처리할 수 있습니다.",
+    "es": "Activa el interruptor de esta fila para gestionar las nuevas solicitudes compatibles en la isla."
+  },
+  "Configuring the connection…": {
+    "ja": "接続を設定中…",
+    "ko": "연결 구성 중…",
+    "es": "Configurando la conexión…"
+  },
+  "The island handles Devin exec approvals. Answer other questions in Devin.": {
+    "ja": "Devin の exec 承認はアイランドで処理します。その他の質問には Devin で回答してください。",
+    "ko": "Devin의 exec 승인은 아일랜드에서 처리합니다. 다른 질문에는 Devin에서 답변하세요.",
+    "es": "La isla gestiona las aprobaciones de exec de Devin. Responde a las demás preguntas en Devin."
+  },
+  "Restart DSH and try a shell or file edit approval or a single question in the main session. DSH handles subtasks and plan reviews.": {
+    "ja": "DSH を再起動し、メインセッションでシェル実行やファイル編集の承認、または単一の質問を試してください。サブタスクと計画のレビューは DSH で処理します。",
+    "ko": "DSH를 재시작한 뒤 기본 세션에서 셸 실행이나 파일 편집 승인 또는 단일 질문을 시도하세요. 하위 작업과 계획 검토는 DSH에서 처리합니다.",
+    "es": "Reinicia DSH y prueba una aprobación de comandos o edición de archivos, o una pregunta individual en la sesión principal. DSH gestiona las subtareas y las revisiones de planes."
+  },
+  "Open Accessibility settings": {
+    "ja": "アクセシビリティ設定を開く",
+    "ko": "손쉬운 사용 설정 열기",
+    "es": "Abrir los ajustes de accesibilidad"
+  },
+  "Use the island for supported approvals and single questions. Keep the original chat open for questions that require its card.": {
+    "ja": "対応する承認と単一の質問はアイランドで処理できます。元の質問カードが必要な場合は、チャットを開いたままにしてください。",
+    "ko": "지원되는 승인과 단일 질문은 아일랜드에서 처리할 수 있습니다. 원래 질문 카드가 필요할 때는 해당 채팅을 열어 두세요.",
+    "es": "Usa la isla para las aprobaciones y preguntas individuales compatibles. Mantén abierto el chat original cuando se necesite su tarjeta."
+  },
+  "Command approvals require Codex to authorize the QuotaView hook.": {
+    "ja": "コマンドの承認には Codex で QuotaView のフックを許可してください。",
+    "ko": "명령을 승인하려면 Codex에서 QuotaView 훅을 허용해야 합니다.",
+    "es": "Para aprobar comandos, Codex debe autorizar el hook de QuotaView."
+  },
+  "Accessibility lets the island answer the open Codex question card.": {
+    "ja": "アクセシビリティを許可すると、開いている Codex の質問カードにアイランドから回答できます。",
+    "ko": "손쉬운 사용 권한을 허용하면 열려 있는 Codex 질문 카드에 아일랜드에서 답변할 수 있습니다.",
+    "es": "El permiso de accesibilidad permite responder desde la isla a la tarjeta de pregunta abierta en Codex."
+  },
   "Version and website": {
     "ja": "バージョンと公式サイト",
     "ko": "버전 및 공식 웹사이트",
@@ -3264,10 +3474,10 @@
     "ko": "펼친 너비",
     "es": "Ancho expandido"
   },
-  "Adjust the task list and usage page width.": {
-    "ja": "タスク一覧と使用量ページの幅を調整します。",
-    "ko": "작업 목록과 사용량 페이지의 너비를 조정합니다.",
-    "es": "Ajusta el ancho de la lista de tareas y de la página de uso."
+  "Adjust the width of tasks, approvals, questions, and usage.": {
+    "ja": "タスク一覧、承認、質問、使用量ページの幅を調整します。",
+    "ko": "작업 목록, 승인, 질문 및 사용량 페이지의 너비를 조정합니다.",
+    "es": "Ajusta el ancho de las tareas, aprobaciones, preguntas y la página de uso."
   },
   "Appearance": {
     "ja": "外観",

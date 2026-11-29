@@ -1,5 +1,49 @@
 # QuotaView SDD 注册表
 
+## macOS 0.9.9 Build 3 / 正式发布
+
+0.9.9 Build 3（内部 295）已获准发布到 GitHub 和 Sparkle 全量更新通道。对应标签为 `v0.9.9-build.3`，资产为 `QuotaView-v0.9.9-build.3.zip`。回滚至公开的 0.9.9 Build 2（内部 284）。发布验证中。
+
+## 0.9.9 Build 13 / Codex 发送按钮与审批问答宽度
+
+真实前台季节题已从灵动岛一次确认送达。审批与问答复用展开宽度。[前台发送按钮命中](codex-desktop-confirmation-sync.md#099-build-13-前台发送按钮命中) · [灵动岛展开宽度](island-expanded-width.md#宽度契约)
+
+## 0.9.9 Build 12 / Codex 前台确认并发送
+
+灵动岛确认后读回前台原题答案，点击同题发送按钮并等待回执。后台题保留跳转入口。[前台确认并发送](codex-desktop-confirmation-sync.md#099-build-12-前台确认并发送)
+
+## 0.9.9 Build 11 / Codex 前台填入与后台跳转
+
+已有请求通道时直接回复。普通桌面异步单题按前台可见性提供填入或跳转。前台填入已由点心题实测确认。[问答路由与实测范围](codex-desktop-confirmation-sync.md#099-build-11-前台填入与后台跳转)
+
+## 0.9.9 Build 10 / Codex 原题选项点击
+
+显式确认后切回原聊天，核验前台原题并点击选中的单选项。[原题选项点击](codex-desktop-confirmation-sync.md#099-build-10-原题选项点击)
+
+## 0.9.9 Build 9 / Codex 选项读回
+
+Build 9 实机已核实原题收到草稿「飞机」。调用发送动作后原卡仍保留草稿，原轮次未收到回答，岛内直接发送验收未通过。[原题选项读回](codex-desktop-confirmation-sync.md#099-build-9-原题选项读回)
+
+## 0.9.9 Build 8 / Codex 原题发送
+
+[验证草稿后发送](codex-desktop-confirmation-sync.md#099-build-8-验证草稿后发送)记录原生单选动作的实机结果、草稿两种表示及原题回执处理。
+
+## 0.9.9 Build 7 / Codex 单题响应
+
+[单题响应与排查](codex-desktop-confirmation-sync.md#099-build-7-单题响应与排查)记录后台题的草稿展示、确认时原题检查、滚动遮罩状态更新及故障定位方式。
+
+## 0.9.9 Build 6 / Codex 原生单选提交
+
+[单选提交与回执](codex-desktop-confirmation-sync.md#099-build-6-原生单选提交)记录 Build 5 真实点选的剩余步骤及 Build 6 的原生选项处理。
+
+## 0.9.9 Build 5 / Codex 后台会话问答
+
+[Codex 后台会话单题](codex-desktop-confirmation-sync.md#099-build-5-后台会话单题)记录岛内草稿、显式切换、原题核验与回执。[DSH 接单复测](dsh-interactive-approvals.md#2026-11-29-接单协议复测)记录模拟脚本和正式插件的协议差异。
+
+## 0.9.9 Build 4 / 岛内审批与问答
+
+[DSH 旧偏好兼容](dsh-interactive-approvals.md#099-build-4-旧偏好兼容)记录用户旧配置的回归场景。[跨 Agent 审批与问答排查](agent-integrations.md#099-build-4-审批与问答排查)列出设置入口、各端回传能力与排查边界。
+
 ## macOS 0.9.9 Build 2 / 正式发布
 
 正式版 Build 2（内部 284）包含 Antigravity 直接父子归组与 Claude Code 角色名修复。GitHub 与 Sparkle 均已发布。已用正式 Build 1 的 Sparkle 确认可以查询到 Build 2。上一稳定版为 `v0.9.9-build.1` / `b0afb04`。[发布证据及回滚入口](../../VERSION_HISTORY.md#当前最新版本)

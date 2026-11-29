@@ -677,6 +677,7 @@ extension ClaudeCodeSupportTests {
     @MainActor
     func testRuntimeDisablingApprovalsReturnsHeldAndLateRequestsToTerminal() async throws {
         let (preferences, runtime, _, socket, island) = try runtimeFixture()
+        preferences.codexActivityIslandEnabled = false
         runtime.start()
         try await waitForRuntime { runtime.status == .awaitingEvent }
         func permission(_ id: String) -> [String: Any] {
@@ -689,17 +690,27 @@ extension ClaudeCodeSupportTests {
         XCTAssertEqual(reply?["pending"] as? Bool, true)
         try await waitForRuntime { island.model.tasks.first?.requests.first?.value.canRespond == true }
         let wire = try XCTUnwrap(island.model.tasks.first?.requests.first?.value.protocolRequest)
-        preferences.claudeCodeInteractiveApprovals = false
-        XCTAssertFalse(island.model.claudeResponseCapability?(wire) ?? true, "the current preference revokes response immediately")
+        preferences.codexIslandPrivacy = true
+        XCTAssertFalse(island.model.claudeResponseCapability?(wire) ?? true)
         try await waitForRuntime { island.model.tasks.first?.requests.first?.value.canRespond == false }
+        preferences.codexIslandPrivacy = false
+        let (second, _) = try XCTUnwrap(Self.openRequest(permission("second"), to: socket))
+        defer { Darwin.close(second) }
+        try await waitForRuntime { island.model.tasks.first?.requests.contains { $0.value.canRespond } == true }
+        let secondWire = try XCTUnwrap(island.model.tasks.first?.requests.first { $0.value.canRespond }?.value.protocolRequest)
+        preferences.claudeCodeInteractiveApprovals = false
+        XCTAssertFalse(island.model.claudeResponseCapability?(secondWire) ?? true, "the current preference revokes response immediately")
+        try await waitForRuntime { island.model.tasks.first?.requests.allSatisfy { !$0.value.canRespond } == true }
         var byte: UInt8 = 0
         XCTAssertEqual(Darwin.recv(held, &byte, 1, 0), 0, "held helper receives EOF without an allow/deny decision")
+
+        XCTAssertEqual(Darwin.recv(second, &byte, 1, 0), 0)
 
         // A helper that read the old route before the toggle can still arrive asking to wait.
         let (late, lateReply) = try XCTUnwrap(Self.openRequest(permission("late"), to: socket))
         defer { Darwin.close(late) }
         XCTAssertEqual(lateReply?["pending"] as? Bool, true)
-        try await waitForRuntime { island.model.tasks.first?.requests.count == 2 }
+        try await waitForRuntime { island.model.tasks.first?.requests.count == 3 }
         XCTAssertEqual(Darwin.recv(late, &byte, 1, 0), 0)
         XCTAssertTrue(island.model.tasks.first?.requests.allSatisfy { !$0.value.canRespond } == true)
         preferences.claudeCodeInteractiveApprovals = true
@@ -708,7 +719,7 @@ extension ClaudeCodeSupportTests {
             try await island.model.claudeRespond?(wire, .object(["decision": .string("accept")]))
             XCTFail("a returned request must reject a stale response")
         } catch { }
-        for id in ["held", "late"] {
+        for id in ["held", "second", "late"] {
             _ = Self.send(["authenticationToken": "tok", "eventID": "finished-" + id, "kind": "hook",
                 "payload": ["hook_event_name": "PostToolUse", "session_id": "approval-session",
                             "tool_name": "Bash", "tool_use_id": id]], to: socket)

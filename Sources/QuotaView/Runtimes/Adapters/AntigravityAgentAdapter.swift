@@ -112,7 +112,7 @@ final class AntigravityAgentAdapter {
         }
     }
     private var antigravityApprovalsEnabled: Bool {
-        context.preferences.antigravityInteractiveApprovals && context.preferences.codexActivityIslandEnabled && !context.preferences.codexIslandPrivacy
+        context.preferences.allowsIslandInteraction(for: .antigravity)
     }
 
     func start() {

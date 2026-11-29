@@ -136,6 +136,7 @@ final class DevinIntegrationSmokeTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let preferences = AppPreferences(defaults: defaults), island = IslandSession()
+        preferences.codexActivityIslandEnabled = false
         preferences.devinCLIEnabled = true
         preferences.devinDesktopEnabled = true
         preferences.devinCLIApprovals = true
