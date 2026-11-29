@@ -2,7 +2,7 @@
 
 ## macOS 0.9.9 Build 3 / 正式发布
 
-0.9.9 Build 3（内部 295）已获准发布到 GitHub 和 Sparkle 全量更新通道。对应标签为 `v0.9.9-build.3`，资产为 `QuotaView-v0.9.9-build.3.zip`。回滚至公开的 0.9.9 Build 2（内部 284）。发布验证中。
+0.9.9 Build 3（内部 295）已合入 main，发布至 GitHub Latest 和 Sparkle 全量更新通道。线上实测从 Build 2 可更新至 Build 3。回滚标签为 `v0.9.9-build.2`，提交 `90193c8`。[发布证据与回滚入口](../../VERSION_HISTORY.md#macos-099-build-3)
 
 ## 0.9.9 Build 13 / Codex 发送按钮与审批问答宽度
 
