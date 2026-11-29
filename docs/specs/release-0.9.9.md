@@ -1,5 +1,9 @@
 # QuotaView 0.9.9 macOS 发布
 
+## Build 3
+
+0.9.9 Build 3（内部 295）已获准发布到 GitHub 和 Sparkle 全量更新通道。对应标签为 `v0.9.9-build.3`，资产为 `QuotaView-v0.9.9-build.3.zip`。回滚至公开的 0.9.9 Build 2（内部 284）。发布验证中。
+
 ## Build 2
 
 macOS 0.9.9 Build 2（内部 284）使用标签 `v0.9.9-build.2` 和资产 `QuotaView-v0.9.9-build.2.zip`。发布输入包含 Antigravity 直接父子会话归组和 Claude Code 并行子任务角色修复。回滚基线为 0.9.9 Build 1（内部 281）。已按本版本授权合入 main，并在合并提交的 CI 通过后部署到 Sparkle。线上更新源已用已发布客户端的公钥验签，Build 1 查询到 Build 2，Build 2 查询返回已是最新版。 [发布记录](../../VERSION_HISTORY.md#macos-099-build-2)

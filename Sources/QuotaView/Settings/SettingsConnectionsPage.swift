@@ -20,9 +20,9 @@ extension SettingsView {
     }
 
     func connectionSettings(selected: IslandAgentProvider?, openAgent: @escaping (IslandAgentProvider) -> Void,
-                            detailsExpanded: Binding<Bool>) -> some View {
+                            openPrivacySettings: @escaping () -> Void, detailsExpanded: Binding<Bool>) -> some View {
         AgentIntegrationSettings(preferences: preferences, runtime: activityRuntime, selected: selected,
-                                 openAgent: openAgent) {
+                                 openAgent: openAgent, openPrivacySettings: openPrivacySettings) {
             codexConnectionSettings(detailsExpanded: detailsExpanded)
         }
     }
@@ -136,8 +136,8 @@ extension SettingsView {
     }
 
     private var answerLaunchSubtitle: String {
-        if activityRuntime.canUseNativeQuestionInput && activityRuntime.answerLaunchState == .idle {
-            return copy.text("在岛上选择或输入答案，确认后发送到 Codex 当前打开的问题卡。", "Choose or type an answer in the island to send it to the open Codex question card.")
+        if activityRuntime.canUseNativeQuestionInput && activityRuntime.automaticConnection.sharedState != .connected && activityRuntime.answerLaunchState == .idle {
+            return copy.text("在灵动岛确认即可发送前台原题的答案。后台题可跳转到原会话。", "Confirm in the island to send an answer to the visible Codex question. For background questions, open the original chat.")
         }
         if activityRuntime.desktopIgnoresDaemonPreference {
             return copy.text("当前 Codex 版本以独占模式打开本地会话，请在原对话中回答。", "This Codex version opens local chats in exclusive mode. Answer in the original chat.")

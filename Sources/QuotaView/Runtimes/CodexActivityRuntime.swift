@@ -292,7 +292,7 @@ final class CodexActivityRuntime: ObservableObject {
                     && automaticConnection.sharedState == .connected
             }
             if wire.nativeQuestionCard != nil { return canUseNativeQuestionInput }
-            guard isRunning, preferences.codexIntegrationEnabled, !isChangingDataDirectory, let handle = wire.desktopHandle else { return false }
+            guard isRunning, preferences.allowsIslandInteraction(for: .codex), !isChangingDataDirectory, let handle = wire.desktopHandle else { return false }
             return handle.conversationID == wire.threadID && handle.turnID == wire.turnID
         }
         liveIsland.model.respond = { [weak self] wire, result in
@@ -315,13 +315,13 @@ final class CodexActivityRuntime: ObservableObject {
                 guard canUseNativeQuestionInput, wire.permits(result), let q = wire.questions.first,
                       let answer = result["answers"][q.id]["answers"].array.first?.text else { throw CodexDesktopIPCError.staleRequest }
                 let home = dataDirectoryURL, run = desktopRunGeneration
-                try await CodexDesktopQuestionInput.submit(card, answer: answer, home: home) { [weak self] in
-                    guard let self, canUseNativeQuestionInput, dataDirectoryURL == home, desktopRunGeneration == run else { return false }
-                    return liveIsland.model.isSubmittingNativeQuestion(card)
+                try await CodexDesktopQuestionInput.sendVisibleAnswer(card, answer: answer, home: home) {
+                    self.canUseNativeQuestionInput && self.dataDirectoryURL == home && self.desktopRunGeneration == run &&
+                        self.liveIsland.model.nativeQuestionSubmission(for: card) == .sendVisibleCodexQuestion(result)
                 }
                 return
             }
-            guard isRunning, preferences.codexIntegrationEnabled, !isChangingDataDirectory, let handle = wire.desktopHandle else {
+            guard isRunning, preferences.allowsIslandInteraction(for: .codex), !isChangingDataDirectory, let handle = wire.desktopHandle else {
                 throw CodexDesktopIPCError.staleRequest
             }
             _ = try await self.desktopIPCClient.submit(handle: handle, result: result.data)
@@ -495,9 +495,9 @@ final class CodexActivityRuntime: ObservableObject {
         dsh.start(); kimiCode.start(); cursor.start(); geminiCLI.start(); openCode.start(); antigravity.start(); copilotCLI.start(); devinDesktop.start(); devinCLI.start()
     }
 
-    private var permissionHookEnabled: Bool {
-        isRunning && !isChangingDataDirectory && preferences.codexIntegrationEnabled
-            && !preferences.codexIslandPrivacy && compatibilityHookAdmissionEnabled
+    var permissionHookEnabled: Bool {
+        isRunning && decisionBridge != nil && !isChangingDataDirectory && preferences.allowsIslandInteraction(for: .codex)
+            && compatibilityHookAdmissionEnabled
             && nativeHookTrusted && hookOperation != .removing
     }
 
@@ -1260,28 +1260,30 @@ final class CodexActivityRuntime: ObservableObject {
     }
 
     var canUseNativeQuestionInput: Bool {
-        isRunning && preferences.codexIntegrationEnabled && preferences.codexActivityIslandEnabled &&
-            !preferences.codexIslandPrivacy && !isChangingDataDirectory &&
-            !liveIsland.model.usesLegacyDesktopAnswers && AXIsProcessTrusted()
+        isRunning && preferences.allowsIslandInteraction(for: .codex) && !isChangingDataDirectory &&
+            AXIsProcessTrusted()
     }
 
     private func refreshNativeQuestionInput() {
-        guard canUseNativeQuestionInput else {
-            liveIsland.model.updateNativeQuestionCards([])
+        let model = liveIsland.model
+        let targets = model.nativeQuestionTargets(store.localDesktopFollowIdentities)
+        guard !targets.isEmpty, canUseNativeQuestionInput,
+              NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex").count == 1 else {
+            model.updateNativeQuestionCards([])
             return
         }
-        guard nativeCardScan == nil,
-              !liveIsland.model.nativeQuestionTargets(store.localDesktopFollowIdentities).isEmpty else { return }
+        guard nativeCardScan == nil else { return }
         nativeCardScan = Task { [weak self] in
             guard let self else { return }
             defer { nativeCardScan = nil }
             while canUseNativeQuestionInput && !Task.isCancelled {
-                let targets = liveIsland.model.nativeQuestionTargets(store.localDesktopFollowIdentities)
-                guard !targets.isEmpty else { break }
+                let current = model.nativeQuestionTargets(store.localDesktopFollowIdentities)
+                guard !current.isEmpty else { break }
                 let home = dataDirectoryURL, generation = desktopRunGeneration
-                let cards = await Task.detached(priority: .utility) { CodexDesktopQuestionInput.scan(targets, home: home) }.value
+                let cards = await Task.detached(priority: .utility) { CodexDesktopQuestionInput.scan(current, home: home) }.value
                 guard canUseNativeQuestionInput, dataDirectoryURL == home, generation == desktopRunGeneration, !Task.isCancelled else { break }
-                liveIsland.model.updateNativeQuestionCards(cards)
+                let valid = model.nativeQuestionTargets(store.localDesktopFollowIdentities)
+                model.updateNativeQuestionCards(cards.filter { valid.contains($0.target) })
                 try? await Task.sleep(nanoseconds: 1_200_000_000)
             }
         }

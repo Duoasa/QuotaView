@@ -8,10 +8,60 @@
 |---|---|
 | 工作区 | `/Users/sukduoasa/.codex/worktrees/quotaview-073/widget` |
 | 重构分支 | `codex/macos-architecture`，Build 33/34 源码基线 `e49e139` |
-| 开发版 | 0.9.9 Build 3（内部 283），`com.quotaview.development073` |
-| 运行包 | `.build/DevelopmentRuntime/QuotaView.app`，本地未提交工作树构建，签名、版本、构建输入与实际加载路径见 `.build/macos-architecture/cc-child-roles/runtime-result.json` |
+| 开发版 | 0.9.9 Build 13（内部 294），`com.quotaview.development073` |
+| 运行包 | `.build/DevelopmentRuntime/QuotaView.app`，本地未提交工作树构建，签名、版本、构建输入与实际加载路径见 `.build/macos-architecture/codex-question-hit-test/runtime-result.json` |
 | Widget 试点保存点 | 本地分支 `spike/swift6-build35`，提交 `f841624`。Build 41 已恢复兼容夹具、验证 Swift 6 包模块及 App/Widget 的原生编译归属 |
-| 工作进度 | Claude Code 并行子行角色名已修复并通过隔离验证，开发包已更新，用户已在本机 CC 并行验收中确认子行显示成功 |
+| 工作进度 | Build 13 的前台单题已实测一次确认送达。审批与问答使用本机 560 pt 展开宽度，外观待用户验收。DSH 接单协议已完成对照复测 |
+
+## macOS 0.9.9 Build 3 / 正式发布
+
+0.9.9 Build 3（内部 295）已获准发布到 GitHub 和 Sparkle 全量更新通道。对应标签为 `v0.9.9-build.3`，资产为 `QuotaView-v0.9.9-build.3.zip`。回滚至公开的 0.9.9 Build 2（内部 284）。发布验证中。
+
+## 0.9.9 Build 13 / 原题发送与审批宽度
+
+月相题、茶题均在 Build 12 的命中检查中停止。茶题实测首次返回外层容器，80 毫秒后返回正确按钮。Build 13 短暂复查并要求连续命中。审批与问答按现有展开宽度排版，本机偏好为 560 pt。39 项定向测试通过，仅开发版运行。22:42 季节题实测，岛上选中后派发一次发送点击，原轮次收到了「春天」。运行证据见 `.build/macos-architecture/codex-question-hit-test/season-receipt.log`。树题截图时 macOS 前台应用为 QuotaView，Build 13 按规则显示跳转。隔离回放另确认实际分页的题卡也会只读。[树题诊断](docs/specs/codex-desktop-confirmation-sync.md#树题只读与多题分页) · [前台发送](docs/specs/codex-desktop-confirmation-sync.md#099-build-13-前台发送按钮命中) · [宽度契约](docs/specs/island-expanded-width.md#宽度契约)
+
+## 0.9.9 Build 12 / Codex 前台确认并发送
+
+25 项问答测试通过，覆盖后台切换、重复确认、回执超时以及迟到回执按原题结算。隔离接收进程的原生发送按钮收到一次点击，相邻按钮零次。开发运行包已重启并核对实际加载路径。[前台确认并发送](docs/specs/codex-desktop-confirmation-sync.md#099-build-12-前台确认并发送)
+
+## 0.9.9 Build 11 / Codex 前台填入与后台跳转
+
+默认启动的桌面版本与最近公开的 26.1120 桌面版本系列一致。旧桌面 IPC 拒绝连接，共享控制 socket 缺失。已验证同一共享服务的实际 QuotaView 客户端可回答隔离测试题，原轮次收到匹配回执。命令审批、原题路由、填入状态和手动结算共 37 项定向测试通过，仅开发版运行。[规格和核验范围](docs/specs/codex-desktop-confirmation-sync.md#099-build-11-前台填入与后台跳转)
+
+## 0.9.9 Build 10 / Codex 原题选项点击
+
+岛内改选只更新草稿，点「打开原题并发送」后才允许切换原聊天。开发版向核实过的前台 Codex 原题选项发送一次窗口内鼠标点击，随后等待原轮次回执。27 项定向冒烟已通过，开发运行包已重启。构建、签名、进程和测试记录位于 `.build/macos-architecture/codex-option-click/`。[原题选项点击](docs/specs/codex-desktop-confirmation-sync.md#099-build-10-原题选项点击)
+
+## 0.9.9 Build 9 / Codex 选项读回
+
+Build 8 已定位到原题单选控件缺少勾选值，导致发送前中止。Build 9 在可验证的条件下继续准备和发送，已通过 26 项问答冒烟并核对签名与运行路径。证据在 `.build/macos-architecture/codex-question-readback/`。[原题读回](docs/specs/codex-desktop-confirmation-sync.md#099-build-9-原题选项读回)
+
+交通工具题的实际点击已确认可写入「飞机」草稿。macOS 返回发送动作成功后，Codex 原卡仍保留草稿和发送按钮，原会话没有对应回执。本机默认启动的 Codex Desktop 岛内单选直接发送验收未通过。记录在 `.build/macos-architecture/codex-question-readback/traffic-result.json`。
+
+## 0.9.9 Build 8 / Codex 原题发送
+
+用户确认 Build 7 的唯一原题回执来自 Codex 内手动回答。Build 8 在核实原题草稿后使用单一发送动作，覆盖 Codex 已将草稿转换为选中项的情况。25 项定向冒烟通过，开发版已重启并通过签名及进程校验，真实提交待验收。证据在 `.build/macos-architecture/codex-question-send/`。[原题验证与发送](docs/specs/codex-desktop-confirmation-sync.md#099-build-8-验证草稿后发送)
+
+## 0.9.9 Build 7 / Codex 单题响应
+
+Build 6 颜色题收到了故障反馈，选项没有送达。Build 7 将已知桌面会话的原题扫描移至确认时，移除重复扫描；已打开原题时直接使用匹配的单选控件。滚动遮罩的状态更新已移出 SwiftUI 布局回调。44 项问答与滚动冒烟通过，开发签名、App 与 Widget 构建、运行路径已核对，仅开发版主进程运行。证据在 `.build/macos-architecture/codex-question-latency/`。真实岛内确认到原轮次回执的验收仍待完成。[单题响应与排查](docs/specs/codex-desktop-confirmation-sync.md#099-build-7-单题响应与排查)
+
+## 0.9.9 Build 6 / Codex 原生单选提交
+
+用户反馈 Build 5 的「蓝莓」已填入原题，仍需在原窗口手动发送。Build 6 将岛内选项匹配到原生单选控件，确认后激活一次。18 项定向冒烟通过，原生选项处理函数在隔离环境触发一次完成回调。开发签名、版本和运行路径已校验，真实桌面单选提交待用户验收。[单选提交与回执](docs/specs/codex-desktop-confirmation-sync.md#099-build-6-原生单选提交)
+
+## 0.9.9 Build 5 / Codex 后台会话问答
+
+Codex 主窗口停在其他聊天时，支持的单题可以先在岛上选择或输入。点「打开原题并发送」后才打开对应线程，核验原问题卡后发送一次。不同原生草稿和核验失败都可在岛内查看原因。原卡已打开时沿用「确认」。[确认与回执](docs/specs/codex-desktop-confirmation-sync.md#099-build-5-后台会话单题)
+
+30 项定向冒烟均已通过，其中共享运行时用例在独立临时 Codex 数据目录执行，原轮次收到回答回执。另以本机 DSH 审批与问答服务复核正式插件的允许、拒绝和交回。开发版已重启并核对加载路径，仅开发版主进程运行。证据在 `.build/macos-architecture/codex-background-question/`。后台会话实际切换、桌面原卡发送与按钮体验待用户验收。[DSH 接单对照](docs/specs/dsh-interactive-approvals.md#2026-11-29-接单协议复测)
+
+## 0.9.9 Build 4 / 岛内审批与问答
+
+已在隔离环境复现旧灵动岛开关导致 DSH 只能提醒。相同偏好组合在本机 DSH 官方审批与问答服务上通过，覆盖允许、拒绝、交回、隐私或审批关闭，以及错误路由的检测与修复。共 11 项定向冒烟通过，含跨 Agent 偏好、Claude Code 隐私交回、Devin 双端、Antigravity、OpenCode 和 Codex 卡片与权限 Hook；六种界面的文案检查通过。
+
+0.9.9 Build 4（内部 285）的 App 和 Widget 已完成 Xcode 增量编译与开发签名校验，主进程已从 DevelopmentRuntime 加载。已按用户要求正常退出正式版，仅开发版运行。DSH Desktop 和 Web 配置都指向开发插件，开发进程持有对应套接字，通道为可交互。证据在 `.build/macos-architecture/dsh-legacy-approval/`。设置页排版、真实 DSH 会话按钮及点击由用户验收。[审批与问答排查规格](docs/specs/agent-integrations.md#099-build-4-审批与问答排查)
 
 ## macOS 0.9.9 Build 2 / 正式发布
 

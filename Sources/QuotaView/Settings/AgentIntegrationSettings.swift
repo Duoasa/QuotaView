@@ -112,13 +112,17 @@ struct AgentIntegrationSettings<Details: View>: View {
     @State private var dragSource: IslandAgentProvider?
     @State private var dragPreview: AgentReorderPreview?
     @State private var rowHeights: [IslandAgentProvider: CGFloat] = [:]
+    @State private var diagnosing: IslandAgentProvider?
+    @State private var accessibilityGranted = AXIsProcessTrusted()
+    let openPrivacySettings: () -> Void
     let selected: IslandAgentProvider?
     let openAgent: (IslandAgentProvider) -> Void
     let codexDetails: () -> Details
     private var copy: AppCopy { preferences.copy }
 
     init(preferences: AppPreferences, runtime: CodexActivityRuntime, selected: IslandAgentProvider?,
-         openAgent: @escaping (IslandAgentProvider) -> Void, @ViewBuilder codexDetails: @escaping () -> Details) {
+         openAgent: @escaping (IslandAgentProvider) -> Void, openPrivacySettings: @escaping () -> Void, @ViewBuilder codexDetails: @escaping () -> Details) {
+        self.openPrivacySettings = openPrivacySettings
         self.selected = selected; self.openAgent = openAgent
         self.preferences = preferences; codex = runtime; claude = runtime.claudeCode; quotas = runtime.agentQuotas
         dsh = runtime.dsh; kimi = runtime.kimiCode; self.codexDetails = codexDetails
@@ -135,8 +139,10 @@ struct AgentIntegrationSettings<Details: View>: View {
                     integrationToggle(selected)
                 }
                 if enabled.wrappedValue {
-                    capabilityRows(selected)
+                    taskAndQuotaRows(selected)
                 }
+                NativeSettingsDivider()
+                interactionRow(selected)
                 NativeSettingsDivider()
                 if selected == .codex {
                     codexDetails().disabled(!enabled.wrappedValue)
@@ -151,6 +157,10 @@ struct AgentIntegrationSettings<Details: View>: View {
                     nativeDetails(runtime)
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                accessibilityGranted = AXIsProcessTrusted()
+            }
+            .onChange(of: selected) { _, _ in diagnosing = nil }
         } else {
             VStack(alignment: .leading, spacing: SettingsLayoutMetrics.sectionSpacing) {
                 ConversationAccessibilitySettings(copy: copy)
@@ -344,48 +354,174 @@ struct AgentIntegrationSettings<Details: View>: View {
         quotas.connect(provider)
     }
 
-    @ViewBuilder private func capabilityRows(_ provider: IslandAgentProvider) -> some View {
-        let original = copy.text("在原会话中处理", "Use original chat")
-        let available = copy.text("可在岛内处理支持的请求", "Handle supported requests in the island")
-        let task = taskConnection(provider).label(copy)
-        let approvals: String = {
-            guard preferences.codexActivityIslandEnabled && !preferences.codexIslandPrivacy else { return original }
-            switch provider {
-            case .codex:
-                return codex.liveIsland.model.usesLegacyDesktopAnswers || codex.canConfigureSharedAnswers ? available : original
-            case .claudeCode: return preferences.claudeCodeInteractiveApprovals && (claude.status == .connected || claude.status == .awaitingEvent) ? available : original
-            case .openCode: return preferences.openCodeInteractionsEnabled && (openCode.status == .waiting || openCode.status == .connected)
-                ? copy.text("支持的 OpenCode 插件会话", "Supported OpenCode plugin sessions") : original
-            case .devinDesktop, .devinCLI:
-                guard let runtime = nativeRuntime(provider), runtime.devinInteractive, runtime.status == .waiting || runtime.status == .connected else { return original }
-                return available
-            case .dsh: return preferences.dshInteractiveApprovals && (dsh.status == .connected || dsh.status == .waiting) ? available : original
-            case .antigravity: return preferences.antigravityInteractiveApprovals && AXIsProcessTrusted() && (antigravity.status == .connected || antigravity.status == .waiting) ? available : original
-            default: return original
+    @ViewBuilder private func taskAndQuotaRows(_ provider: IslandAgentProvider) -> some View {
+        NativeSettingsDivider()
+        NativeSettingsRow(title: copy.text("任务", "Tasks"), subtitle: taskConnection(provider).label(copy)) { EmptyView() }
+        NativeSettingsDivider()
+        NativeSettingsRow(title: copy.text("额度", "Quota"), subtitle: quotaConnectionText(quotaConnection(provider), copy: copy)) { EmptyView() }
+    }
+
+    private func interactionBinding(_ provider: IslandAgentProvider) -> Binding<Bool>? {
+        switch provider {
+        case .claudeCode: $preferences.claudeCodeInteractiveApprovals
+        case .dsh: $preferences.dshInteractiveApprovals
+        case .openCode: $preferences.openCodeInteractionsEnabled
+        case .antigravity: $preferences.antigravityInteractiveApprovals
+        case .devinDesktop: $preferences.devinDesktopApprovals
+        case .devinCLI: $preferences.devinCLIApprovals
+        default: nil
+        }
+    }
+
+    private enum InteractionState {
+        case originalOnly, disabled, privacy, off, connecting, needsConnection, needsAccess
+        case ready, desktopSession, approvalsOnly, questionsOnly, foregroundQuestions, approvalsAndForegroundQuestions
+
+        func label(_ copy: AppCopy) -> String {
+            switch self {
+            case .originalOnly: copy.text("此接入仅支持在原会话中处理", "This integration uses the original chat for replies")
+            case .disabled: copy.text("已停用", "Disabled")
+            case .privacy: copy.text("隐私模式已开启", "Privacy mode is on")
+            case .off: copy.text("岛内处理已关闭", "Island handling is off")
+            case .connecting: copy.text("配置中", "Configuring")
+            case .needsConnection: copy.text("等待审批连接", "Waiting for the approval connection")
+            case .needsAccess: copy.text("需要辅助功能权限", "Accessibility permission required")
+            case .ready: copy.text("优先在岛内处理支持的请求", "Prefer the island for supported requests")
+            case .desktopSession: copy.text("岛内操作取决于当前 Codex 会话的权限", "Island actions depend on the current Codex chat’s permissions")
+            case .approvalsOnly: copy.text("审批优先在岛内，问答在原会话", "Approvals in the island, questions in the original chat")
+            case .foregroundQuestions: copy.text("前台单题可直接发送，后台题可跳转", "Answer visible questions or open the original chat")
+            case .approvalsAndForegroundQuestions: copy.text("岛内可处理审批，也可回答前台单题", "Approve and answer visible questions from the island")
+            case .questionsOnly: copy.text("问答优先在岛内，审批在原会话", "Questions in the island, approvals in the original chat")
             }
-        }()
-        let answers: String = {
-            switch provider {
-            case .codex:
-                guard preferences.codexActivityIslandEnabled && !preferences.codexIslandPrivacy else { return original }
-                if codex.liveIsland.model.usesLegacyDesktopAnswers { return available }
-                if codex.canUseNativeQuestionInput { return copy.text("可回答已打开的 Codex 问题卡", "Reply to an open Codex question card") }
-                if codex.desktopIgnoresDaemonPreference { return original }
-                return codex.nativeConnectionState == .connected
-                    ? copy.text("可在同一共享会话中回答", "Reply in the same shared session") : original
-            case .claudeCode, .openCode, .dsh, .antigravity: return approvals
-            default: return original
+        }
+    }
+
+    private func interactionState(_ provider: IslandAgentProvider) -> InteractionState {
+        let binding = interactionBinding(provider)
+        guard provider == .codex || binding != nil else { return .originalOnly }
+        guard integrationBinding(provider).wrappedValue else { return .disabled }
+        guard !preferences.codexIslandPrivacy else { return .privacy }
+        guard binding?.wrappedValue != false else { return .off }
+        if isBusy(provider) { return .connecting }
+        if provider == .codex {
+            if codex.liveIsland.model.usesLegacyDesktopAnswers { return .desktopSession }
+            if codex.canConfigureSharedAnswers && codex.automaticConnection.sharedState == .connected {
+                return codex.permissionHookEnabled ? .ready : .questionsOnly
             }
-        }()
-        let quota = quotaConnectionText(quotaConnection(provider), copy: copy)
-        NativeSettingsDivider()
-        NativeSettingsRow(title: copy.text("任务", "Tasks"), subtitle: task) { EmptyView() }
-        NativeSettingsDivider()
-        NativeSettingsRow(title: copy.text("额度", "Quota"), subtitle: quota) { EmptyView() }
-        NativeSettingsDivider()
-        NativeSettingsRow(title: copy.text("审批", "Approvals"), subtitle: approvals) { EmptyView() }
-        NativeSettingsDivider()
-        NativeSettingsRow(title: copy.text("问答", "Questions and answers"), subtitle: answers) { EmptyView() }
+            if codex.canUseNativeQuestionInput { return codex.permissionHookEnabled ? .approvalsAndForegroundQuestions : .foregroundQuestions }
+            return codex.permissionHookEnabled ? .approvalsOnly : .needsConnection
+        }
+        if provider == .claudeCode {
+            return claude.status == .connected || claude.status == .awaitingEvent ? .ready : .needsConnection
+        }
+        guard nativeRuntime(provider)?.canHandleIslandRequests == true else { return .needsConnection }
+        if provider == .antigravity && !accessibilityGranted { return .needsAccess }
+        return provider.isDevin ? .approvalsOnly : .ready
+    }
+
+    @ViewBuilder private func interactionRow(_ provider: IslandAgentProvider) -> some View {
+        let title = copy.text("审批与问答", "Approvals and replies")
+        let state = interactionState(provider)
+        NativeSettingsRow(title: title, subtitle: state.label(copy)) {
+            HStack(spacing: 8) {
+                Button(diagnosing == provider ? copy.text("收起", "Collapse") : copy.text("排查", "Troubleshoot")) {
+                    accessibilityGranted = AXIsProcessTrusted()
+                    diagnosing = diagnosing == provider ? nil : provider
+                }
+                if let binding = interactionBinding(provider) {
+                    Toggle(copy.text("优先在岛内处理", "Prefer the island"), isOn: binding)
+                        .labelsHidden().toggleStyle(.switch).disabled(!integrationBinding(provider).wrappedValue)
+                }
+            }.controlSize(.small)
+        }
+        if diagnosing == provider {
+            interactionDiagnosis(provider, state: state)
+        }
+    }
+
+    @ViewBuilder private func interactionDiagnosis(_ provider: IslandAgentProvider, state: InteractionState) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            switch state {
+            case .originalOnly:
+                Text(copy.text("当前接入没有可用的答复通道，请在原会话中审批或回答。", "This integration has no reply channel. Approve or answer in the original chat."))
+            case .disabled:
+                Button(copy.text("启用接入", "Enable integration")) { connect(provider) }
+                    .disabled(isBusy(provider))
+            case .privacy:
+                Text(copy.text("隐私模式会将请求交回原会话。", "Privacy mode sends requests to the original chat."))
+                Button(copy.text("打开通用设置", "Open General settings"), action: openPrivacySettings)
+            case .off:
+                Text(copy.text("打开本行开关后，新的受支持请求可在岛内处理。", "Turn on this row’s switch to handle new supported requests in the island."))
+            case .connecting:
+                Text(copy.text("正在配置连接…", "Configuring the connection…"))
+            case .needsAccess:
+                accessibilityAction
+            default:
+                if provider == .codex {
+                    codexInteractionDiagnosis(state)
+                } else if state == .needsConnection {
+                    if provider == .claudeCode, case .failed(let message) = claude.status {
+                        Text(message)
+                    } else if let runtime = nativeRuntime(provider) { Text(failureMessage(runtime.failure)) }
+                    Button(copy.text("重新检查", "Recheck")) {
+                        if provider == .claudeCode { claude.retry() } else { nativeRuntime(provider)?.retry() }
+                    }
+                } else if provider.isDevin {
+                    Text(copy.text("岛内仅支持 Devin 的 exec 权限请求，普通问题请在 Devin 回答。", "The island handles Devin exec approvals. Answer other questions in Devin."))
+                } else if provider == .dsh {
+                    Text(copy.text("重启 DSH 后在主会话发起 bash、文件修改审批或单题。子任务与计划审阅交回 DSH。", "Restart DSH and try a shell or file edit approval or a single question in the main session. DSH handles subtasks and plan reviews."))
+                } else if provider == .antigravity {
+                    Text(copy.text("通过辅助功能处理已打开的权限卡和单题。", "Use Accessibility to respond to open permission cards and single questions."))
+                } else if provider == .openCode {
+                    Text(copy.text("在新 OpenCode 会话中处理权限请求和单选问题。", "Handle permissions and single-choice questions in new OpenCode sessions."))
+                } else {
+                    Text(copy.text("启动或重启 Claude Code 会话以连接。", "Start or restart a Claude Code session to connect."))
+                }
+            }
+            if (state == .ready || state == .approvalsOnly),
+               (provider == .dsh || provider == .openCode || provider.isDevin), let runtime = nativeRuntime(provider) {
+                InteractionRouteCheck(runtime: runtime, copy: copy).id(provider)
+            }
+        }
+        .font(SettingsLayoutMetrics.detailFont).foregroundStyle(.secondary).controlSize(.small)
+        .padding(.horizontal, SettingsLayoutMetrics.cardInset).padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var accessibilityAction: some View {
+        Button(copy.text("打开辅助功能设置", "Open Accessibility settings")) {
+            openAccessibilitySettings(requestAccess: true)
+        }
+    }
+
+    @ViewBuilder private func codexInteractionDiagnosis(_ state: InteractionState) -> some View {
+        if state == .desktopSession {
+            Text(copy.text("当前会话允许外部回答时，灵动岛会显示可用操作。只读请求请在 Codex 中处理。", "The island shows actions when the current chat accepts external replies. Handle read-only requests in Codex."))
+        } else if state == .ready {
+            Text(copy.text("支持的审批与单题可在岛内处理。需要核对原卡的题目，请保持原会话打开。", "Use the island for supported approvals and single questions. Keep the original chat open for questions that require its card."))
+        } else {
+            if state == .foregroundQuestions || state == .approvalsAndForegroundQuestions {
+                Text(copy.text("在灵动岛确认即可发送前台原题的答案。后台题可跳转到原会话。", "Confirm in the island to send an answer to the visible Codex question. For background questions, open the original chat."))
+            }
+            if state != .approvalsOnly && state != .approvalsAndForegroundQuestions {
+                Text(copy.text("命令审批需要 Codex 授权 QuotaView 的 Hook。", "Command approvals require Codex to authorize the QuotaView hook."))
+                switch codex.hookConnectionStatus {
+                case .notInstalled: Button(copy.text("启用 Hook", "Enable Hooks")) { codex.enableCompatibilityHook() }
+                case .installedNeedsRestart, .awaitingTrust: Button(copy.text("授权连接", "Authorize")) { codex.openCodexSecurityReview() }
+                default: Button(copy.text("重新检查", "Recheck")) { codex.refreshConnectionStatus() }
+                }
+            }
+            if state != .questionsOnly {
+                if !accessibilityGranted {
+                    Text(copy.text("在灵动岛确认即可发送前台原题的答案。后台题可跳转到原会话。", "Confirm in the island to send an answer to the visible Codex question. For background questions, open the original chat."))
+                    accessibilityAction
+                }
+                if codex.canConfigureSharedAnswers && !codex.desktopIgnoresDaemonPreference {
+                    Button(copy.text("连接回答", "Connect replies")) { codex.requestSharedAnswers() }
+                        .disabled(codex.answerLaunchState == .requested || codex.answerLaunchState == .opening || codex.answerLaunchState == .waitingForQuit)
+                }
+            }
+        }
     }
 
     private func quotaConnection(_ provider: IslandAgentProvider) -> AgentQuotaStore.ConnectionState {
@@ -549,22 +685,6 @@ struct AgentIntegrationSettings<Details: View>: View {
     }
     private func nativeDetails(_ runtime: NativeAgentRuntime) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if runtime.provider.isDevin {
-                let title = copy.text("在灵动岛处理权限请求", "Handle permission prompts in the island")
-                NativeSettingsRow(title: title, subtitle: runtime.provider.displayName) {
-                    Toggle(title, isOn: runtime.provider == .devinCLI ? $preferences.devinCLIApprovals : $preferences.devinDesktopApprovals)
-                        .labelsHidden().toggleStyle(.switch).disabled(!runtime.enabled)
-                }
-                NativeSettingsDivider()
-            }
-            if runtime.provider == .openCode {
-                NativeSettingsRow(title: copy.text("岛内审批与问答", "Island approvals and replies"),
-                    subtitle: copy.text("在新 OpenCode 会话中处理权限请求和单选问题。", "Handle permissions and single-choice questions in new OpenCode sessions.")) {
-                    Toggle("", isOn: $preferences.openCodeInteractionsEnabled).labelsHidden().toggleStyle(.switch)
-                        .accessibilityLabel(copy.text("岛内审批与问答", "Island approvals and replies")).disabled(!runtime.enabled)
-                }
-                NativeSettingsDivider()
-            }
             if runtime.provider == .antigravity {
                 NativeSettingsRow(title: "Antigravity CLI (agy)",
                     subtitle: copy.text("安装后可在后台刷新额度。未安装时从桌面端读取。", "Install to refresh quotas in the background. Without agy, QuotaView reads from the desktop app.")) {
@@ -585,22 +705,8 @@ struct AgentIntegrationSettings<Details: View>: View {
                     NativeSettingsNote(text: copy.text("agy 安装失败，可稍后重试。", "Could not install agy. Try again later."))
                 }
                 NativeSettingsDivider()
-                NativeSettingsRow(title: copy.text("岛内审批与问答", "Island approvals and replies"),
-                    subtitle: copy.text("通过辅助功能处理已打开的权限卡和单题。", "Use Accessibility to respond to open permission cards and single questions.")) {
-                    Toggle(copy.text("岛内审批与问答", "Island approvals and replies"), isOn: $preferences.antigravityInteractiveApprovals)
-                        .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                        .disabled(!runtime.enabled)
-                }
-                NativeSettingsDivider()
             }
             if runtime.provider == .dsh {
-                NativeSettingsRow(title: copy.text("岛内审批与问答", "Island approvals and replies"),
-                    subtitle: runtime.provider.displayName) {
-                    Toggle(copy.text("岛内审批与问答", "Island approvals and replies"), isOn: $preferences.dshInteractiveApprovals)
-                        .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                        .disabled(!runtime.enabled)
-                }
-                NativeSettingsDivider()
                 NativeSettingsRow(title: copy.text("配置目录", "Configuration directories"),
                     subtitle: runtime.configuredHomes.isEmpty
                         ? copy.text("自动识别 DSH 及兼容客户端，也可添加自定义目录。", "Detects DSH and compatible clients. Custom directories can also be added.")
@@ -651,6 +757,30 @@ struct AgentIntegrationSettings<Details: View>: View {
     }
 }
 
+private struct InteractionRouteCheck: View {
+    @ObservedObject var runtime: NativeAgentRuntime
+    let copy: AppCopy
+    @State private var matches: Bool?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if matches == false {
+                Text(copy.text("本地审批通道与当前设置不一致。", "The local approval channel does not match the current settings."))
+                Button(copy.text("修复连接", "Repair connection")) { runtime.retry() }
+            } else if matches == true {
+                Text(copy.text("已核对本地审批通道。", "Local approval channel verified."))
+            } else {
+                ProgressView().controlSize(.mini).accessibilityLabel(copy.text("检查连接", "Check connection"))
+            }
+        }
+        .task {
+            let installer = runtime.installer
+            let result = await Task.detached(priority: .utility) { installer.hasInteractiveRoute() }.value
+            if !Task.isCancelled { matches = result }
+        }
+    }
+}
+
 private struct ConversationAccessibilitySettings: View {
     let copy: AppCopy
     @State private var authorized = false
@@ -665,8 +795,8 @@ private struct ConversationAccessibilitySettings: View {
         let hint = copy.text("在系统设置中管理权限", "Manage permission in System Settings")
         NativeSettingsCard {
             NativeSettingsRow(title: title,
-                subtitle: copy.text("辅助功能用于回答 Codex 问题、跳转 DSH 和 Antigravity 对话，以及读取 Antigravity 额度。",
-                                    "Accessibility lets QuotaView answer Codex questions, open DSH and Antigravity conversations, and read Antigravity quotas."),
+                subtitle: copy.text("辅助功能用于回答 Codex 前台原题、跳转 DSH 和 Antigravity 对话，以及读取 Antigravity 额度。",
+                                    "Accessibility lets QuotaView answer visible Codex questions, open DSH and Antigravity conversations, and read Antigravity quotas."),
                 symbol: "accessibility") {
                 HStack(spacing: 8) {
                     Text(status).font(.caption).foregroundStyle(.secondary)
@@ -741,13 +871,17 @@ private struct ConversationAccessibilitySettings: View {
     }
 
     private func managePermission(_ requested: Bool) {
-        if requested && !AXIsProcessTrusted() {
-            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-            _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
-        }
-        if let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(pane)
-        }
+        openAccessibilitySettings(requestAccess: requested)
+    }
+}
+
+private func openAccessibilitySettings(requestAccess: Bool) {
+    if requestAccess && !AXIsProcessTrusted() {
+        let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+    }
+    if let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+        NSWorkspace.shared.open(pane)
     }
 }
 

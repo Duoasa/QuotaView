@@ -71,6 +71,22 @@ final class IslandScrollRestorationSmokeTests: XCTestCase {
     }
 
     @MainActor
+    func testBottomMaskPublishesLatestLayoutAfterAppKitUpdate() async {
+        let link = IslandTaskScrollLink()
+        let probe = IslandTaskScrollProbe(frame: .zero)
+        link.attach(probe)
+        link.update(.init(offset: 2, viewport: 80, content: 120, visible: true, bottomFade: 8))
+        link.update(.init(offset: 5, viewport: 80, content: 120, visible: true, bottomFade: 4))
+        XCTAssertEqual(link.bottomFade.depth, 0)
+        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        XCTAssertEqual(link.bottomFade, .init(boundary: 85, depth: 4))
+        link.update(.init(offset: 10, viewport: 80, content: 120, visible: true, bottomFade: 6))
+        link.detach(probe)
+        await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
+        XCTAssertEqual(link.bottomFade, .init())
+    }
+
+    @MainActor
     func testOpeningLowerTaskDetailPreservesViewportWithoutAutomaticSelectionScroll() {
         XCTAssertEqual(collapsed.contentHeight, 366)
         XCTAssertEqual(expanded.contentHeight, 474)

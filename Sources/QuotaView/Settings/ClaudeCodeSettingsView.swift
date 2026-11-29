@@ -27,16 +27,6 @@ struct ClaudeCodeConnectionSettings: View {
             }
             NativeSettingsDivider()
             NativeSettingsRow(
-                title: copy.text("在灵动岛处理权限请求", "Handle permission prompts in the island"),
-                subtitle: copy.text("关闭后灵动岛只显示提醒，请在终端确认。", "When off, the island only shows a reminder; confirm in the terminal.")
-            ) {
-                Toggle(copy.text("在灵动岛处理权限请求", "Handle permission prompts in the island"),
-                       isOn: $preferences.claudeCodeInteractiveApprovals)
-                    .labelsHidden().toggleStyle(.switch).controlSize(.small)
-                    .disabled(!preferences.claudeCodeEnabled)
-            }
-            NativeSettingsDivider()
-            NativeSettingsRow(
                 title: copy.text("读取官方用量窗口", "Read official usage windows"),
                 subtitle: copy.text("5 小时与每周用量；保留原状态栏输出。",
                                     "5-hour and weekly usage; keeps your status line output.")

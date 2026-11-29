@@ -72,8 +72,8 @@ final class DSHApprovalSmokeTests: XCTestCase {
     }
 
     @MainActor
-    private func waitFor(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
-        for _ in 0..<400 { if condition() { return }; try await Task.sleep(nanoseconds: 10_000_000) }
+    private func waitFor(_ condition: () throws -> Bool, file: StaticString = #filePath, line: UInt = #line) async throws {
+        for _ in 0..<400 { if try condition() { return }; try await Task.sleep(nanoseconds: 10_000_000) }
         XCTFail("DSH smoke timed out", file: file, line: line)
         throw CocoaError(.executableRuntimeMismatch)
     }
@@ -95,13 +95,40 @@ final class DSHApprovalSmokeTests: XCTestCase {
         let suite = "QuotaView.DSHSmoke." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
+        // Saved by an older release before the multitask island became the primary interface.
+        defaults.set(false, forKey: "preferences.codexActivity.islandEnabled")
+        defaults.set(true, forKey: "preferences.codexActivity.multitaskEnabled")
+        defaults.set(true, forKey: "integrations.dsh.enabled")
+        defaults.set(false, forKey: "island.privacyMode")
+        XCTAssertNil(defaults.object(forKey: "integrations.dsh.interactiveApprovals"))
         let preferences = AppPreferences(defaults: defaults), island = IslandSession()
-        preferences.dshEnabled = true
+        XCTAssertFalse(preferences.codexActivityIslandEnabled)
+        XCTAssertTrue(preferences.dshInteractiveApprovals)
         let installer = NativeAgentInstaller(provider: .dsh, socketURL: root.appendingPathComponent("events.sock"), authenticationToken: "fixture",
             homeOverride: root.appendingPathComponent("home"), supportOverride: root.appendingPathComponent("support"), helperOverride: URL(fileURLWithPath: "/usr/bin/true"))
         let runtime = NativeAgentRuntime(provider: .dsh, preferences: preferences, island: island, defaults: defaults, installer: installer)
         defer { runtime.stop(); island.stop() }
+        XCTAssertFalse(runtime.canHandleIslandRequests)
         runtime.start(); try await waitFor { runtime.status == .waiting }
+        func routeAdmitsRequests() throws -> Bool {
+            let route = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: installer.route)) as? [String: Any])
+            return try XCTUnwrap(route["interactiveApprovals"] as? Bool)
+        }
+        guard try routeAdmitsRequests() else {
+            return XCTFail("The retired visibility preference disabled the DSH approval route")
+        }
+        XCTAssertTrue(installer.hasInteractiveRoute())
+        try installer.writeRoute(interactiveApprovals: false)
+        XCTAssertFalse(installer.hasInteractiveRoute())
+        runtime.retry()
+        try await waitFor { runtime.status == .waiting && installer.hasInteractiveRoute() }
+        XCTAssertTrue(runtime.canHandleIslandRequests)
+        preferences.codexIslandPrivacy = true
+        XCTAssertFalse(runtime.canHandleIslandRequests)
+        try await waitFor { try !routeAdmitsRequests() }
+        preferences.codexIslandPrivacy = false
+        try await waitFor { try routeAdmitsRequests() }
+        XCTAssertTrue(runtime.canHandleIslandRequests)
         XCTAssertEqual(runtime.configuredHomes, [installer.home])
         XCTAssertTrue(try String(contentsOf: profile.appendingPathComponent("cordis.patch.yml"), encoding: .utf8).contains("interactiveProfile: true"))
         try Data(CodexActivityPrivacy.hashIdentifier(installer.home.resolvingSymlinksInPath().standardizedFileURL.path).utf8).write(to: root.appendingPathComponent("namespace"))
@@ -204,12 +231,16 @@ final class DSHApprovalSmokeTests: XCTestCase {
         XCTAssertFalse(island.model.dshResponseCapability?(cancelledWire) ?? true)
         island.model.submit(cancelled.0, requestID: cancelled.1.id, decision: .reply(.object(["decision": .string("accept")])))
         preferences.dshInteractiveApprovals = false
+        XCTAssertFalse(runtime.canHandleIslandRequests)
         try await waitFor { pending("disable") == nil }
+        XCTAssertFalse(try routeAdmitsRequests())
         let handedOff = island.model.display(english: false, remaining: nil, enabled: true, privacy: false)
         XCTAssertFalse(handedOff.taskDetails.values.contains { $0.confirmation?.canRespond == true })
         XCTAssertFalse(island.model.tasks.flatMap(\.requests).contains { $0.value.protocolRequest != nil }, "Handoff must erase private arguments")
         try await waitFor { FileManager.default.fileExists(atPath: root.appendingPathComponent("disabled-done").path) }
         preferences.dshInteractiveApprovals = true
+        try await waitFor { try routeAdmitsRequests() }
+        XCTAssertTrue(runtime.canHandleIslandRequests)
         try Data().write(to: root.appendingPathComponent("resume"))
         try await waitFor { pending("dispose") != nil }
         try Data().write(to: root.appendingPathComponent("dispose"))
@@ -219,6 +250,7 @@ final class DSHApprovalSmokeTests: XCTestCase {
             XCTFail(log); return
         }
         runtime.stop()
+        XCTAssertFalse(runtime.canHandleIslandRequests)
         let status = try await completion.value
         let log = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         XCTAssertEqual(status, 0, log)

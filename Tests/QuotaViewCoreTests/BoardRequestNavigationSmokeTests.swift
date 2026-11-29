@@ -28,6 +28,34 @@ final class BoardRequestNavigationSmokeTests: XCTestCase {
     }
 
     @MainActor
+    func testApprovalAndQuestionFollowWidthWhileOpen() throws {
+        for isQuestion in [false, true] {
+            let board = IslandBoardState(), model = IslandLiveStore()
+            board.setGeometry(.init(frame: CGRect(x: 0, y: 0, width: 1512, height: 982)))
+            start(model, "request")
+            update(board, model)
+            if isQuestion { question(model, "request", id: 1) }
+            else {
+                model.receive(json("item/commandExecution/requestApproval", ["threadId": "request",
+                    "turnId": "turn", "itemId": "exec", "command": "pwd"], id: 1), at: date)
+            }
+            var display = model.display(english: false, remaining: nil, enabled: true, privacy: false)
+            var lastContentWidth: CGFloat = 0
+            for width in [560.0, 612, 680] {
+                display.expandedWidth = width
+                board.update(display, reduceMotion: true, now: date)
+                let request = try XCTUnwrap(board.approval?.request)
+                XCTAssertEqual(request.protocolRequest?.kind, isQuestion ? .questions : .command)
+                XCTAssertEqual(board.surfaceWidth, width)
+                let contentWidth = board.approvalMetrics(request: request).contentWidth
+                XCTAssertGreaterThan(contentWidth, lastContentWidth)
+                XCTAssertLessThan(contentWidth, width)
+                lastContentWidth = contentWidth
+            }
+        }
+    }
+
+    @MainActor
     func testNewRequestOpensItsDetailFromOrdinaryContentAndRefreshDoesNotReopenIt() throws {
         let model = IslandLiveStore(); let board = IslandBoardState()
         start(model, "ordinary"); start(model, "request"); update(board, model)

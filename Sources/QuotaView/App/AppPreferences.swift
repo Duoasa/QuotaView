@@ -384,6 +384,20 @@ final class AppPreferences: ObservableObject {
         agentSettingsOrder = order
     }
 
+    func allowsIslandInteraction(for provider: IslandAgentProvider) -> Bool {
+        guard !codexIslandPrivacy else { return false }
+        switch provider {
+        case .codex: return codexIntegrationEnabled
+        case .claudeCode: return claudeCodeEnabled && claudeCodeInteractiveApprovals
+        case .dsh: return dshEnabled && dshInteractiveApprovals
+        case .openCode: return openCodeEnabled && openCodeInteractionsEnabled
+        case .antigravity: return antigravityEnabled && antigravityInteractiveApprovals
+        case .devinDesktop: return devinDesktopEnabled && devinDesktopApprovals
+        case .devinCLI: return devinCLIEnabled && devinCLIApprovals
+        case .kimiCode, .cursor, .geminiCLI, .copilotCLI: return false
+        }
+    }
+
     @Published var codexIntegrationEnabled: Bool {
         didSet { defaults.set(codexIntegrationEnabled, forKey: "integrations.codex.enabled") }
     }

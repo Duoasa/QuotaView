@@ -44,7 +44,7 @@ extension SettingsView {
                     .controlSize(.small).frame(minWidth: 80, idealWidth: 110, maxWidth: 150)
                     .disabled(islandWidthRange.lowerBound == islandWidthRange.upperBound)
                     .accessibilityLabel(copy.text("展开宽度", "Expanded width"))
-                    .help(copy.text("调整任务列表与用量页宽度。", "Adjust the task list and usage page width."))
+                    .help(copy.text("调整任务列表、审批、问答和用量页的宽度。", "Adjust the width of tasks, approvals, questions, and usage."))
                     .accessibilityValue("\(Int(islandWidthSelection.wrappedValue)) pt")
                 Text("\(Int(islandWidthSelection.wrappedValue)) pt")
                     .font(.callout.monospacedDigit()).frame(width: 52, alignment: .trailing)

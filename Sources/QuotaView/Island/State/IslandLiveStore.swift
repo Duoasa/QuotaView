@@ -541,6 +541,7 @@ final class IslandLiveStore {
             for j in tasks[i].requestLifecycle.requests.indices {
                 guard let wire = tasks[i].requestLifecycle.requests[j].value.protocolRequest,
                       wire.localObservation?.asynchronous == true, wire.desktopHandle == nil else { continue }
+                if tasks[i].requestLifecycle.requests[j].value.phase == .awaitingQuestionReceipt { continue }
                 if threadID != nil, !tasks[i].requestLifecycle.requests[j].value.phase.canSubmit {
                     continue // An in-flight/unknown action cannot be replaced by a polling refresh.
                 }
@@ -550,7 +551,9 @@ final class IslandLiveStore {
                         && tasks[i].turnKey == CodexActivityPrivacy.hashIdentifier($0.turnID)
                 }
                 let updated = wire.attachingSharedQuestionHandle(tasks[i].terminal || desktopConnected ? nil : matching)
-                let canRespond = (updated.sharedQuestionHandle != nil || updated.nativeQuestionCard != nil) && respond != nil && capability(for: updated)
+                let unconfirmedNative = updated.nativeQuestionCard != nil && tasks[i].requestLifecycle.requests[j].value.phase == .resultUnknown
+                let canRespond = !unconfirmedNative && (updated.sharedQuestionHandle != nil || updated.nativeQuestionCard != nil)
+                    && respond != nil && capability(for: updated)
                 if updated != wire || canRespond != tasks[i].requestLifecycle.requests[j].value.canRespond {
                     tasks[i].requestLifecycle.requests[j].value.protocolRequest = updated
                     tasks[i].requestLifecycle.requests[j].value.canRespond = canRespond
@@ -566,30 +569,39 @@ final class IslandLiveStore {
 
     func nativeQuestionTargets(_ identities: [CodexLocalRolloutThreadIdentity]) -> [CodexDesktopQuestionInput.Target] {
         tasks.flatMap { task -> [CodexDesktopQuestionInput.Target] in
-            guard !task.terminal, let turn = task.turnKey,
-                  let identity = identities.first(where: { $0.sessionHash == task.key && $0.sessionKind == .user }),
-                  let thread = UUID(uuidString: identity.threadID) else { return [] }
-            return task.requests.compactMap { pending in
+            guard !task.terminal, let turn = task.turnKey else { return [] }
+            let requests = task.requests
+            guard !requests.isEmpty else { return [] }
+            let followed = identities.first { $0.sessionHash == task.key && $0.sessionKind == .user }
+            let verifiedDesktop = presentationKind(for: task.key) == .user ? task.desktopThreadID : nil
+            guard let thread = verifiedDesktop ?? followed.flatMap({ UUID(uuidString: $0.threadID) }) else { return [] }
+            return requests.compactMap { pending in
                 guard pending.value.phase.canSubmit, let wire = pending.value.protocolRequest,
                       wire.desktopHandle == nil, wire.sharedQuestionHandle == nil, !wire.contextUnavailable,
                       let local = wire.localObservation, local.asynchronous, local.turnHash == turn,
                       wire.questions.count == 1, wire.supportedQuestions, let q = wire.questions.first, !q.secret
                 else { return nil }
+                guard requests.filter({ candidate in
+                    guard let other = candidate.value.protocolRequest, other.localObservation?.asynchronous == true else { return false }
+                    return other.questions.contains { $0.title == q.title && $0.options == q.options }
+                }).count == 1 else { return nil }
                 return .init(thread: thread, turnHash: turn, callID: local.callID,
                              question: q.title, options: q.options.map { $0["label"].text })
             }
         }
     }
 
-    func isSubmittingNativeQuestion(_ card: CodexDesktopQuestionInput.Card) -> Bool {
-        guard let task = tasks.first(where: { $0.key == CodexActivityPrivacy.hashIdentifier(card.target.thread.uuidString.lowercased()) }),
-              !task.terminal, task.turnKey == card.target.turnHash else { return false }
+    func nativeQuestionSubmission(for card: CodexDesktopQuestionInput.Card) -> IslandConfirmationDecision? {
+        let target = card.target
+        guard let task = tasks.first(where: { $0.key == CodexActivityPrivacy.hashIdentifier(target.thread.uuidString.lowercased()) }),
+              !task.terminal, task.turnKey == target.turnHash else { return nil }
         let matches = task.requests.filter { pending in
             guard let wire = pending.value.protocolRequest, wire.localObservation?.asynchronous == true else { return false }
-            return wire.questions.contains { $0.title == card.target.question && $0.options.map { $0["label"].text } == card.target.options }
+            return wire.questions.contains { $0.title == target.question && $0.options.map { $0["label"].text } == target.options }
         }
-        guard matches.count == 1, let request = matches.first, case .submitting = request.value.phase else { return false }
-        return request.value.canRespond && request.value.protocolRequest?.nativeQuestionCard == card
+        guard matches.count == 1, let request = matches.first, case .submitting(let decision) = request.value.phase,
+              request.value.canRespond, request.value.protocolRequest?.nativeQuestionCard == card else { return nil }
+        return decision
     }
 
     func updateNativeQuestionCards(_ cards: [CodexDesktopQuestionInput.Card]) {
@@ -597,17 +609,20 @@ final class IslandLiveStore {
         for i in tasks.indices {
             for j in tasks[i].requestLifecycle.requests.indices {
                 let pending = tasks[i].requestLifecycle.requests[j].value
-                guard pending.phase.canSubmit, var wire = pending.protocolRequest,
+                guard pending.phase.canSubmit, var wire = pending.protocolRequest, wire.desktopHandle == nil,
                       let local = wire.localObservation, local.asynchronous else { continue }
-                let card = cards.first { card in
-                    let t = card.target
-                    return t.turnHash == local.turnHash && t.callID == local.callID &&
-                        CodexActivityPrivacy.hashIdentifier(t.thread.uuidString.lowercased()) == local.sessionHash &&
-                        wire.questions.count == 1 && wire.questions[0].title == t.question &&
-                        wire.questions[0].options.map { $0["label"].text } == t.options
-                }
                 let previous = wire.nativeQuestionCard
-                wire.nativeQuestionCard = desktopConnected || tasks[i].terminal || wire.sharedQuestionHandle != nil ? nil : card
+                wire.nativeQuestionCard = nil
+                if !tasks[i].terminal, tasks[i].turnKey == local.turnHash,
+                   wire.sharedQuestionHandle == nil, !wire.contextUnavailable,
+                   wire.questions.count == 1, let question = wire.questions.first {
+                    func matches(_ target: CodexDesktopQuestionInput.Target) -> Bool {
+                        target.turnHash == local.turnHash && target.callID == local.callID &&
+                            CodexActivityPrivacy.hashIdentifier(target.thread.uuidString.lowercased()) == local.sessionHash &&
+                            question.title == target.question && question.options.map { $0["label"].text } == target.options
+                    }
+                    wire.nativeQuestionCard = cards.first { matches($0.target) }
+                }
                 let enabled = (wire.nativeQuestionCard != nil || wire.sharedQuestionHandle != nil) && respond != nil && capability(for: wire)
                 if wire.nativeQuestionCard != previous || enabled != pending.canRespond {
                     tasks[i].requestLifecycle.requests[j].value.protocolRequest = wire
@@ -894,6 +909,7 @@ final class IslandLiveStore {
             }
             guard proofs.count == raw.count else { return }
             let matched = tasks[i].requestLifecycle.receiveAcceptedAsyncReplies(proofs)
+            if !matched.isEmpty { CodexDesktopQuestionInput.log.notice("Original turn accepted a matching question reply") }
             let confirmed = p["verifiedReplay"] as? Bool == true ? proofs : matched
             if !confirmed.isEmpty {
                 rememberAnsweredPresentations(confirmed, task: tasks[i], at: Date())
@@ -1429,6 +1445,19 @@ final class IslandLiveStore {
                 switch pending.value.phase {
                 case .submitting:
                     presentation.claimed = true; presentation.expiresAt = nil
+                case .awaitingQuestionReceipt:
+                    presentation.expiresAt = nil
+                    let deadline = presentation.handoffAt ?? now.addingTimeInterval(5)
+                    if now >= deadline {
+                        if let j = tasks[i].requestLifecycle.requests.firstIndex(where: { $0.value.id == pending.value.id }) {
+                            tasks[i].requestLifecycle.requests[j].value.phase = .resultUnknown
+                        }
+                        presentation.handoffAt = nil
+                    } else {
+                        presentation.handoffAt = deadline
+                    }
+                case .resultUnknown where pending.value.protocolRequest?.nativeQuestionCard != nil:
+                    presentation.expiresAt = nil; presentation.handoffAt = nil
                 case .sent, .resultUnknown:
                     // Submission is not settlement. Retire the local panel while
                     // Codex remains the place to inspect an uncertain result.
@@ -1484,7 +1513,18 @@ final class IslandLiveStore {
         } else {
             wire.isOpenCode ? openCodeRespond : wire.isAntigravity ? antigravityRespond : wire.isDSH ? dshRespond : wire.isClaudeCode ? claudeRespond : self.respond
         }
-        guard case .reply(let result) = decision, wire.permits(result), let respond = handler else { return }
+        let result: IslandApprovalJSON
+        switch decision {
+        case .sendVisibleCodexQuestion(let answer):
+            guard wire.nativeQuestionCard != nil else { return }
+            result = answer
+        case .reply(let answer):
+            // An ordinary protocol reply cannot authorize a click in Codex.
+            guard wire.nativeQuestionCard == nil else { return }
+            result = answer
+        default: return
+        }
+        guard wire.permits(result), let respond = handler else { return }
         claimConfirmation(taskID: id, requestID: requestID)
         tasks[i].requestLifecycle.requests[j].value.phase = .submitting(decision); onChange?()
         Task { [weak self] in
@@ -1512,7 +1552,17 @@ final class IslandLiveStore {
             do {
                 try await respond(wire, result)
                 guard let (i, j) = currentRequest() else { return }
-                tasks[i].requestLifecycle.requests[j].value.phase = .sent; onChange?()
+                if wire.nativeQuestionCard != nil {
+                    tasks[i].requestLifecycle.requests[j].value.phase = .awaitingQuestionReceipt
+                    tasks[i].requestLifecycle.requests[j].value.canRespond = false
+                } else {
+                    tasks[i].requestLifecycle.requests[j].value.phase = .sent
+                }
+                onChange?()
+            } catch let error as CodexDesktopQuestionInput.PreparationError {
+                guard let (i, j) = currentRequest() else { return }
+                tasks[i].requestLifecycle.requests[j].value.phase = .failed(decision, error.message)
+                onChange?()
             } catch {
                 guard let (i, j) = currentRequest() else { return }
                 tasks[i].requestLifecycle.requests[j].value.phase = .resultUnknown

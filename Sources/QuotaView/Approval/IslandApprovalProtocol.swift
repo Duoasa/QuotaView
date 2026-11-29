@@ -201,6 +201,7 @@ struct IslandCodexApprovalRequest: Equatable {
               zip(questions, handle.questions).allSatisfy({ local, native in
                   local.title == native.title && local.options.map { $0["label"].text } == native.options
               }) else { return copy }
+        copy.nativeQuestionCard = nil
         copy.sharedQuestionHandle = handle
         return copy
     }

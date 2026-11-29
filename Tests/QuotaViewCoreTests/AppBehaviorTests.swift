@@ -26,6 +26,43 @@ private extension NSView {
 
 final class AppBehaviorTests: XCTestCase {
     @MainActor
+    func testIslandInteractionPreferencesIgnoreRetiredVisibilityAndRespectEachIntegration() throws {
+        let suite = "QuotaView.InteractionPreferences." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(false, forKey: "preferences.codexActivity.islandEnabled")
+        defaults.set(true, forKey: "preferences.codexActivity.multitaskEnabled")
+        let prefs = AppPreferences(defaults: defaults)
+        prefs.claudeCodeEnabled = true
+        prefs.dshEnabled = true
+        prefs.antigravityEnabled = true
+        prefs.openCodeEnabled = true
+        prefs.openCodeInteractionsEnabled = true
+        prefs.devinCLIEnabled = true
+        prefs.devinDesktopEnabled = true
+        prefs.devinDesktopApprovals = true
+        prefs.kimiCodeEnabled = true
+        prefs.cursorEnabled = true
+        prefs.geminiCLIEnabled = true
+        prefs.copilotCLIEnabled = true
+        func allowed() -> Set<IslandAgentProvider> {
+            Set(IslandAgentProvider.allCases.filter { prefs.allowsIslandInteraction(for: $0) })
+        }
+        XCTAssertEqual(allowed(), [.codex, .claudeCode, .dsh, .antigravity, .openCode, .devinDesktop])
+        prefs.codexIslandPrivacy = true
+        XCTAssertTrue(allowed().isEmpty)
+        prefs.codexIslandPrivacy = false
+        prefs.devinCLIApprovals = true
+        prefs.devinDesktopApprovals = false
+        prefs.openCodeEnabled = false
+        prefs.claudeCodeInteractiveApprovals = false
+        prefs.dshInteractiveApprovals = false
+        prefs.antigravityInteractiveApprovals = false
+        prefs.codexIntegrationEnabled = false
+        XCTAssertEqual(allowed(), [.devinCLI])
+        XCTAssertFalse(prefs.codexActivityIslandEnabled)
+    }
+    @MainActor
     func testIslandGlassAppearancePersistsIndependentlyFromMaterialAndCapsuleVisibility() {
         let name = "QuotaView.GlassAppearanceTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!

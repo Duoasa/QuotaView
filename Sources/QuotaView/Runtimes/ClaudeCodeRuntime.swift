@@ -210,8 +210,7 @@ final class ClaudeCodeRuntime: ObservableObject {
         bridge = ClaudeCodeBridge(socketURL: installer.socketURL, authenticationToken: installer.authenticationToken)
         scanner = ClaudeCodeUsageScanner(projectsURL: installer.projectsURL)
         island.model.claudeResponseCapability = { [weak self] wire in
-            guard let self, bridgeRunning, preferences.claudeCodeEnabled,
-                  preferences.claudeCodeInteractiveApprovals,
+            guard let self, bridgeRunning, preferences.allowsIslandInteraction(for: .claudeCode),
                   let id = ClaudeCodeApproval.eventID(of: wire) else { return false }
             return approvals[id]?.awaitsDecision == true
         }
@@ -250,7 +249,7 @@ final class ClaudeCodeRuntime: ObservableObject {
         guard isRunning else { return }
         let enabled = preferences.claudeCodeEnabled
         let configuration = desiredConfiguration
-        if !configuration.interactiveApprovals { returnApprovalsToTerminal() }
+        if !preferences.allowsIslandInteraction(for: .claudeCode) { returnApprovalsToTerminal() }
         if !force, let applied = appliedConfiguration, applied.enabled == enabled, applied.configuration == configuration { return }
         let wasEnabled = appliedConfiguration?.enabled ?? false
         appliedConfiguration = (enabled, configuration)
@@ -731,7 +730,7 @@ final class ClaudeCodeRuntime: ObservableObject {
             return
         }
         // Never hold Claude Code's Hook for a request the island cannot answer.
-        let interactive = preferences.claudeCodeInteractiveApprovals && message.awaitsDecision
+        let interactive = preferences.allowsIslandInteraction(for: .claudeCode) && message.awaitsDecision
             && complete && (wire.kind != .questions || wire.supportedQuestions)
         if message.awaitsDecision && !interactive { bridge.resolve(eventID: message.eventID, decision: nil) }
         approvals[message.eventID] = Approval(eventID: message.eventID, sessionKey: session.key, toolUseID: toolUseID,
@@ -742,7 +741,7 @@ final class ClaudeCodeRuntime: ObservableObject {
     }
 
     private func respond(_ wire: IslandCodexApprovalRequest, result: IslandApprovalJSON) throws {
-        guard bridgeRunning, preferences.claudeCodeEnabled, preferences.claudeCodeInteractiveApprovals,
+        guard bridgeRunning, preferences.allowsIslandInteraction(for: .claudeCode),
               let eventID = ClaudeCodeApproval.eventID(of: wire),
               let approval = approvals[eventID], approval.awaitsDecision,
               let decision = ClaudeCodeApproval.decision(for: wire, result: result,

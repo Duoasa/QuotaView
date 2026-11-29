@@ -2,6 +2,12 @@
 
 Spec ID：`QV-PRODUCT-AGENT-INTEGRATIONS-001` · `Accepted / Verifying` · 2026-10-09。
 
+## 0.9.9 Build 4 审批与问答排查
+
+Agent 设置将审批和问答合并为一行。适配器有独立交互偏好时，可在该行切换。排查入口根据接入状态、用户开关、隐私模式、辅助功能和原生连接能力给出下一步。对 DSH、OpenCode 和 Devin 仅在展开排查时读取当前实例的路由，显示检查结果；用户可以修复不一致的通道。检查本身只读。
+
+灵动岛优先接手来源允许回传、且能匹配原会话的请求。DSH、OpenCode、Antigravity、Devin 双端及 Codex 原生单题的准入都已移除旧独立灵动岛显示偏好。Claude Code 在隐私模式下将待答请求交回终端。Devin 的桌面和 CLI 继续分别选择是否启用命令审批，普通问题留在 Devin。Kimi Code、Cursor、Gemini CLI 与 Copilot CLI 的排查页说明本接入仅支持原端处理。Codex 按命令审批和单题各自的通道展示能力。
+
 ## 0.9.9 Build 2 / Antigravity 直接父子会话
 
 主进程异步读取同一客户端摘要库的显式父会话 UUID，兼容可选的 `conversation_parents` 表。数据库与转录可以先后出现。转录兜底仅读取首行完整的第 0 步系统消息，并从原生消息头取发送方 UUID。多个客户端同时匹配且 Hook 缺少客户端提示时，等待可区分的证据。会话标题、任务正文和工作目录均不参与归属。仅绑定直接父会话。
