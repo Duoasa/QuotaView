@@ -6,7 +6,7 @@
 
 <p align="center"><a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.3"><img src="https://img.shields.io/badge/macOS-v0.9.9_Build_3-blue" alt="0.9.9 Build 3"></a> <img src="https://img.shields.io/badge/macOS-14%2B-111111" alt="macOS 14+"> <a href="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml"><img src="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--only-blue.svg" alt="GPL-3.0-only"></a></p>
 
-<p align="center"><a href="https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.3/QuotaView-v0.9.9-build.3.zip"><strong>Download for macOS</strong></a> · <a href="#highlights">Highlights</a> · <a href="#supported-agents">Supported agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows notes</a></p>
+<p align="center"><a href="https://quotaview.app/">QuotaView official website</a> · <a href="https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.3/QuotaView-v0.9.9-build.3.zip"><strong>Download for macOS</strong></a> · <a href="#highlights">Highlights</a> · <a href="#supported-agents">Supported agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows notes</a></p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
