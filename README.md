@@ -172,7 +172,7 @@
 <ul>
 <li>Build 3 fixes DSH approvals with older settings and lets you send answers to a visible Codex question from the island. Approval and question panels follow your island width.</li>
 <li>Build 2 groups Antigravity subtasks under their parent and preserves Claude Code subagent names across tool events.</li>
-<li>0.9.9 is the last open-source version of QuotaView. The project website is coming soon.</li>
+<li>0.9.9 is the last open-source version of QuotaView.</li>
 <li>Follow Antigravity’s current step and track multi-step plans in Antigravity and Claude Code.</li>
 <li>Answer supported single questions and review approvals in the island, or jump back to the matching terminal session.</li>
 <li>Check quotas and balances directly across seven providers and manage all 11 agent connections in Settings.</li>
