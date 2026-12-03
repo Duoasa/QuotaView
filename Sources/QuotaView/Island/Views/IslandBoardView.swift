@@ -26,11 +26,11 @@ private struct IslandBoardTaskRow: View {
             .overlay(alignment: Alignment(horizontal: .trailing, vertical: .islandTaskHeader)) {
                 // Sibling hit target: archive must never also select/open the card.
                 IslandTaskArchiveButton(english: english, showsArchiveIcon: hovered, provider: task.provider, action: onArchive)
-                    .padding(.trailing, IslandVibeLayout.contentInset)
+                    .padding(.trailing, IslandBoardLayout.contentInset)
                     .alignmentGuide(.islandTaskHeader) { $0[VerticalAlignment.center] }
             }
             .accessibilityValue(selected ? AppCopy(language: appLanguage ?? (english ? .english : .simplifiedChinese)).text("详情已展开", "Details open") : "")
-            .contentShape(IslandVibeLayout.rowShape)
+            .contentShape(IslandBoardLayout.rowShape)
             .onHover { hovered = $0 }
     }
 }
@@ -75,19 +75,19 @@ struct IslandBoardView: View {
                                 // A variable-height detail makes LazyVStack estimate offscreen rows
                                 // incorrectly. Exact row slots keep rail/visibility geometry deterministic;
                                 // viewport/nearby content stays mounted, with offscreen playback stopped.
-                                VStack(spacing: IslandVibeLayout.rowSpacing) {
+                                VStack(spacing: IslandBoardLayout.rowSpacing) {
                                     ForEach(state.visibleTasks, id: \.id) { task in
                                         taskGroup(task, residentTaskIDs: residents).id(task.id)
                                     }
                                     if state.visibleTasks.isEmpty {
                                         Text(state.text("等待任务开始", "Waiting for tasks"))
                                             .font(.system(size: 12)).foregroundStyle(IslandBoardStyle.muted)
-                                            .frame(maxWidth: .infinity).frame(height: IslandVibeLayout.rowHeight)
+                                            .frame(maxWidth: .infinity).frame(height: IslandBoardLayout.rowHeight)
                                     }
-                                }.padding(.leading, IslandVibeLayout.listInset)
+                                }.padding(.leading, IslandBoardLayout.listInset)
                                     .padding(.trailing, state.showsScrollRail
-                                        ? IslandVibeLayout.scrollingListTrailingInset : IslandVibeLayout.listInset)
-                                    .padding(.vertical, IslandVibeLayout.listVerticalInset)
+                                        ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset)
+                                    .padding(.vertical, IslandBoardLayout.listVerticalInset)
                                     .background(IslandTaskScrollConfiguration(
                                         layout: layout,
                                         active: !state.compact && state.display?.visible == true,
@@ -96,17 +96,17 @@ struct IslandBoardView: View {
                             .frame(height: state.listHeight)
                             .overlay {
                                 IslandTaskEdgeOverlay(link: scrollLink)
-                                    .padding(.leading, IslandVibeLayout.listInset)
+                                    .padding(.leading, IslandBoardLayout.listInset)
                                     .padding(.trailing, state.showsScrollRail
-                                        ? IslandVibeLayout.scrollingListTrailingInset : IslandVibeLayout.listInset)
+                                        ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset)
                                     .allowsHitTesting(false).accessibilityHidden(true)
                             }
                             .overlay(alignment: .trailing) {
                                 if state.showsScrollRail {
                                     IslandTaskScrollRailView(link: scrollLink, label: state.text("任务滚动条", "Task scrollbar"))
-                                        .frame(width: IslandVibeLayout.scrollRailWidth, height: state.listHeight - IslandVibeLayout.rowSpacing)
-                                        .padding(.trailing, IslandVibeLayout.scrollRailTrailingInset)
-                                        .padding(.bottom, IslandVibeLayout.rowSpacing)
+                                        .frame(width: IslandBoardLayout.scrollRailWidth, height: state.listHeight - IslandBoardLayout.rowSpacing)
+                                        .padding(.trailing, IslandBoardLayout.scrollRailTrailingInset)
+                                        .padding(.bottom, IslandBoardLayout.rowSpacing)
                                 }
                             }
                             // Target rows are mounted in this body; native layout
@@ -182,7 +182,7 @@ struct IslandBoardView: View {
     private var usageFlow: some View {
         ZStack(alignment: .top) {
             IslandUsageBento(snapshot: state.display?.usageSnapshot, usageState: state.display?.usageState ?? .loading, english: state.english,
-                contentWidth: state.expandedWidth - IslandVibeLayout.listInset * 2,
+                contentWidth: state.expandedWidth - IslandBoardLayout.listInset * 2,
                 options: state.display?.usageOptions ?? .init(),
                 privacy: state.display?.privacyMode == true,
                 playbackEnabled: !state.compact && state.playback && !state.showsReset && !state.resetTransitionInFlight,
@@ -405,7 +405,7 @@ struct IslandBoardView: View {
         let layout = IslandTaskListLayout(taskIDs: state.visibleTasks.map(\.id),
             detailID: state.inlineDetail?.id, detailHeight: state.detailHeight, rowHeights: state.rowHeights)
         let origin = layout.offset(for: .init(element: .task(task.id), inset: 0)) ?? 0
-        return VStack(spacing: IslandVibeLayout.rowSpacing) {
+        return VStack(spacing: IslandBoardLayout.rowSpacing) {
             if residentTaskIDs.contains(task.id) {
                 IslandBoardTaskRow(progressEffect: state.display?.effect ?? .dropField, task: task, selected: (state.detailID ?? state.focusedTask?.id) == task.id,
                     metadata: state.display?.sessionMetadata[task.id], english: state.english,
@@ -422,12 +422,12 @@ struct IslandBoardView: View {
                 if residentTaskIDs.contains(task.id) {
                     detailView(task)
                         .modifier(IslandCardBottomFade(link: scrollLink,
-                            origin: origin + state.rowHeight(task) + IslandVibeLayout.rowSpacing,
+                            origin: origin + state.rowHeight(task) + IslandBoardLayout.rowSpacing,
                             height: state.detailHeight))
                 }
                 else { Color.clear.frame(height: state.detailHeight) }
             }
-        }.frame(height: state.rowHeight(task) + (state.inlineDetail?.id == task.id ? state.detailHeight + IslandVibeLayout.rowSpacing : 0))
+        }.frame(height: state.rowHeight(task) + (state.inlineDetail?.id == task.id ? state.detailHeight + IslandBoardLayout.rowSpacing : 0))
     }
     private func detailView(_ task: CodexMultitaskRenderTask) -> some View {
         IslandTaskDetailView(data: state.detailData(for: task), metrics: state.detailMetrics(for: task), english: state.english,

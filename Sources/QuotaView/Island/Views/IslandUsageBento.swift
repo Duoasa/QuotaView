@@ -256,7 +256,7 @@ struct IslandUsageBento: View {
                     if activeOptions.cost { costCard.zIndex(hoveredCost == nil ? 0 : 1) }
                     if activeOptions.activity { activityCard.zIndex(hoveredActivity == nil ? 0 : 1) }
                 }
-        }.padding(.horizontal, IslandVibeLayout.listInset).padding(.top, 10)
+        }.padding(.horizontal, IslandBoardLayout.listInset).padding(.top, 10)
     }
     @ViewBuilder private var overview: some View {
         let hasSpark = activeOptions.spark && current?.sparkQuota != nil

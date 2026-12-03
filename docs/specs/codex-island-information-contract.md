@@ -1,7 +1,7 @@
 # Codex 与灵动岛的信息契约
 
 Spec ID：`QV-PRODUCT-CODEX-ISLAND-INFORMATION-001` · `Accepted / Verifying` · 整理：2026-10-08。
-身份、观察、应答和展示分别建立证据；当前运行及验证见 [Handoff](../../HANDOFF.md)。历史诊断与参考探针见[清理快照](../archive/maintenance-20261008/README.md)，临时路径不作为长期依据。
+身份、观察、应答和展示分别建立证据；当前运行及验证见 [Handoff](../../HANDOFF.md)。
 
 ## 四种身份与两层作用域
 

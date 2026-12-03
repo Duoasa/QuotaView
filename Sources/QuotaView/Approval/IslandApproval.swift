@@ -126,7 +126,7 @@ struct IslandApprovalMetrics {
             ? CGFloat(field.choices.count) * 32 + CGFloat(max(0, field.choices.count - 1)) * 6 : inputHeight
         return max(label, control) + 24
     }
-    init(request: IslandConfirmation, width: CGFloat, english: Bool, maximumViewportHeight: CGFloat, cardHeight: CGFloat = IslandVibeLayout.rowHeight, language: AppPreferences.Language? = nil, conversationURL: URL? = nil) {
+    init(request: IslandConfirmation, width: CGFloat, english: Bool, maximumViewportHeight: CGFloat, cardHeight: CGFloat = IslandBoardLayout.rowHeight, language: AppPreferences.Language? = nil, conversationURL: URL? = nil) {
         self.conversationURL = conversationURL
         self.maximumViewportHeight = max(0, min(Self.maximumContentViewport, maximumViewportHeight))
         contentWidth = width
@@ -180,7 +180,7 @@ struct IslandApprovalMetrics {
             ?? (questionHeight + Self.gap + impactBlock + controlsHeight)
         contentHeight = cardHeight + Self.gap + bodyHeight
             + (decisionsHeight > 0 ? Self.gap + decisionsHeight : 0)
-            + (failureHeight > 0 ? Self.gap + failureHeight : 0) + IslandVibeLayout.rowSpacing
+            + (failureHeight > 0 ? Self.gap + failureHeight : 0) + IslandBoardLayout.rowSpacing
     }
 }
 
@@ -379,29 +379,29 @@ struct IslandApprovalView: View {
                 requestContent
                     .environment(\.approvalScrollLink, scrollLink)
                     .coordinateSpace(name: "approvalDocument")
-                    .padding(.leading, IslandVibeLayout.listInset)
-                    .padding(.trailing, metrics.showsRail ? IslandVibeLayout.scrollingListTrailingInset : IslandVibeLayout.listInset)
-                    .padding(.bottom, IslandVibeLayout.rowSpacing)
+                    .padding(.leading, IslandBoardLayout.listInset)
+                    .padding(.trailing, metrics.showsRail ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset)
+                    .padding(.bottom, IslandBoardLayout.rowSpacing)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .frame(height: metrics.contentHeight, alignment: .top)
                     .background(IslandTaskScrollConfiguration(layout: .init(taskIDs: [task.id], detailID: nil,
-                        rowHeights: [task.id: metadata?.taskGroupHeight(width: metrics.contentWidth) ?? IslandVibeLayout.rowHeight], continuousEdges: true),
+                        rowHeights: [task.id: metadata?.taskGroupHeight(width: metrics.contentWidth) ?? IslandBoardLayout.rowHeight], continuousEdges: true),
                         active: visible, onVisibilityChange: { headerVisible = $0.visible.contains(.task(task.id)) }, link: scrollLink))
             }.scrollIndicators(.never).frame(height: metrics.viewportHeight)
                 .overlay {
                     IslandTaskEdgeOverlay(link: scrollLink)
-                        .padding(.leading, IslandVibeLayout.listInset)
-                        .padding(.trailing, metrics.showsRail ? IslandVibeLayout.scrollingListTrailingInset : IslandVibeLayout.listInset)
+                        .padding(.leading, IslandBoardLayout.listInset)
+                        .padding(.trailing, metrics.showsRail ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
                 .overlay(alignment: .trailing) {
                     if metrics.showsRail {
                         IslandTaskScrollRailView(link: scrollLink, label: text("请求内容滚动条", "Request scrollbar"))
-                            .frame(width: IslandVibeLayout.scrollRailWidth, height: metrics.viewportHeight - IslandVibeLayout.rowSpacing)
-                            .padding(.trailing, IslandVibeLayout.scrollRailTrailingInset).padding(.bottom, IslandVibeLayout.rowSpacing)
+                            .frame(width: IslandBoardLayout.scrollRailWidth, height: metrics.viewportHeight - IslandBoardLayout.rowSpacing)
+                            .padding(.trailing, IslandBoardLayout.scrollRailTrailingInset).padding(.bottom, IslandBoardLayout.rowSpacing)
                     }
                 }
-            actionBar.padding(.horizontal, IslandVibeLayout.listInset).padding(.top, IslandApprovalMetrics.gap)
+            actionBar.padding(.horizontal, IslandBoardLayout.listInset).padding(.top, IslandApprovalMetrics.gap)
             IslandChromeFooter {
                 Text(request.provider.displayName + " · " + (request.canRespond ? text("可处理", "Interactive") : text("仅查看", "Read-only")))
                     .lineLimit(1)
@@ -468,11 +468,11 @@ struct IslandApprovalView: View {
                 .overlay(alignment: Alignment(horizontal: .trailing, vertical: .islandTaskHeader)) {
                     if let onArchive {
                         IslandTaskArchiveButton(english: english, showsArchiveIcon: taskHeaderHovered, provider: task.provider, action: onArchive)
-                            .padding(.trailing, IslandVibeLayout.contentInset)
+                            .padding(.trailing, IslandBoardLayout.contentInset)
                             .alignmentGuide(.islandTaskHeader) { $0[VerticalAlignment.center] }
                     }
                 }
-                .contentShape(IslandVibeLayout.rowShape)
+                .contentShape(IslandBoardLayout.rowShape)
                 .onHover { taskHeaderHovered = $0 }
                 .modifier(IslandApprovalElementFade())
             if let wire {

@@ -37,7 +37,7 @@ private struct SettingsLiveEffectPreview: NSViewRepresentable {
         CodexActivityStateSmokePreviewHostView(effect: effect)
     }
     func updateNSView(_ view: CodexActivityStateSmokePreviewHostView, context: Context) {
-        view.update(effect: effect, reduceMotion: reduceMotion, cornerRadius: IslandVibeLayout.rowRadius)
+        view.update(effect: effect, reduceMotion: reduceMotion, cornerRadius: IslandBoardLayout.rowRadius)
         if !view.isRendererAvailable {
             view.setFallbackImage(SettingsIslandPreviewAssets.bundle.image(forResource:
                 "SettingsIslandPreview" + SettingsIslandPreviewAssets.effectName(effect)))
@@ -132,7 +132,7 @@ struct SettingsIslandPreview: View {
     let maximumExpandedWidth: CGFloat
     private var copy: AppCopy { preferences.copy }
     private let secondary = Color(white: 133.0 / 255)
-    private var previewHeight: CGFloat { IslandVibeLayout.headerHeight + IslandVibeLayout.rowHeight + IslandVibeLayout.listVerticalInset * 2 + IslandChromeMetrics.footerHeight }
+    private var previewHeight: CGFloat { IslandBoardLayout.headerHeight + IslandBoardLayout.rowHeight + IslandBoardLayout.listVerticalInset * 2 + IslandChromeMetrics.footerHeight }
     // Map the effective production width to the existing 510 pt illustration.
     // Reflow its content rather than scaling text, icons or the desktop backdrop.
     private var islandWidth: CGFloat { 510 * min(1, expandedWidth / max(1, maximumExpandedWidth)) }
@@ -164,7 +164,7 @@ struct SettingsIslandPreview: View {
                     .clipShape(SettingsPreviewContour.shape)
                 VStack(spacing: 0) {
                     header
-                    taskCard.padding(.horizontal, IslandVibeLayout.listInset).padding(.vertical, IslandVibeLayout.listVerticalInset)
+                    taskCard.padding(.horizontal, IslandBoardLayout.listInset).padding(.vertical, IslandBoardLayout.listVerticalInset)
                     footer
                 }
                 .frame(width: islandWidth, height: previewHeight, alignment: .top)
@@ -230,11 +230,11 @@ struct SettingsIslandPreview: View {
             }
             .frame(height: IslandChromeMetrics.buttonSize)
         }
-        .padding(.horizontal, IslandChromeMetrics.horizontalInset).frame(height: IslandVibeLayout.headerHeight)
+        .padding(.horizontal, IslandChromeMetrics.horizontalInset).frame(height: IslandBoardLayout.headerHeight)
     }
 
     private var taskCard: some View {
-        VStack(spacing: IslandVibeLayout.lineGap) {
+        VStack(spacing: IslandBoardLayout.lineGap) {
             HStack(spacing: 6) {
                 Text(taskTitle)
                     .font(.system(size: 13, weight: .semibold))
@@ -253,7 +253,7 @@ struct SettingsIslandPreview: View {
                 Image(systemName: "archivebox").font(.system(size: 12, weight: .medium))
                     .frame(width: 16, height: 16, alignment: .topLeading)
             }
-            .frame(height: IslandVibeLayout.textRowHeight)
+            .frame(height: IslandBoardLayout.textRowHeight)
             HStack(spacing: 8) {
                 Text(copy.text("工作中", "Working"))
                     .font(.system(size: 11, weight: .medium)).foregroundStyle(Color(white: 0.93)).fixedSize()
@@ -275,20 +275,20 @@ struct SettingsIslandPreview: View {
                     }.font(.system(size: 10, weight: .medium)).monospacedDigit().fixedSize()
                 }
             }
-            .font(.system(size: 11)).frame(height: IslandVibeLayout.textRowHeight)
+            .font(.system(size: 11)).frame(height: IslandBoardLayout.textRowHeight)
         }
         .lineLimit(1)
         .foregroundStyle(secondary)
-        .padding(IslandVibeLayout.contentInset)
-        .frame(height: IslandVibeLayout.rowHeight)
+        .padding(IslandBoardLayout.contentInset)
+        .frame(height: IslandBoardLayout.rowHeight)
         .background {
             GeometryReader { geometry in
                 SettingsLiveEffectPreview(effect: preferences.codexActivityProgressEffect)
                     .frame(width: geometry.size.width, height: geometry.size.height)
-                    .clipShape(IslandVibeLayout.rowShape)
+                    .clipShape(IslandBoardLayout.rowShape)
             }
         }
-        .islandGlass(IslandVibeLayout.rowShape, tint: .black.opacity(0.42), solidTint: Color(white: 0.055))
+        .islandGlass(IslandBoardLayout.rowShape, tint: .black.opacity(0.42), solidTint: Color(white: 0.055))
     }
 
     private var footer: some View {
@@ -335,7 +335,7 @@ private enum SettingsIllustrationPalette {
 }
 
 enum SettingsEffectPreviewMetrics {
-    static let previewCornerRadius = IslandVibeLayout.rowRadius
+    static let previewCornerRadius = IslandBoardLayout.rowRadius
     static let inset: CGFloat = 3
     static let outerCornerRadius = previewCornerRadius + inset
     static let height: CGFloat = 44

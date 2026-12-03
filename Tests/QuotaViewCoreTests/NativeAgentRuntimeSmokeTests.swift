@@ -644,15 +644,13 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
     }
 
     func testAntigravityAccountWindows() throws {
-        let json = #"[{"provider":"antigravity","usage":{"updatedAt":"2026-11-18T07:15:39Z","loginMethod":"Antigravity Starter Quota","primary":{"usedPercent":4},"extraRateWindows":[{"title":"Claude/GPT weekly","window":{"usedPercent":37.1}},{"title":"Gemini weekly","window":{"usedPercent":3.8,"resetsAt":"2026-11-25T01:00:46Z"}},{"title":"Invalid","window":{"usedPercent":-8}}]}}]"#
-        let account = try XCTUnwrap(AntigravityAccount.decode(Data(json.utf8)))
-        XCTAssertEqual(account.plan, "Antigravity Starter Quota")
+        let json = #"{"status":"SUCCESS","command":{"name":"usage","data":{"plan":"Antigravity Starter Quota","groups":[{"name":"Gemini Models","buckets":[{"window":"weekly","remaining_fraction":0.96,"reset_time":"2026-11-25T01:00:46Z"}]},{"name":"Claude and GPT models","buckets":[{"window":"weekly","remaining_fraction":0.63}]}]}}}"#
+        let account = try XCTUnwrap(AntigravityCLI.decode(Data(json.utf8)))
         XCTAssertEqual(account.displayPlan, "Starter")
         XCTAssertEqual(account.windows.map(\.title), ["Gemini weekly", "Claude/GPT weekly"])
         XCTAssertEqual(account.windows.map(\.remaining), [96, 63])
         XCTAssertNotNil(account.windows[0].resetsAt)
         XCTAssertNil(account.windows[1].resetsAt)
-        XCTAssertNil(AntigravityAccount.decode(Data("[]".utf8)))
         if ProcessInfo.processInfo.environment["QV_SMOKE_ANTIGRAVITY_ACCOUNT"] == "1" {
             let live = try XCTUnwrap(AntigravityAccount.read())
             XCTAssertFalse(live.windows.isEmpty, "The live quota check requires at least one measured window")
@@ -998,18 +996,12 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
         print("Desktop quota:", result.windows.map { "\($0.title) \($0.remaining)%" }.joined(separator: ", "))
     }
 
-    func testAntigravityOfflineQuotaIgnoresPlaceholder() throws {
-        let json = #"[{"provider":"antigravity","source":"offline","usage":{"updatedAt":"2026-11-23T03:43:28Z","loginMethod":"offline","primary":null,"extraRateWindows":[{"id":"antigravity-offline-conversations","title":"Offline · 10 conversations","usageKnown":false,"window":{"usedPercent":0}}]}}]"#
-        let account = try XCTUnwrap(AntigravityAccount.decode(Data(json.utf8)))
-        XCTAssertNil(account.displayPlan)
-        XCTAssertTrue(account.windows.isEmpty)
-    }
-
     func testAntigravityKnownWindowAtFullQuota() throws {
-        let json = #"[{"provider":"antigravity","usage":{"updatedAt":"2026-11-23T03:43:28Z","extraRateWindows":[{"title":"Unknown","usageKnown":false,"window":{"usedPercent":0}},{"title":"Gemini weekly","usageKnown":true,"window":{"usedPercent":0}}]}}]"#
-        let account = try XCTUnwrap(AntigravityAccount.decode(Data(json.utf8)))
+        let json = #"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[{"window":"unknown"},{"window":"disabled","remaining_fraction":1,"disabled":true},{"window":"weekly","remaining_fraction":1}]}]}}}"#
+        let account = try XCTUnwrap(AntigravityCLI.decode(Data(json.utf8)))
         XCTAssertEqual(account.windows.map(\.title), ["Gemini weekly"])
         XCTAssertEqual(account.windows.map(\.remaining), [100])
+        XCTAssertNil(AntigravityCLI.decode(Data("{}".utf8)))
     }
 
     func testAntigravityHistoryReadOnlyReplay() async throws {

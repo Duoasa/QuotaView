@@ -92,7 +92,7 @@ final class IslandCardWaveView: MTKView {
         isPaused = true
         preferredFramesPerSecond = 60
         layer?.isOpaque = false
-        layer?.cornerRadius = IslandVibeLayout.rowRadius
+        layer?.cornerRadius = IslandBoardLayout.rowRadius
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
         clearColor = MTLClearColorMake(0, 0, 0, 0)

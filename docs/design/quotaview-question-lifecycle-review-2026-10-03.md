@@ -22,15 +22,13 @@
 - 自行输入去掉笔图标、选项圆圈与勾选标记，使用高于选项背景的输入表面与焦点反馈；秘密字段的锁语义保留。选项、自填互斥与草稿保持沿用现有入口，选择与编辑不提交，显式确认才发送。
 - 无物理刘海的收起布局移除左侧隐形统计副本：短标题仍对整个灵动岛居中，长标题使用 Orb 到真实统计之间的可用空间与既有滚动文本控件。压缩与待确认的辅助功能语义使用同一实际状态。
 
-## 原生关闭与 Vibe 证据限制
+## 原生关闭的证据范围
 
 本机 Codex Desktop 26.928.40906（`com.openai.codex`）的异步 `agentMessage.questions` 与同步 `item/tool/requestUserInput` 是两种请求。异步原生提交发送 `<send_user_message_question_reply>`，成功后 renderer 还执行本地 selectedQuestion 清理；当前 follower owner handler 只执行相同答案发送。外部已接受的回答更新原生提交/草稿基线，但不会执行这一界面清理。因此已收到答案不能作为原生提示消失的验证。
 
 现已检查 owner/follower 方法、原生导航与关闭分支：`serverRequest/resolved` 和 user-input 自动解决事件服务于同步 RPC，不能拿异步 questionItemId 冒充。真实 turn completion 或问题失效可以关闭，但不能为消除提示伪造这些状态。深链可打开线程，没有已证明的公开“关闭指定异步问题”方法。原生纯 Dismiss 不再次发送答案，但关闭的是所选整个问题组，不能在没有同一线程/问题组身份及其它未答草稿证明时按标题或按钮猜测点击。
 
-原版 Vibe Island 1.0.51 的本地静态符号包含 QuestionTransport、选项/自行输入脚本、页面探测和 AX 辅路；[官方更新记录](https://vibeisland.app/changelog/)描述 Codex 提问支持。官方 [社区仓库](https://github.com/vibeislandapp/vibe-island)不提供产品实现源码；其中 [Issue #241](https://github.com/vibeislandapp/vibe-island/issues/241)（2026-09-24，目前 Open / enhancement / triage）报告新式会话内到期提问尚未接入。报告没有原生类型或版本、没有维护者结论；本地二进制亦没有找到 async 标签/身份字面量。这些证据不能证明 Vibe 支持并关闭同一种 Desktop 异步框，也不能仅靠字符串缺失断言绝对不支持。同步 RPC 的支持不作为本场景成功证据，本轮核查已自主完成可用的源码、文档和本地静态范围。
-
-静态定位证据保存在 `/private/tmp/quotaview-desktop-ipc-readonly/`，与已安装 Codex bundle 核对一致：`app-primary-fc3cefe64ba8.js` 的 Iqe 位置 487915 和 Bqe 成功回调 491460–492884，`app-shared-360504a28a87.js` follower steer 2682164，`app-initial-27bc4044d9e8.js` 的 dPt/rS 1306577/1307133。位置按解码后字符串计，属于当前安装版本的本地调查证据，不是稳定 API。Vibe binary 的 `thread-follower-submit-user-input` 与 `item/tool/requestUserInput` 字符串分别位于字节 24476928/24476976；脚本符号不能证明其选路或真实执行结果。
+静态定位证据保存在 `/private/tmp/quotaview-desktop-ipc-readonly/`，与已安装 Codex bundle 核对一致：`app-primary-fc3cefe64ba8.js` 的 Iqe 位置 487915 和 Bqe 成功回调 491460–492884，`app-shared-360504a28a87.js` follower steer 2682164，`app-initial-27bc4044d9e8.js` 的 dPt/rS 1306577/1307133。位置按解码后字符串计，属于当前安装版本的本地调查证据，不是稳定 API。
 
 未请求或启用系统权限、未自动回答真实请求、未注入或修改 Codex、未实现猜测身份的界面桥接。当前工具明确禁止控制 `com.openai.codex`；不通过其他工具绕过该限制。当前源码合并仅覆盖本节之前的安全修复，原生异步关闭作为明确未完成项保留。
 

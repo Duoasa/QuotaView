@@ -959,7 +959,7 @@ final class IslandQuantumProgressHost: NSView {
         let surfaceFrame = CGRect(x: bounds.minX, y: isFlipped ? bounds.minY : bounds.maxY - height,
             width: bounds.width, height: height)
         if surface.frame != surfaceFrame { surface.frame = surfaceFrame }
-        surface.setCornerRadius(IslandVibeLayout.rowRadius)
+        surface.setCornerRadius(IslandBoardLayout.rowRadius)
         let effectGeometryChanged = effect.frame != surface.bounds
         if effectGeometryChanged {
             effect.frame = surface.bounds
@@ -967,9 +967,9 @@ final class IslandQuantumProgressHost: NSView {
         }
         let glowFrame = bounds.insetBy(dx: -30, dy: -30)
         if glow.frame != glowFrame { glow.frame = glowFrame }
-        glow.setIslandInset(30); glow.setIslandCornerRadius(IslandVibeLayout.rowRadius)
+        glow.setIslandInset(30); glow.setIslandCornerRadius(IslandBoardLayout.rowRadius)
         if outline.frame != bounds { outline.frame = bounds }
-        outline.setIslandCornerRadius(IslandVibeLayout.rowRadius)
+        outline.setIslandCornerRadius(IslandBoardLayout.rowRadius)
         if effectGeometryChanged || !hasLaidOutEffect { effect.redrawIfPaused() }
         hasLaidOutEffect = true
     }

@@ -57,7 +57,7 @@ NSIS 采用当前用户安装，不删除应用数据。明确卸载时调用 `-
 
 ## 验证与大小
 
-[Windows CI](../.github/workflows/windows.yml) 依次执行锁文件安装、辅助程序编译、协议与配置保留测试、页面/GPU 冒烟、NSIS/便携打包、打包程序启动以及大小检查。
+[Windows CI](../../.github/workflows/windows.yml) 依次执行锁文件安装、辅助程序编译、协议与配置保留测试、页面/GPU 冒烟、NSIS/便携打包、打包程序启动以及大小检查。
 
 大小预算：辅助程序 ≤1 MiB、ASAR ≤32 MiB、每个分发 EXE ≤220 MiB、展开应用 ≤400 MiB。这些是阻止回退的预算，**不是本轮实测产物大小**。真实数值由 CI `size-report.json` 记录。保留 Electron 意味着仍有 Chromium 的固定体积成本。
 

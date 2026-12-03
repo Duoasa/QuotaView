@@ -224,7 +224,7 @@ final class IslandBoardState: ObservableObject {
     var expandedWidth: CGFloat {
         geometry.expandedWidth(preferred: display?.expandedWidth ?? AppPreferences.IslandExpandedWidth.defaultValue)
     }
-    var headerHeight: CGFloat { max(IslandVibeLayout.headerHeight, geometry.bandHeight) }
+    var headerHeight: CGFloat { max(IslandBoardLayout.headerHeight, geometry.bandHeight) }
     var maximumApprovalViewportHeight: CGFloat {
         max(0, availableIslandHeight - headerHeight - IslandApprovalMetrics.fixedHeight)
     }
@@ -233,7 +233,7 @@ final class IslandBoardState: ObservableObject {
     private struct CardGeometryKey: Hashable { let model: String; let effort: String; let width: CGFloat }
     private var cardGeometryCache: [CardGeometryKey: CGFloat] = [:]
     private func measuredCardHeight(_ metadata: IslandSessionMetadata?, width: CGFloat) -> CGFloat {
-        guard let metadata else { return IslandVibeLayout.rowHeight }
+        guard let metadata else { return IslandBoardLayout.rowHeight }
         let key = CardGeometryKey(model: metadata.modelName, effort: metadata.reasoningEffort, width: width)
         if let height = cardGeometryCache[key] { return height + metadata.subagentRowHeight }
         if cardGeometryCache.count >= 256 { cardGeometryCache.removeAll() }
@@ -243,13 +243,13 @@ final class IslandBoardState: ObservableObject {
         cardGeometryCache[key] = height
         return height + metadata.subagentRowHeight
     }
-    var rowWidth: CGFloat { expandedWidth - IslandVibeLayout.listInset - (showsScrollRail ? IslandVibeLayout.scrollingListTrailingInset : IslandVibeLayout.listInset) }
+    var rowWidth: CGFloat { expandedWidth - IslandBoardLayout.listInset - (showsScrollRail ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset) }
     func rowHeight(_ task: CodexMultitaskRenderTask) -> CGFloat { measuredCardHeight(display?.sessionMetadata[task.id], width: rowWidth) }
     var rowHeights: [Int: CGFloat] { Dictionary(uniqueKeysWithValues: visibleTasks.map { ($0.id, rowHeight($0)) }) }
     var listHeight: CGFloat {
-        let rows = visibleTasks.isEmpty ? IslandVibeLayout.rowPitch : visibleTasks.prefix(4).reduce(0) { $0 + rowHeight($1) + IslandVibeLayout.rowSpacing }
-        let detail = inlineDetail == nil ? 0 : detailHeight + IslandVibeLayout.rowSpacing
-        return min(rows + detail + IslandVibeLayout.listVerticalInset * 2 - IslandVibeLayout.rowSpacing, max(60, availableIslandHeight - headerHeight - IslandVibeLayout.footerHeight))
+        let rows = visibleTasks.isEmpty ? IslandBoardLayout.rowPitch : visibleTasks.prefix(4).reduce(0) { $0 + rowHeight($1) + IslandBoardLayout.rowSpacing }
+        let detail = inlineDetail == nil ? 0 : detailHeight + IslandBoardLayout.rowSpacing
+        return min(rows + detail + IslandBoardLayout.listVerticalInset * 2 - IslandBoardLayout.rowSpacing, max(60, availableIslandHeight - headerHeight - IslandBoardLayout.footerHeight))
     }
     func detailData(for task: CodexMultitaskRenderTask) -> IslandTaskDetailData {
         var data = display?.taskDetails[task.id] ?? .init(entries: [], confirmation: nil, status: .unknown)
@@ -258,24 +258,24 @@ final class IslandBoardState: ObservableObject {
     }
     private var unrailedDetailHeight: CGFloat {
         guard let detail = inlineDetail else { return 0 }
-        return measuredDetail(for: detail, width: expandedWidth - IslandVibeLayout.listInset * 2).height
+        return measuredDetail(for: detail, width: expandedWidth - IslandBoardLayout.listInset * 2).height
     }
     var showsScrollRail: Bool {
         guard approval == nil else { return false }
         if visibleTasks.count > 4 { return true }
-        let width = expandedWidth - IslandVibeLayout.listInset * 2
-        let rows = visibleTasks.reduce(CGFloat(0)) { $0 + measuredCardHeight(display?.sessionMetadata[$1.id], width: width) + IslandVibeLayout.rowSpacing }
-        let detail = inlineDetail == nil ? 0 : unrailedDetailHeight + IslandVibeLayout.rowSpacing
-        return rows + detail + IslandVibeLayout.listVerticalInset * 2 - IslandVibeLayout.rowSpacing > availableIslandHeight - headerHeight - IslandVibeLayout.footerHeight
+        let width = expandedWidth - IslandBoardLayout.listInset * 2
+        let rows = visibleTasks.reduce(CGFloat(0)) { $0 + measuredCardHeight(display?.sessionMetadata[$1.id], width: width) + IslandBoardLayout.rowSpacing }
+        let detail = inlineDetail == nil ? 0 : unrailedDetailHeight + IslandBoardLayout.rowSpacing
+        return rows + detail + IslandBoardLayout.listVerticalInset * 2 - IslandBoardLayout.rowSpacing > availableIslandHeight - headerHeight - IslandBoardLayout.footerHeight
     }
     func approvalMetrics(request: IslandConfirmation) -> IslandApprovalMetrics {
-        let width = expandedWidth - IslandVibeLayout.listInset * 2
+        let width = expandedWidth - IslandBoardLayout.listInset * 2
         let metrics = measuredApproval(request: request, width: width)
         return metrics.showsRail ? measuredApproval(request: request,
-            width: expandedWidth - IslandVibeLayout.listInset - IslandVibeLayout.scrollingListTrailingInset) : metrics
+            width: expandedWidth - IslandBoardLayout.listInset - IslandBoardLayout.scrollingListTrailingInset) : metrics
     }
     private func measuredApproval(request: IslandConfirmation, width: CGFloat) -> IslandApprovalMetrics {
-        let key = ApprovalMetricsKey(request: request, english: english, language: language, maximumViewportHeight: maximumApprovalViewportHeight, cardHeight: approval.flatMap { display?.sessionMetadata[$0.task.id] }?.taskGroupHeight(width: width) ?? IslandVibeLayout.rowHeight,
+        let key = ApprovalMetricsKey(request: request, english: english, language: language, maximumViewportHeight: maximumApprovalViewportHeight, cardHeight: approval.flatMap { display?.sessionMetadata[$0.task.id] }?.taskGroupHeight(width: width) ?? IslandBoardLayout.rowHeight,
             conversationURL: approval.flatMap { detailData(for: $0.task).conversationURL })
         if let cached = approvalMetricsCache[width], cached.0 == key { return cached.1 }
         let result = IslandApprovalMetrics(request: request, width: width, english: english,
@@ -285,8 +285,8 @@ final class IslandBoardState: ObservableObject {
         return result
     }
     func detailMetrics(for task: CodexMultitaskRenderTask) -> IslandTaskDetailMetrics {
-        measuredDetail(for: task, width: expandedWidth - IslandVibeLayout.listInset
-            - (showsScrollRail ? IslandVibeLayout.scrollingListTrailingInset : IslandVibeLayout.listInset))
+        measuredDetail(for: task, width: expandedWidth - IslandBoardLayout.listInset
+            - (showsScrollRail ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset))
     }
     private func measuredDetail(for task: CodexMultitaskRenderTask, width: CGFloat) -> IslandTaskDetailMetrics {
         let key = DetailMetricsKey(data: detailData(for: task), english: english, language: language, expanded: expandedTraceEntries)
@@ -300,7 +300,7 @@ final class IslandBoardState: ObservableObject {
     var expandedHeight: CGFloat {
         if showsUsage { return headerHeight + min(showsReset ? resetHeight : usageHeight, maximumPageHeight) }
         if let approval { return headerHeight + approvalMetrics(request: approval.request).height }
-        return headerHeight + listHeight + IslandVibeLayout.footerHeight
+        return headerHeight + listHeight + IslandBoardLayout.footerHeight
     }
     var surfaceWidth: CGFloat { compact ? compactWidth : (showsReset ? resetWidth : expandedWidth) }
     var height: CGFloat { compact ? geometry.bandHeight : expandedHeight }

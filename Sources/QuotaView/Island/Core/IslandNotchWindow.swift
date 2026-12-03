@@ -12,9 +12,9 @@ struct IslandNotchGeometry: Equatable {
     let bandHeight: CGFloat
     let isSimulated: Bool
     var hasCamera: Bool { cameraWidth > 0 }
-    var compactWidth: CGFloat { hasCamera && !isSimulated ? cameraWidth + 280 : IslandVibeLayout.compactWidth }
+    var compactWidth: CGFloat { hasCamera && !isSimulated ? cameraWidth + 280 : IslandBoardLayout.compactWidth }
     var maximumExpandedWidth: CGFloat {
-        min(max(IslandVibeLayout.expandedWidth, compactWidth + 64), screenFrame.width - 48)
+        min(max(IslandBoardLayout.expandedWidth, compactWidth + 64), screenFrame.width - 48)
     }
     var minimumExpandedWidth: CGFloat {
         // 144 pt of usable toolbar space on each side, plus insets and camera clearance.
@@ -25,7 +25,7 @@ struct IslandNotchGeometry: Equatable {
         if requested == AppPreferences.IslandExpandedWidth.defaultValue { return maximumExpandedWidth }
         return min(maximumExpandedWidth, max(minimumExpandedWidth, CGFloat(requested)))
     }
-    var maximumExpandedHeight: CGFloat { max(0, screenFrame.maxY - usableBottomY - IslandVibeLayout.screenBottomClearance) }
+    var maximumExpandedHeight: CGFloat { max(0, screenFrame.maxY - usableBottomY - IslandBoardLayout.screenBottomClearance) }
     init(frame: CGRect, safeTop: CGFloat = 0, left: CGRect? = nil, right: CGRect? = nil, simulated: Bool = false, visibleFrame: CGRect? = nil) {
         screenFrame = frame
         // Keep the top attached to the display edge, reserving only the Dock/bottom clearance.
@@ -59,9 +59,8 @@ struct IslandNotchShape: Shape {
     }
     func path(in rect: CGRect) -> Path {
         let w = rect.width, h = rect.height
-        // Vibe Island's visible reference uses small concave top corners and
-        // larger convex bottom corners. Scale both continuously on expansion.
-        let lip = min(bottomRadius * 2 / 3, min(IslandVibeLayout.maximumNotchLip, min(w / 6, h / 3)))
+        // Scale the concave top corners and convex bottom corners continuously on expansion.
+        let lip = min(bottomRadius * 2 / 3, min(IslandBoardLayout.maximumNotchLip, min(w / 6, h / 3)))
         let bottom = min(bottomRadius, min((w - lip * 2) / 2, h / 2))
         let arc: CGFloat = 0.5522847498
         var p = Path()
@@ -606,8 +605,8 @@ final class IslandBoardController {
         let area = state.geometry.screenFrame
         // Reserve the usable display height once, allowing confirmation content
         // to grow without resizing the native window on each request or animation frame.
-        let width = state.maximumExpandedWidth + IslandVibeLayout.outerEffectInset * 2
-        let height = min(area.height, state.geometry.maximumExpandedHeight + IslandVibeLayout.screenBottomClearance)
+        let width = state.maximumExpandedWidth + IslandBoardLayout.outerEffectInset * 2
+        let height = min(area.height, state.geometry.maximumExpandedHeight + IslandBoardLayout.screenBottomClearance)
         // Anchor to the actual display edge, never the menu-bar-excluding visibleFrame.
         let next = CGRect(x: state.geometry.centerX - width / 2, y: area.maxY - height, width: width, height: height)
         let geometryChanged = panel.frame != next

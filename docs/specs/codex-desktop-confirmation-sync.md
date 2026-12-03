@@ -227,7 +227,7 @@ Unfollow 撤销正在进行的 owner discovery 尝试，旧响应不能覆盖新
 
 ## 验证边界
 
-既有阶段的握手、隔离 socket/草稿/身份冒烟与交付日志保留；计数、旧 PID、PR 过程不再作为本页“当前状态”。完整原记录见[清理前快照](../archive/maintenance-20261008/README.md)，当前运行事实见 [Handoff](../../HANDOFF.md)。
+既有阶段的握手、隔离 socket/草稿/身份冒烟与交付日志保留；计数、旧 PID、PR 过程不再作为本页“当前状态”。当前运行事实见 [Handoff](../../HANDOFF.md)。
 本次只据现有 `CodexDesktopIPCClient.Configuration.live` 与帧读取代码校正文档预算/超时语义，未修改通信实现或代答真实请求。真实交互和原生关闭继续保留验收边界。
 
 ## 连接恢复与上下文回收（2026-11-01 / 0.9.1 Build 9）

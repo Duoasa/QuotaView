@@ -340,7 +340,7 @@ Claude Code、官方 DSH、Antigravity App、Cursor 和 Devin Desktop 沿用 Cod
 
 ## 前序开发：0.9.4 Build 16 / Antigravity 账户额度与工具审批
 
-[Antigravity 接入](agent-integrations.md)补齐圆形来源图标、套餐、分模型组额度和工具确认卡。本机 CodexBar 返回 Starter Quota、Gemini 和 Claude/GPT 周额度及各自重置时间。
+[Antigravity 接入](agent-integrations.md)补齐圆形来源图标、套餐、分模型组额度和工具确认卡。当时的实机记录包含 Starter Quota、Gemini 和 Claude/GPT 周额度及各自重置时间。
 
 ## 前序开发：0.9.4 Build 15 / Antigravity 任务与用量
 
@@ -685,7 +685,7 @@ Windows 设置精简后续：本地开发版 `0.8.3-win.12` 已改为以标题�
 [设置恢复原宽度](../design/QUOTAVIEW_UI_RULES.md#恢复原默认宽度2026-10-29086-build-19) · `Accepted / Verifying`：按用户要求恢复默认 780 × 680、最小 740 × 560、内容最大宽 560；保留紧凑元素与上下材质选项。Build 19 已增量构建并更新开发运行包，输入/产物/加载路径核对通过；证据见 Handoff，视觉由用户验收。
 
 
-[公告与设置元素尺寸](../design/QUOTAVIEW_UI_RULES.md#参考对照图调整元素尺寸2026-10-29086-build-18) · `Accepted / Verifying`：按用户同屏 VibeIsland 对照收紧图标、标题、行高和控件；设置窗口宽 620，恢复发行版玻璃/纯色上下双选项。公告隐藏系统交通灯，保留底部按钮与键盘关闭。Build 18 已构建并更新开发运行包，既有设置行布局冒烟通过；运行证据见 Handoff，视觉由用户验收。
+[公告与设置元素尺寸](../design/QUOTAVIEW_UI_RULES.md#公告与设置元素尺寸2026-10-29086-build-18) · `Accepted / Verifying`：收紧图标、标题、行高和控件；设置窗口宽 620，恢复发行版玻璃/纯色上下双选项。公告隐藏系统交通灯，保留底部按钮与键盘关闭。Build 18 已构建并更新开发运行包，既有设置行布局冒烟通过；运行证据见 Handoff，视觉由用户验收。
 
 ## 前序开发：0.8.6 Build 15
 
@@ -830,7 +830,7 @@ Windows 设置精简后续：本地开发版 `0.8.3-win.12` 已改为以标题�
 | `QV-PRODUCT-CLAUDE-CODE-001` | [Claude Code 适配](claude-code-support.md) | `Accepted / Verifying` | 生命周期和审批开关修复已在开发包运行；19 项冒烟通过，真实交互待验收。 |
 | `QV-PRODUCT-CODEX-ISLAND-INFORMATION-001` | [Codex 与灵动岛的信息契约](codex-island-information-contract.md) | `Accepted / Verifying` | 来源、轮次、等待结算与本地退场；原生问题组关闭仍未完成。 |
 | `QV-ISLAND-GLASS-APPEARANCE-001` | [底部玻璃与胶囊统一外观](island-glass-appearance.md) | `Accepted / Verifying` | 仅液态玻璃显示浅色/深色/自动三选项，底栏与胶囊统一；设置分组、自动跟随和偏好持久化，视觉待用户验收。 |
-| `QV-ISLAND-EXPANDED-GLASS-001` | [展开态玻璃](island-expanded-glass.md) | `Accepted / Verifying` | 外观页持久化玻璃/经典纯色切换；55%–80% 渐变、连续曲率任务卡与无框图标；依据 DroppyKit 修正祖先遮罩，完整 Droppy 16.0.1 源码不可得，视觉/性能仍待验收。 |
+| `QV-ISLAND-EXPANDED-GLASS-001` | [展开态玻璃](island-expanded-glass.md) | `Accepted / Verifying` | 外观页持久化玻璃/经典纯色切换；55%–80% 渐变、连续曲率任务卡与无框图标；玻璃宿主移除祖先遮罩，视觉/性能仍待验收。 |
 | `QV-PRODUCT-ACTIVITY-ISLAND-BACKGROUND-MEMORY-001` | [记忆整理的来源、生命周期与底栏展示](../design/quotaview-background-memory-2026-10-03.md) | `Accepted / Verifying` | 依据原生来源和精确轮次识别记忆，独立底栏展示；真实场景待持续验收。 |
 | `QV-CODEX-DESKTOP-CONFIRMATION-SYNC-001` | [Desktop 确认详情与双向同步](codex-desktop-confirmation-sync.md) | `Accepted / Verifying` | 新版共享服务回答、旧版 Desktop 兼容与 PermissionRequest 命令审批；命令审批获用户验证，共享模式真实桌面交互待验收；ACK 不等于原生界面关闭。 |
 | `QV-PRODUCT-ACTIVITY-ISLAND-PRODUCTION-003` | [刘海生产交互与显示规则](../design/quotaview-island-production-interaction-review-2026-09-30.md) | `Accepted / Verifying` | 生产多任务、请求与归档；详情一/两格、内部滚动和紧凑排版，子 Agent 纳入父卡第三行，实际效果待用户验收。 |
@@ -839,7 +839,6 @@ Windows 设置精简后续：本地开发版 `0.8.3-win.12` 已改为以标题�
 
 | Spec ID | 文档 | 状态 | 范围 |
 |---|---|---|---|
-| `QV-PRODUCT-ACTIVITY-ISLAND-MULTITASK-002` | [多任务探索与固定开发台](../design/quotaview-island-multitask-next.md) | `Accepted / Verifying` | 固定开发台 2026-09-30-3s-sync-noise65；生产后续由 PRODUCTION-003 接续。 |
 | `QV-PROTOTYPE-ISLAND-TEXT-018` | [灵动岛内容控制台](../design/quotaview-island-text-console.md) | `Accepted / Released` | 永久内容开发工具；保留手动控制和生产隔离。 |
 
 ## 历史发布与继承规格
@@ -895,7 +894,6 @@ Windows 设置精简后续：本地开发版 `0.8.3-win.12` 已改为以标题�
 - 目标写在所属规格，当前证据写在 Handoff，发布事实写在版本历史，用户视觉结论写在 Design QA。
 - 修订既有段落，不在文件顶部持续追加互相覆盖的“最新”记录；变更过程可进入带日期的归档。
 - 授权、状态词汇与完成条件见 [SDD 流程](DEVELOPMENT_PROCESS.md)；历史计划不构成新任务授权。
-- 清理前完整文档及原状态见[快照](../archive/maintenance-20261008/README.md)。本轮仅维护文档和产物，无产品行为变更。
 
 - [灵动岛显示位置](island-display-placement.md)：QV-PRODUCT-ISLAND-DISPLAY-001，已实现，待用户多屏验收。
 

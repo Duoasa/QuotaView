@@ -46,7 +46,7 @@ final class TaskCardSettingsSmokeTests: XCTestCase {
             XCTAssertEqual(metadata.elapsedSeconds != nil, options.duration)
             XCTAssertEqual(!metadata.modelTitle.isEmpty, options.model)
             XCTAssertEqual(metadata.usesExtraLine, options.model)
-            if !options.model { XCTAssertEqual(metadata.primaryContentHeight(width: 656), IslandVibeLayout.rowHeight) }
+            if !options.model { XCTAssertEqual(metadata.primaryContentHeight(width: 656), IslandBoardLayout.rowHeight) }
         }
         XCTAssertEqual(model.tasks[0].tokens, 1234)
         XCTAssertEqual(model.tasks[0].outputRate, sample)

@@ -153,9 +153,9 @@ final class IslandSubagentProgressSmokeTests: XCTestCase {
         var metadata = IslandSessionMetadata(modelName: "6.1 Sol", reasoningEffort: "Ultra", elapsedSeconds: 2,
                                              subagents: Array(repeating: child, count: 3))
         let row = metadata.taskGroupHeight(width: 600)
-        XCTAssertEqual(metadata.primaryContentHeight(width: 600), IslandVibeLayout.rowHeight)
+        XCTAssertEqual(metadata.primaryContentHeight(width: 600), IslandBoardLayout.rowHeight)
         XCTAssertEqual(metadata.cardHeight(width: 600), row, "Children share the complete parent card surface")
-        XCTAssertEqual(row, IslandVibeLayout.rowHeight + 28)
+        XCTAssertEqual(row, IslandBoardLayout.rowHeight + 28)
         let layout = IslandTaskListLayout(taskIDs: [1, 2], detailID: nil, rowHeights: [1: row])
         XCTAssertTrue(layout.visibleElements(offset: row - 1, viewport: 20).contains(.task(1)))
         metadata.subagents = Array(repeating: child, count: 100)
@@ -184,14 +184,14 @@ final class IslandSubagentProgressSmokeTests: XCTestCase {
         func refresh() { board.update(model.display(english: false, remaining: nil, enabled: true, privacy: false, at: now), reduceMotion: true) }
         refresh()
         let parent = try XCTUnwrap(board.visibleTasks.first)
-        XCTAssertEqual(board.rowHeight(parent), IslandVibeLayout.rowHeight)
+        XCTAssertEqual(board.rowHeight(parent), IslandBoardLayout.rowHeight)
         var keys: [String] = []
         for index in 0..<3 { keys.append(try startChild(model, id: "child-\(index)", title: "Audit \(index)")) }
         refresh()
-        XCTAssertEqual(board.rowHeight(parent), IslandVibeLayout.rowHeight + 28)
-        XCTAssertEqual(board.rowHeights[parent.id], IslandVibeLayout.rowHeight + 28)
+        XCTAssertEqual(board.rowHeight(parent), IslandBoardLayout.rowHeight + 28)
+        XCTAssertEqual(board.rowHeights[parent.id], IslandBoardLayout.rowHeight + 28)
         for key in keys { model.receiveSubagentActivity(.init(event: .stop, sessionHash: key, turnHash: "turn", occurredAt: now)) }
         refresh()
-        XCTAssertEqual(board.rowHeight(parent), IslandVibeLayout.rowHeight)
+        XCTAssertEqual(board.rowHeight(parent), IslandBoardLayout.rowHeight)
     }
 }

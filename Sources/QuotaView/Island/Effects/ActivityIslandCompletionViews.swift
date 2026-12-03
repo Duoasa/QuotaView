@@ -154,7 +154,7 @@ final class ActivityIslandCompletionGlowView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let glowPath = consoleContour ?? (usesContinuousCorners
-            ? IslandVibeLayout.continuousContour(in: glowSourceRect, radius: glowSourceRadius)
+            ? IslandBoardLayout.continuousContour(in: glowSourceRect, radius: glowSourceRadius)
             : CGPath(
             roundedRect: glowSourceRect,
             cornerWidth: glowSourceRadius,
@@ -180,7 +180,7 @@ final class ActivityIslandCompletionGlowView: NSView {
             if interior.width > 0 && interior.height > 0 {
                 let radius = max(0, islandRadius - rimWidth)
                 maskPath.addPath(usesContinuousCorners
-                    ? IslandVibeLayout.continuousContour(in: interior, radius: radius)
+                    ? IslandBoardLayout.continuousContour(in: interior, radius: radius)
                     : CGPath(roundedRect: interior, cornerWidth: radius, cornerHeight: radius, transform: nil))
             }
             edgeOnlyMask.frame = bounds
@@ -431,7 +431,7 @@ final class ActivityIslandCompletionOutlineView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let path = usesContinuousCorners
-            ? IslandVibeLayout.continuousContour(in: outlineRect, radius: outlineRadius)
+            ? IslandBoardLayout.continuousContour(in: outlineRect, radius: outlineRadius)
             : CGPath(
             roundedRect: outlineRect,
             cornerWidth: outlineRadius,
