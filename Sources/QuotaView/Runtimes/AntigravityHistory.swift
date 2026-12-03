@@ -408,47 +408,6 @@ struct AntigravityAccount: Equatable, Sendable {
         }
         return nil
     }
-
-    static func decode(_ data: Data) -> Self? {
-        guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
-              rows.count == 1, rows[0]["provider"] as? String == "antigravity",
-              let usage = rows[0]["usage"] as? [String: Any] else { return nil }
-        let clock = ISO8601DateFormatter()
-        func date(_ key: Any?) -> Date? {
-            guard let raw = key as? String else { return nil }
-            return clock.date(from: raw) ?? (try? Date(raw, strategy: .iso8601.time(includingFractionalSeconds: true)))
-        }
-        func window(_ value: Any?, title: String) -> Window? {
-            guard let row = value as? [String: Any], row["usageKnown"] as? Bool != false,
-                  let used = row["usedPercent"] as? Double,
-                  used.isFinite, (0...100).contains(used) else { return nil }
-            return .init(title: title, remaining: Int((100 - used).rounded()), resetsAt: date(row["resetsAt"]))
-        }
-        guard let stamp = date(usage["updatedAt"]) else { return nil }
-        let plan = (usage["loginMethod"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let source = rows[0]["source"] as? String
-        if source?.lowercased() == "offline" || plan?.lowercased() == "offline" {
-            return .init(plan: nil, windows: [], updatedAt: stamp)
-        }
-        let extra = usage["extraRateWindows"] as? [[String: Any]] ?? []
-        var windows = extra.compactMap { row -> Window? in
-            guard row["usageKnown"] as? Bool != false, row["id"] as? String != "antigravity-offline-conversations",
-                  let title = row["title"] as? String, !title.isEmpty else { return nil }
-            return window(row["window"], title: title)
-        }
-        if windows.isEmpty {
-            windows = ["primary", "secondary", "tertiary"].compactMap { window(usage[$0], title: "Antigravity") }
-        }
-        func groupOrder(_ window: Window) -> Int {
-            let title = window.title.lowercased()
-            if title.hasPrefix("gemini") { return 0 }
-            if title.hasPrefix("claude") || title.hasPrefix("gpt") { return 1 }
-            return 2
-        }
-        windows.sort { groupOrder($0) < groupOrder($1) }
-        guard plan?.isEmpty == false || !windows.isEmpty || !extra.isEmpty else { return nil }
-        return .init(plan: plan?.isEmpty == false ? plan : nil, windows: windows, updatedAt: stamp)
-    }
 }
 
 /// Read the model settings in the official desktop app using macOS Accessibility.

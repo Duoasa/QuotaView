@@ -93,8 +93,8 @@ struct IslandTracePresentation {
 // Cache text geometry once per content/width change. The outer task list uses
 // the bounded card height; only the detail body scrolls through longer content.
 struct IslandTaskDetailMetrics {
-    static let padding: CGFloat = IslandVibeLayout.contentInset
-    static let horizontalPadding: CGFloat = IslandVibeLayout.contentInset
+    static let padding: CGFloat = IslandBoardLayout.contentInset
+    static let horizontalPadding: CGFloat = IslandBoardLayout.contentInset
     static let headerHeight: CGFloat = 24
     static let bodyGap: CGFloat = 6
     static let bodyFont: CGFloat = 12
@@ -162,8 +162,8 @@ struct IslandTaskDetailMetrics {
         }
         bodyHeight = sections.reduce(0, +) + CGFloat(max(0, sections.count - 1)) * Self.entryGap
         let naturalHeight = Self.padding * 2 + Self.headerHeight + Self.bodyGap + bodyHeight
-        height = min(IslandVibeLayout.maximumDetailViewportHeight,
-            max(IslandVibeLayout.minimumDetailHeight, naturalHeight))
+        height = min(IslandBoardLayout.maximumDetailViewportHeight,
+            max(IslandBoardLayout.minimumDetailHeight, naturalHeight))
     }
 
 }
@@ -266,7 +266,7 @@ struct IslandTaskDetailView: View {
             .frame(width: metrics.cardWidth, height: metrics.height, alignment: .top)
             // Keep the glass outside the clipped body scroll view so its native
             // contour and highlights remain a single, complete card surface.
-            .islandGlass(IslandVibeLayout.rowShape, tint: .black.opacity(0.42), solidTint: Color(white: 0.055))
+            .islandGlass(IslandBoardLayout.rowShape, tint: .black.opacity(0.42), solidTint: Color(white: 0.055))
     }
 
     private var result: some View {

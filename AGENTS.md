@@ -89,17 +89,7 @@
 - [灵动岛内容开发台](Prototypes/IslandTextConsole/README.md) 是永久工具；
   使用或修改时读目录内 `AGENTS.md`。保留手动控制及可停止演示，不按临时
   QA 删除，不将模拟入口迁入正式应用；生成包和缓存保持忽略。
-- 2026-10-11 推送合并准备已移除下述生产 Demo 注入；本地偏好保留，当前源码不再注入。
-- 2026-10-11 用户明确要求在真实灵动岛常驻完整卡片 Demo，不另建开发台。允许本轮保留 `DEBUG-ONLY-MOCK` 注入：限 Debug、`com.quotaview.development073` 与显式 `debug.completeCardDemo` / `debug.runningCardDemo` 对应偏好共同开启，界面和辅助功能标注 DEBUG，归档可关闭，不接入真实任务操作。此项覆盖任务结束即清理要求；提交、推送或发布前仍移除注入。
 - 临时虚拟数据仅允许显式 Debug-only 注入，界面、Tooltip、辅助功能标注
   DEBUG，源码标记 `DEBUG-ONLY-MOCK`。任务结束清理临时 QA；提交、推送或
   发布前移除生产虚拟注入及标记，恢复真实数据控制。生产 `Sources` 搜索
   `DEBUG-ONLY-MOCK|DEBUG MOCK|仅用于调试` 应无匹配；隔离开发台和测试夹具保留。
-
-## CodexBar 参考边界
-
-只有用户明确要求参考 CodexBar，或新增模块需要方案预检时，才读取
-`docs/reference/codexbar-macos-design-reference.md`；普通修复和已有模块调整
-不触发。新增模块实施前，说明是否有对应方案、适配代价和不应照搬之处，
-取得采用该方案或按 QuotaView 自身约束设计的明确确认。同一会话已确认则
-继续，不重复询问；参考不得覆盖当前产品、隐私与发布约束。

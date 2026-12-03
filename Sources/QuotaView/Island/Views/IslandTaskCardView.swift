@@ -83,15 +83,15 @@ private struct IslandOperationLine: View {
                                         statusTitle: renderState.statusTitle, completed: completed)
         HStack(spacing: 5) {
             IslandScrollingText(text: copy.status,
-                font: .systemFont(ofSize: IslandVibeLayout.operationFont, weight: .medium),
+                font: .systemFont(ofSize: IslandBoardLayout.operationFont, weight: .medium),
                 color: NSColor(IslandBoardStyle.statusColor(renderState.visualState)),
                 visible: visible, reduceMotion: reduceMotion, shimmer: running)
                 .fixedSize()
             if !copy.detail.isEmpty {
-                Text("·").font(.system(size: IslandVibeLayout.operationFont))
+                Text("·").font(.system(size: IslandBoardLayout.operationFont))
                     .foregroundStyle(IslandBoardStyle.muted).fixedSize()
                 IslandScrollingText(text: copy.detail,
-                    font: .systemFont(ofSize: IslandVibeLayout.operationFont, weight: .medium),
+                    font: .systemFont(ofSize: IslandBoardLayout.operationFont, weight: .medium),
                     color: IslandTextPalette.detail,
                     visible: visible, reduceMotion: reduceMotion, shimmer: running)
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -167,9 +167,9 @@ struct IslandSubagentStrip: View {
             IslandAttributedScrollingText(text: Self.activityText(children), font: .systemFont(ofSize: 11),
                 visible: visible, reduceMotion: reduceMotion, streamIdentity: children.map(\.id).joined(separator: "|"))
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-        }.frame(height: IslandVibeLayout.textRowHeight)
-            .padding(.horizontal, IslandVibeLayout.contentInset)
-            .frame(height: IslandVibeLayout.subagentRowHeight, alignment: .center)
+        }.frame(height: IslandBoardLayout.textRowHeight)
+            .padding(.horizontal, IslandBoardLayout.contentInset)
+            .frame(height: IslandBoardLayout.subagentRowHeight, alignment: .center)
             .help(children.map { [$0.title, $0.model, $0.status, $0.duration, $0.detail].filter { !$0.isEmpty }.joined(separator: " · ") }.joined(separator: "\n"))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(copy.islandSubagentGroupTitle(count: children.count))
@@ -229,7 +229,7 @@ struct IslandTaskCard: View {
         .init(visualState: task.renderState.visualState, hovered: hovered, selected: selected)
     }
     private var primaryContentHeight: CGFloat {
-        max(minimumCardHeight, metadata?.primaryContentHeight(width: cardWidth) ?? IslandVibeLayout.rowHeight)
+        max(minimumCardHeight, metadata?.primaryContentHeight(width: cardWidth) ?? IslandBoardLayout.rowHeight)
     }
     private var completionInput: IslandCardCompletionInput {
         .init(id: task.id, identity: task.renderState.taskIdentity, state: task.renderState.visualState,
@@ -273,23 +273,23 @@ struct IslandTaskCard: View {
 
     private var cardSurface: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: IslandVibeLayout.lineGap) {
-                HStack(spacing: IslandVibeLayout.contentGap) {
+            VStack(alignment: .leading, spacing: IslandBoardLayout.lineGap) {
+                HStack(spacing: IslandBoardLayout.contentGap) {
                     // The selected card uses the progress effect instead of an orb.
                     // Remove its icon column too, as required by the task card layout.
                     if !selected && task.renderState.visualState != .completed {
                         IslandActivityOrb(visualState: task.renderState.visualState, playback: playback)
-                            .frame(width: IslandVibeLayout.orbDiameter, height: IslandVibeLayout.orbDiameter)
-                            .frame(width: IslandVibeLayout.iconSlot).accessibilityHidden(true)
+                            .frame(width: IslandBoardLayout.orbDiameter, height: IslandBoardLayout.orbDiameter)
+                            .frame(width: IslandBoardLayout.iconSlot).accessibilityHidden(true)
                     }
-                    VStack(alignment: .leading, spacing: IslandVibeLayout.lineGap) {
+                    VStack(alignment: .leading, spacing: IslandBoardLayout.lineGap) {
                         HStack(spacing: 6) {
                             if task.renderState.visualState == .completed {
                                 IslandActivityOrb(visualState: .completed, playback: playback, completionPhase: completionPhase)
                                     .frame(width: 18, height: 18).accessibilityHidden(true)
                             }
                             IslandScrollingText(text: task.title,
-                                font: .systemFont(ofSize: IslandVibeLayout.titleFont, weight: .semibold),
+                                font: .systemFont(ofSize: IslandBoardLayout.titleFont, weight: .semibold),
                                 color: .white, visible: effectVisible, reduceMotion: reduceMotion)
                                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).accessibilityHint(task.title)
                             if let metadata, !metadata.modelTitle.isEmpty, !metadata.usesExtraLine {
@@ -308,9 +308,9 @@ struct IslandTaskCard: View {
                                     IslandTaskProviderIcon(provider: task.provider)
                                 } else { Text(task.provider.displayName).foregroundStyle(IslandBoardStyle.muted) }
                             }
-                        }.frame(height: IslandVibeLayout.textRowHeight)
+                        }.frame(height: IslandBoardLayout.textRowHeight)
                             .padding(.trailing, showsArchiveButton ? 28 : 0)
-                            .font(.system(size: IslandVibeLayout.metadataFont, weight: .semibold))
+                            .font(.system(size: IslandBoardLayout.metadataFont, weight: .semibold))
                             .foregroundStyle(IslandBoardStyle.muted)
                             .alignmentGuide(.islandTaskHeader) { $0[VerticalAlignment.center] }
                         HStack(spacing: 8) {
@@ -336,21 +336,21 @@ struct IslandTaskCard: View {
                                             .accessibilityHint(AppCopy(language: appLanguage ?? (english ? .english : .simplifiedChinese)).text("会话累计", "Session total"))
                                     }
                                 }
-                                .font(.system(size: IslandVibeLayout.metadataFont, weight: .medium)).monospacedDigit()
+                                .font(.system(size: IslandBoardLayout.metadataFont, weight: .medium)).monospacedDigit()
                                 .foregroundStyle(IslandBoardStyle.muted)
                                 .fixedSize(horizontal: true, vertical: false).layoutPriority(1)
-                                .padding(.trailing, showsArchiveButton ? IslandVibeLayout.taskActionOpticalInset : 0)
+                                .padding(.trailing, showsArchiveButton ? IslandBoardLayout.taskActionOpticalInset : 0)
                             }
-                        }.frame(height: IslandVibeLayout.textRowHeight)
+                        }.frame(height: IslandBoardLayout.textRowHeight)
                     }
-                }.frame(height: IslandVibeLayout.rowHeight - IslandVibeLayout.contentInset * 2)
+                }.frame(height: IslandBoardLayout.rowHeight - IslandBoardLayout.contentInset * 2)
                 if let metadata, metadata.usesExtraLine {
                     Text(metadata.modelTitle).font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(IslandBoardStyle.muted).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading).accessibilityHint(metadata.fullModelTitle)
                 }
-            }.frame(width: max(0, cardWidth - IslandVibeLayout.contentInset * 2))
-                .padding(IslandVibeLayout.contentInset).frame(height: primaryContentHeight)
+            }.frame(width: max(0, cardWidth - IslandBoardLayout.contentInset * 2))
+                .padding(IslandBoardLayout.contentInset).frame(height: primaryContentHeight)
             if let metadata, !metadata.subagents.isEmpty {
                 IslandSubagentStrip(children: metadata.subagents, english: english,
                     visible: subagentsVisible, reduceMotion: reduceMotion)
@@ -364,8 +364,8 @@ struct IslandTaskCard: View {
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
-            .islandGlass(IslandVibeLayout.rowShape, tint: appearance.glassTint, solidTint: appearance.solidTint)
-            .contentShape(IslandVibeLayout.rowShape)
+            .islandGlass(IslandBoardLayout.rowShape, tint: appearance.glassTint, solidTint: appearance.solidTint)
+            .contentShape(IslandBoardLayout.rowShape)
             .accessibilityHint("\(task.title) · \(task.renderState.statusTitle)")
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(task.title), \(task.renderState.statusTitle), \(task.renderState.operation), \(metadata?.modelTitle ?? ""), \(task.cardOptions.duration ? metadata?.durationTitle ?? "" : ""), \(task.cardOptions.tokens ? task.renderState.tokenUsageTitle ?? "—" : ""), \(task.outputRate?.title ?? ""), \(metadata?.subagents.map { $0.title + ", " + $0.status }.joined(separator: "; ") ?? "")")
@@ -393,7 +393,7 @@ struct IslandTaskArchiveButton: View {
                 } else {
                     IslandTaskProviderIcon(provider: provider).accessibilityHidden(true)
                 }
-            }.frame(width: IslandVibeLayout.taskActionSize, height: IslandVibeLayout.taskActionSize).contentShape(RoundedRectangle(cornerRadius: 6))
+            }.frame(width: IslandBoardLayout.taskActionSize, height: IslandBoardLayout.taskActionSize).contentShape(RoundedRectangle(cornerRadius: 6))
         }.buttonStyle(IslandArchiveButtonStyle(hovered: hovered))
             .onHover { hovered = $0 }
             .accessibilityLabel(copy.islandArchiveTask)

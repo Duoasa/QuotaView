@@ -12,7 +12,7 @@ Spec ID: QV-WINDOWS-MIN-001
 
 不变量：不合成完成、不由上下文推断开始、不把缺失当零、不展示私有内容；没有真实审批句柄就不提供提交能力。额度仅标注为本地记录快照。
 
-实现分层：LocalSessions（有界读取和事件投影）→ Session/LocalSnapshot → IslandWindow（WPF）。窗口轮廓直接转译发行版 IslandNotchShape，布局常量来自 IslandVibeLayout。初版使用现有 .NET Framework 编译器以避免安装 SDK。
+实现分层：LocalSessions（有界读取和事件投影）→ Session/LocalSnapshot → IslandWindow（WPF）。窗口轮廓直接转译发行版 IslandNotchShape，布局常量取自当时的 macOS 发行版。初版使用现有 .NET Framework 编译器以避免安装 SDK。
 
 源码检查：25 项冒烟断言已通过；包括生命周期与读取恢复反例、记忆轮次不永久覆盖来源身份。
 

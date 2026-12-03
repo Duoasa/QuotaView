@@ -125,7 +125,7 @@
 <thead><tr><th>Agent</th><th>任务状态</th><th>审批与回复</th><th>模型与用量</th></tr></thead>
 <tbody><tr><td>Codex</td><td>任务、工具与可用的父子任务</td><td>支持的审批与问题可在岛内处理</td><td>模型、Token、额度、Credits、历史与估算成本</td></tr>
 <tr><td>Claude Code</td><td>任务、工具与完成内容</td><td>支持的审批与单选问题可在岛内处理</td><td>模型、Token、历史与估算成本；官方额度按需采集</td></tr>
-<tr><td>Antigravity</td><td>本地会话与工具活动</td><td>支持岛内工具审批</td><td>本机日志提供 Token 历史，已安装的 CodexBar 可提供账户额度</td></tr>
+<tr><td>Antigravity</td><td>本地会话与工具活动</td><td>支持岛内工具审批</td><td>本机日志提供 Token 历史，官方 CLI 或桌面端提供实时额度</td></tr>
 <tr><td>DSH</td><td>原生插件事件、会话标题、最终回答与可用的子会话</td><td>支持的工具请求可在岛内审批，其余回 DSH 处理</td><td>事件提供的模型与 Token</td></tr>
 <tr><td>Kimi Code</td><td>Hook 任务、工具与状态</td><td>权限提醒，原客户端确认</td><td>事件提供的模型；无账户额度面板</td></tr>
 <tr><td>Cursor · 预览</td><td>本地 Hook 任务与工具状态</td><td>原客户端确认；不提供权限提醒</td><td>事件提供的模型；无账户额度面板</td></tr>

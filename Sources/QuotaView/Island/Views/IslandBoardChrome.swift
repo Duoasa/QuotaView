@@ -3,9 +3,9 @@ import Combine
 import SwiftUI
 import QuotaViewCore
 
-// Measured from the visible native Vibe Island reference, in logical points.
+// Island board dimensions in logical points.
 // Shared metrics keep row layout, hit regions and the fixed canvas consistent.
-enum IslandVibeLayout {
+enum IslandBoardLayout {
     static let expandedWidth: CGFloat = 680
     static let compactWidth: CGFloat = 340
     static let compactContentGap: CGFloat = 16
@@ -210,7 +210,7 @@ extension View {
 // Center fitting titles on the island, but let overflowing titles use the
 // actual space between the Orb and statistics instead of a hidden side copy.
 struct IslandCompactContentLayout: Layout {
-    var gap: CGFloat = IslandVibeLayout.compactContentGap
+    var gap: CGFloat = IslandBoardLayout.compactContentGap
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
         return CGSize(width: max(0, proposal.width ?? sizes.reduce(0) { $0 + $1.width } + gap * 2),

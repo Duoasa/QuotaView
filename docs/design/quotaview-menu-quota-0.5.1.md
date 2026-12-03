@@ -89,7 +89,7 @@ Build 2 Plus DEBUG 预览已启动：`/tmp/quotaview-051-build2-plus-run/QuotaVi
 本次启动后额度刷新成功；无虚拟注入，正式安装保留。视觉等待用户验收。
 证据：`dist/verification/0.5.1-build3/result.json`。
 
-## Build 4：参考相邻 CodexBar 收紧排版
+## Build 4：收紧单周期菜单栏排版
 
 依据用户提供的实际菜单栏截图调整单窗口：13 pt semibold，图标后的
 视觉间距 5 pt，周期/竖条/百分比/倒计时之间 4 pt。百分比用实际宽度，

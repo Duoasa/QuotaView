@@ -1,12 +1,11 @@
 # 刘海灵动岛 · 生产交互与显示规则
 
 Spec ID：`QV-PRODUCT-ACTIVITY-ISLAND-PRODUCTION-003` · `Accepted / Verifying` · 整理：2026-10-08。
-文件名保留以兼容既有链接；本页已接替最初审核稿。当前交付见 [Handoff](../../HANDOFF.md)，精确视觉参数见[界面规范](QUOTAVIEW_UI_RULES.md)。旧提案、决策编号及阶段流水见[完整快照](../archive/maintenance-20261008/README.md)。
+文件名保留以兼容既有链接；本页已接替最初审核稿。当前交付见 [Handoff](../../HANDOFF.md)，精确视觉参数见[界面规范](QUOTAVIEW_UI_RULES.md)。
 
 ## 范围与状态
 
 - 当前主入口是本机多任务灵动岛；真实任务、公开内容、用量与有能力的请求在同一外壳内展示。
-- `Prototypes/MultitaskIslandConsole/Frozen/2026-09-30-3s-sync-noise65` 保持固定 Demo；生产已沿独立源码继续开发，不能把 Demo 的纯模拟限制套到生产，也不能用生产修改覆盖固定快照。
 - 已有实现与用户体验验收分别记录。远程/云端应答、可靠原生前台聊天选择、原生异步问题组关闭均不由本规格宣称已支持。
 - 真实额度重置保持演示；退出 QuotaView 不结束 Codex 或 Claude 中的任务。
 

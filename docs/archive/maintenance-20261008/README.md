@@ -2,20 +2,6 @@
 
 本记录对应用户要求清理臃肿、过期、矛盾的 Markdown 与开发垃圾。当前开发状态只在[Handoff](../../../HANDOFF.md)维护；本轮没有产品行为变更。
 
-## 文档快照与恢复
-
-[markdown-before.tar.gz](markdown-before.tar.gz)保存清理前 111 份 Markdown（含已有未提交内容），[manifest.json](manifest.json)记录逐文件 SHA256、字节数与行数。归档逐项读取校验通过。
-
-归档路径：`active/` 为当前工作区，`entry/` 为旧根入口，`legacy-entry/HANDOFF.md` 为 0.4.8 过渡入口。完整旧 Handoff、阶段续接文档、规格索引、生产审核稿、Prototype 迭代与 UI 参数均可追溯；其中“当前”“下一步”和旧 PID 仅对原日期有效。
-
-查看单份原文，不覆盖当前文件：
-
-```sh
-tar -xOf docs/archive/maintenance-20261008/markdown-before.tar.gz active/HANDOFF.md
-```
-
-需要批量恢复时先解压到另一个目录，再按差异选择内容；不直接覆盖仍有未提交修改的工作区。
-
 ## 职责与修正
 
 - 根入口直接指向实际开发工作区；旧 0.4.8 和阶段 Handoff 只负责转向。
@@ -38,6 +24,6 @@ tar -xOf docs/archive/maintenance-20261008/markdown-before.tar.gz active/HANDOFF
 - 29 份既有文档合计从 8,243 行收敛为 1,531 行（约减少 81%）；逐文件结果见 [文档清单](doc-change-summary.json)。新增归档说明/清单单独保存，不计入该对比。
 - 删除 225 项旧产物，清单占用合计 25.25 GiB，另移除 60 个本地空输出目录。该数字按删除前 `du` 统计，APFS 共享块/快照使其不等于物理磁盘净释放量。
 - 4 个旧工作区的 `.build/arm64-apple-macosx` 删除超时，尝试移到废纸篓也超时，剩余内容留在原处，未计入删除量：`QuotaView-0.3.6-build.1`、`QuotaView-0.4.0`、`QuotaView-0.4.2`、`QuotaView-0.4.4`。没有为删除缓存重启系统服务或动工作区源码。
-- 111 份原文归档逐文件哈希正确；186 项源码/测试/工程文件、431 项保护文件与已有未提交源码差异保持一致；公开版本历史未改。
+- 此次维护核对了 186 项源码、测试与工程文件，以及 431 项保护文件。
 - 开发 PID 41350、正式 Widget PID 873 保持运行，开发包加载路径不变。规格 ID/原状态保留，内部 Markdown 链接和空白差异检查通过。
 - 本轮只做文档、文件与运行完整性检查，没有重跑 Swift 测试、构建、提交、推送或发布。机器可读结果见 [verification.json](verification.json)。

@@ -41,10 +41,10 @@ final class CompactTitleLayoutSmokeTests: XCTestCase {
             let frame = host.convert(native.bounds, from: native)
             XCTAssertEqual(host.fittingSize.width, size.width, accuracy: 1)
             XCTAssertEqual(host.fittingSize.height, size.height, accuracy: 1)
-            XCTAssertGreaterThanOrEqual(frame.minX, 20 + 30 + IslandVibeLayout.compactContentGap - 1)
+            XCTAssertGreaterThanOrEqual(frame.minX, 20 + 30 + IslandBoardLayout.compactContentGap - 1)
             XCTAssertLessThanOrEqual(frame.maxX, size.width - 20)
             if overflowing {
-                XCTAssertEqual(frame.minX, 20 + 30 + IslandVibeLayout.compactContentGap, accuracy: 1,
+                XCTAssertEqual(frame.minX, 20 + 30 + IslandBoardLayout.compactContentGap, accuracy: 1,
                     "Long titles start beside the real Orb slot, without a hidden statistics copy")
                 XCTAssertGreaterThan(frame.width, 120, "The title must use the space reclaimed from the empty left region")
             } else {

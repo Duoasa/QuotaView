@@ -108,7 +108,7 @@ Antigravity 用量页使用全宽汇总卡（0.9.4 Build 23）。上排并列显
 
 未安装 agy 或其未返回有效读数时，通过 macOS 辅助功能读取官方桌面端 Settings → Models 的套餐、模型组、剩余百分比和页面给出的重置倒计时。每五分钟或手动刷新时调用页面的额度刷新按钮。桌面端在后台时可临时打开额度页并恢复原页面；前台正在使用普通会话时，定时器跳过页面切换。最小化后如系统隐藏控件，手动刷新可暂时恢复窗口，读取后再次最小化。
 
-桌面直读只需运行已登录的 Antigravity，并为 QuotaView 授予辅助功能权限。Build 8 起直接读取已安装的 agy 或 Gemini.app 内的 agy，失败后尝试桌面。所有来源均失败时显示「实时额度暂不可用」。CodexBar 的离线记录及标为 usageKnown=false 的项目不计入百分比。历史 Token 从本机会话日志独立统计。
+桌面直读只需运行已登录的 Antigravity，并为 QuotaView 授予辅助功能权限。Build 8 起直接读取已安装的 agy 或 Gemini.app 内的 agy，失败后尝试桌面。所有来源均失败时显示「实时额度暂不可用」。只有有效的实测额度计入百分比。历史 Token 从本机会话日志独立统计。
 
 ### Antigravity 原生审批
 
@@ -126,7 +126,7 @@ Build 29 同时识别 2.34.0 桌面会话中的命令审批表单。用户 15:10
 
 Agent 详情可启用「后台读取额度」，在灵动岛的用量页查看。每五分钟刷新，支持手动刷新。关闭来源、停用接入或进入隐私模式时撤销展示。离线、未授权与无有效额度时显示不可用。DeepSeek 显示金额及币种，OpenCode Go 只使用订阅窗口。Devin Desktop 与 CLI 共用同一组织、一个额度来源。
 
-QuotaView 使用系统 URLSession 向各服务查询，独立解析账户余额、额度窗口与重置时间。接口与计量规则参考 [CodexBar v0.85.0](https://github.com/steipete/CodexBar/tree/5dd48cab770a326691b25a124d37ffee12c5f7ac/Sources/CodexBarCore)。Build 8 曾链接 CodexBarCore 并分发独立读取程序，Build 9 将查询移入主程序。用户只需启用对应来源并授权账户。
+QuotaView 使用系统 URLSession 向各服务查询，独立解析账户余额、额度窗口与重置时间。Build 9 起在主程序内完成查询。用户只需启用对应来源并授权账户。
 
 Kimi Code 支持 API Key 及中国区 CLI 的有效登录；OpenCode Go 使用手动 Key 或本机启用的 Go 凭据。DeepSeek、GitHub Copilot、Cursor 与 Devin 使用对应服务的凭据，手动保存的凭据由本机钥匙串管理。Gemini CLI 使用已有的 Google 个人登录；令牌过期时，提供 OAuth 客户端配置可后台续期，否则等 CLI 更新登录后再读。断开网络、服务拒绝授权或缺少额度时显示不可用。
 
@@ -146,20 +146,18 @@ PreToolUse 按官方契约返回 `{"decision":"allow"}`，交由后续 Hook 及�
 
 ## 授权与目标
 
-用户要求修复设置停留在用量页的问题；连接页采用 VibeIsland 的 Agent 列表，新增 DSH 和 Kimi Code，并明确允许参考 VibeIsland 的多 Agent 接入。沿用本轮查看实际效果的开发运行授权，不包含发布、推送或版本身份变化。
+用户要求修复设置停留在用量页的问题；连接页以 Agent 列表展示接入状态，新增 DSH 和 Kimi Code。沿用本轮查看实际效果的开发运行授权，不包含发布、推送或版本身份变化。
 
 随后要求兼容基于 DSH 的定制客户端（例如本机 Scoder、DeepViewer），只做兼容，统一显示 DSH。多目录修订随后按用户“启动”要求进入 14:26 开发运行包。
 
 连接页以十行列表呈现 Codex、Claude Code、DSH、Kimi Code、Cursor、Gemini CLI、OpenCode、GitHub Copilot CLI、Devin Desktop、Devin CLI，统一名称、圆角矩形真实品牌图标、连接状态与开关；展开箭头位于固定宽度最左列，状态固定列宽，名称可展开该来源的实际设置。图标来源与尺寸见[来源图标记录](../design/quotaview-provider-icons.md#agent-连接列表2026-10-09)。移除连接页独立预览；套餐、额度、Tokens、成本统计仍属于用量页。继续现有 QuotaView 中性开关与中英文文案。
 
-## 参考与适配
+## 接入接口
 
 2026-11-04：用户接受方案并要求实施，[DSH 岛内审批](dsh-interactive-approvals.md)已进入本地开发 0.9.1 Build 17。支持本次允许、拒绝与交回 DSH；公开 Build 16 保持仅提醒。实际客户端交互待用户验收。
 
-- [VibeIsland 项目](https://github.com/vibeislandapp/vibe-island)以公开说明、社区内容为主；[更新记录](https://vibeisland.app/changelog/)记录 DSH 原生插件及 Kimi Hooks 接入。只读核对本机已安装适配器的事件接口与配置形式，未复制应用代码、图标或品牌资产。
 - DSH：按本机 `@deepseek-ai/dsh 0.1.7-rc.2` 的公开 TypeScript 接口实现原创 `session/event` 插件，注册至现有 profile 的 `cordis.patch.yml`。不使用 Claude 兼容 Hooks 推断 DSH 原生事件。
 - Kimi：按 [Kimi Code 官方 Hooks](https://www.kimi.com/code/docs/en/kimi-code-cli/customization/hooks.html) 实现 `~/.kimi-code/config.toml` 的 `[[hooks]]`；本机客户端为 2.1.1。兼容 `tool_call_id` 与 `tool_use_id` 字段，不将官方客户端内的审批接口替换为自动决定。
-- CodexBar 参考预检：Provider 独立生命周期、迟到结果隔离及明确缺失值的做法适用。任务事件接口由各 Agent 决定，UI 采用用户指定的 VibeIsland 列表，不迁移参考项目的轮询和套餐布局。
 
 ## 行为与边界
 
@@ -180,7 +178,7 @@ PreToolUse 按官方契约返回 `{"decision":"allow"}`，交由后续 Hook 及�
 
 - 各 Provider 独立私有 socket、认证令牌、支持目录和开关；会话标识以 Provider 为命名空间后哈希。DSH 额外纳入规范化数据目录的 SHA-256，父子身份、轮次和工具调用沿用同一命名空间；复制的 session ID 不会跨客户端覆盖。配置注入目录哈希，事件不传递原始目录，不增加定制客户端 Provider、名称或图标。
 - 配置修改移入 utility 任务，按修订串行执行；旧任务不能发布新状态。停用停止监听并撤下其任务，不继续读取事件。
-- 只增删本渠道标记块；保留用户及 VibeIsland 等其他工具的配置。修改前保存内容寻址备份，写前核对文件版本，原子替换单文件；保留原权限。多 profile 不构成文件系统事务，任一写入失败显示错误，重试会收敛全部 profile。
+- 只增删本渠道标记块；保留用户及其他工具的配置。修改前保存内容寻址备份，写前核对文件版本，原子替换单文件；保留原权限。多 profile 不构成文件系统事务，任一写入失败显示错误，重试会收敛全部 profile。
 - 转发公开会话标题、模型、工具名、有限标识、生命周期及 DSH 实际 token 数；观察通道不转发提示词、思考过程、工具参数/输出、账户凭据和完整工作目录。用户明确授权 DSH 最终正文同步，范围见下节；另有 DSH 主动审批有限例外：仅传当前匹配动作的完整参数、cwd 与原因，经本机认证 socket 进入待审批内存，结束或交接后清除，不写历史与日志；参数上限与回退见专属规格。
 - 观察插件异步写入、有限队列 256、连接超时 750 ms，错误不阻塞 DSH；DSH 交互请求使用独立连接与有界等待，不占用观察队列。Kimi Helper 不输出审批决定，连接/写入/回执各至多 250 ms。无新增周期性轮询或 GPU 预览。队列溢出丢弃最旧事件，不承诺离线历史完整性。
 - Runtime 最多记录 512 会话，子任务展示复用现有 128 上限。DSH 按来源 epoch/seq 去重。
@@ -229,8 +227,6 @@ DSH 插件显式消费确认回执，避免连续事件逐条等待 750 ms 连�
 
 用户在四个建议来源后要求「接入，使用官方 icon」，授权本地实现与开发运行更新。
 复用既有 Provider 独立生命周期、配置串行化、迟到结果隔离、私有本地 socket，
-沿用已接受的 CodexBar 参考边界；不迁入套餐抓取、OAuth 或新的界面框架。
-
 | 来源 | 官方接口与配置 | 本次支持 |
 |---|---|---|
 | Cursor | [Hooks](https://cursor.com/docs/hooks)，`~/.cursor/hooks.json` | 提交、工具结果、压缩、完成/失败/中断及模型。跳过会改变权限处理的 preToolUse，不把工具拒绝当成正在等待审批；不宣称权限提醒支持 |

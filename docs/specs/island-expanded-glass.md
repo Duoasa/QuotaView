@@ -42,7 +42,7 @@ macOS 26、白色控件、红色等强调色及无色 clear 玻璃保持原路�
 
 ## 黑色到玻璃的平滑长渐变（2026-10-11 22:05）
 
-用户要求参照 Droppy 截图改善过渡，并在后续选项中明确保留 20%–80% 范围。本机 Droppy 16.0.1 当前 dynamicGlassLevel 为 0.5；只读核对，未改其设置。旧公开副本不含 DynamicGlassMelt，当前官方文档也未给出精确色标/滑杆参数，因此本轮是按用户截图独立调校，不宣称复制 Droppy 私有实现或精确数值。参考入口：[官方外观说明](https://getdroppy.app/docs/notch)、[设置参考](https://getdroppy.app/docs/settings)。
+用户确认玻璃渐变范围为 20%–80%。
 
 保持黑色平台结束位置 `1 - normalized(glassDegree)`，随后渐变覆盖到整块岛体底部；撤除原“短过渡后突然全透明”的横带。使用 16 段采样五次平滑曲线 `alpha = 1 - (6t^5 - 15t^4 + 10t^3)`，起止斜率为零，中点透明度 0.5，末端透明度 0；全程同一黑色色相，原生 clear 玻璃、动画和裁切结构保持。真实岛体与设置预览共享色标计算，无新增计时器、滤镜或逐帧布局。保留当前保存的滑杆值，默认 0.45，范围仍 0.2…0.8。
 
@@ -198,7 +198,7 @@ Debug arm64 编译和运行包对应关系已核对；没有截图、UI 操作�
 
 Spec ID：`QV-ISLAND-EXPANDED-GLASS-001` · Accepted / Verifying · 2026-10-11。
 
-用户要求参照 Droppy 截图调整真实灵动岛所有展开页面，保留内容与布局；收起态仍为黑色，视觉由用户验收。2026-10-11 追加授权任务卡片使用 Apple 连续曲率轮廓和深色液态玻璃，卡片右侧 Agent/归档图标取消玻璃外框；外层顶部约 55% 黑色、55%–80% 过渡、下部通透。此前“任务卡片不变”的限制已由本次明确要求替代。百分比按用户要求实现，不是 Droppy 源码参数。
+用户要求调整真实灵动岛所有展开页面，保留内容与布局；收起态仍为黑色，视觉由用户验收。2026-10-11 追加授权任务卡片使用 Apple 连续曲率轮廓和深色液态玻璃，卡片右侧 Agent/归档图标取消玻璃外框；外层顶部约 55% 黑色、55%–80% 过渡、下部通透。此前“任务卡片不变”的限制已由本次明确要求替代。
 
 ## 滚动软边缘与完成态染色（2026-10-11，最新修订）
 
@@ -215,7 +215,7 @@ Spec ID：`QV-ISLAND-EXPANDED-GLASS-001` · Accepted / Verifying · 2026-10-11�
 用户 15:00 截图指出大详情被外层裁切会破坏材质，要求按内容占一格或两格、内部滚动，并精简排版；15:09 要求子 Agent 纳入父卡第三行、完成详情共用超级椭圆；15:13 反馈首个紧凑详情包出现滚动条后撑宽卡片。
 
 - 详情几何由缓存的正文测量选择 60 pt 或 128 pt（两个标准卡片高度加 8 pt 间隔），不再按全文撑高后由外层裁掉。标题与关闭按钮固定，正文使用有界原生滚动；内容与窗口宽度变化时重新测量，不增加逐帧排版或轮询。
-- 进展和完成详情均复用 `IslandVibeLayout.rowShape`（16 pt 连续曲率）及深色原生玻璃；材质在正文滚动容器之外，内部工具和披露按钮使用普通样式，不在正文裁切层中嵌套玻璃。
+- 进展和完成详情均复用 `IslandBoardLayout.rowShape`（16 pt 连续曲率）及深色原生玻璃；材质在正文滚动容器之外，内部工具和披露按钮使用普通样式，不在正文裁切层中嵌套玻璃。
 - 任务卡、详情卡及内部视口显式约束宽度；详情 NSScrollView 使用覆盖式滚动条，内部保留轨道空间，滚动条显隐不参与卡片宽度分配。外层列表仍按任务数量和可用屏幕空间滚动。
 - 移除重复 Agent 来源、“最近进展”和成功退出码，保留真实正文、失败状态、命令原文、缓存边界和较早记录入口。正文仍为 13 pt、工具为 11 pt，收紧内距和 Markdown 段落；未改写、翻译或丢弃原文。
 - 子 Agent 合入父卡的第三行（28 pt），父子共享完整玻璃、完成描边和辉光轮廓，移除外接条带材质；全部已接纳子 Agent 继续横向展示，数量增多不增加行高，长模型的原有补充行保持。列表与审批头卡同步使用此布局，保持可见/隐藏/减少动态的播放控制。
@@ -239,17 +239,16 @@ Spec ID：`QV-ISLAND-EXPANDED-GLASS-001` · Accepted / Verifying · 2026-10-11�
 - 仅 `IslandNotchPanel` 实现 `hasKeyAppearance`、`_hasKeyAppearance`、`_hasActiveAppearance`、`_hasActiveAppearanceIgnoringKeyFocus` 四个 AppKit 外观查询，恒定返回活跃；材质仍由 Apple 的公开 Liquid Glass API 绘制。查询为无状态 `nonisolated` 方法，不访问 UI 状态，允许系统从非主线程读取。
 - 外观与实际焦点分离：不覆盖 `isKeyWindow`、不新增 `makeKey` / 激活应用调用、不重置 first responder；固定操作原有焦点逻辑保持。首次挂载时已有活跃外观，不依赖固定按钮触发后续刷新。
 - 此为用户明确许可的未公开**窗口外观接口**兼容例外，不扩展到私有光学滤镜、全局方法替换、屏幕采样或定时刷新。系统更新可能改变这些查询；经典纯色回退保持可用。
-- 机制参考为 [WindowCoordinator 的活跃外观窗口实现](https://gist.github.com/AryanRogye/d6c6c6bf6b501c45c5d25d397e6a0759)，没有采用其应用激活逻辑，不能称为 Droppy 当前源码复刻。
 - 本轮只完成源码修复、必要增量编译及开发包更新；不运行 UI 自动化、截图、隔离探针、单元测试或性能采样。实际首次展开/固定/失焦材质由用户检查。运行记录见 Handoff，构建证据 `.build/glass-active-panel-runtime-20261011/`。
 
 ## 实现
 
-- `IslandNotchSurface` 共用单个原生背景。macOS 26 使用无额外 tint 的 SwiftUI `.glassEffect(.clear)`、深色环境、24 pt 连续曲率轮廓（独立 `NSHostingView`）；macOS 14–15 使用 `NSVisualEffectView.hudWindow` / behindWindow。原生玻璃侧边与刘海下方主体侧边对齐，移除人工白色描边，由系统提供材质与高光；非激活外观已加入上方兼容修复，效果待用户确认，不能视为已匹配 Droppy。
+- `IslandNotchSurface` 共用单个原生背景。macOS 26 使用无额外 tint 的 SwiftUI `.glassEffect(.clear)`、深色环境、24 pt 连续曲率轮廓（独立 `NSHostingView`）；macOS 14–15 使用 `NSVisualEffectView.hudWindow` / behindWindow。原生玻璃侧边与刘海下方主体侧边对齐，移除人工白色描边，由系统提供材质与高光；非激活外观已加入上方兼容修复，效果待用户确认。
 - 刘海遮罩仅裁切黑色渐变层，玻璃宿主和玻璃模式下的内容祖先不再挂整岛 `CALayer.mask`，避免将原生 backdrop-sampling 材质压入离屏裁切。使用 0 / 55% / 67.5% / 80% / 100% 高度节点，黑色不透明度 100% / 100% / 45% / 0 / 0；下部不再叠加黑色。保持岛体尺寸和点击路由。
 - 主任务卡与审批头卡使用 `RoundedRectangle(cornerRadius: 16, style: .continuous)` 和 `.regular.tint(.black.opacity(0.42))`，hover tint 为 0.32；移除实心黑底，文字与特效由卡片玻璃直接承载。完成态描边/外光路径同步连续曲率，原特效播放规则保留。子 Agent 按上方最新要求纳入父卡第三行，共用一层完整材质。
 - 卡片右侧 Agent/归档共用按钮取消玻璃底框，保留 24 pt 命中区域、16 pt Agent 标志、原归档图标字号、hover/按下反馈和独立归档路由。其他工具栏/用量/重置按钮保持玻璃。
 - 开启减少透明度时外层使用原有纯黑底层，卡片使用不透明深色回退；旧系统卡片用 regularMaterial 与稳定色底。收起时隐藏外层玻璃宿主、卡片材质切换 `.identity`；轮廓复用 Core Animation 过渡，没有增加计时器、屏幕捕获或私有滤镜。
-- API 依据本机 macOS SDK 及 [Apple NSGlassEffectView](https://developer.apple.com/documentation/appkit/nsglasseffectview)。截图内的建议不作为已验证的 Droppy 内部实现。
+- API 依据本机 macOS SDK 及 [Apple NSGlassEffectView](https://developer.apple.com/documentation/appkit/nsglasseffectview)。
 
 ## 当前证据与边界
 
@@ -257,7 +256,7 @@ Spec ID：`QV-ISLAND-EXPANDED-GLASS-001` · Accepted / Verifying · 2026-10-11�
 
 已实机打开外观页、双向切换液态玻璃/经典纯色并观察岛体、卡片与按钮回退；经典选择在开发版重启后保留，最后恢复液态玻璃并再次核对重启后的选中状态。AX 将两个选项暴露为按钮，并提供选中值。未点击真实归档或提交真实回答，额度重置保持演示。
 
-实机发现非激活预览态的底部玻璃偏灰且无明显边缘高光；仅点置顶、不改变几何尺寸，高光即可出现。初次布局调整不能消除该差异。隔离公开 API 探针比较原生 Clear、活跃 NSVisualEffectView 祖先、SwiftUI `appearsActive` / `controlActiveState` 及 interactive 材质，未解决；无效的活跃环境覆盖已从应用源码移除，不通过让悬停夺取键盘焦点来掩盖问题。此项随后由上方已授权窗口外观兼容修复处理；尚未取得用户结果，不能宣称 Droppy 同等质感。
+实机发现非激活预览态的底部玻璃偏灰且无明显边缘高光；仅点置顶、不改变几何尺寸，高光即可出现。初次布局调整不能消除该差异。隔离公开 API 探针比较原生 Clear、活跃 NSVisualEffectView 祖先、SwiftUI `appearsActive` / `controlActiveState` 及 interactive 材质，未解决；无效的活跃环境覆盖已从应用源码移除，不通过让悬停夺取键盘焦点来掩盖问题。此项随后由上方已授权窗口外观兼容修复处理，实际效果待用户确认。
 
 本次窗口截图将透明区域合成白色，不能用于同一壁纸下真实折射的定量比较。没有新增单元测试或帧率采样，不宣称性能、完整辅助功能矩阵或用户视觉验收通过。旧系统圆角回退已静态核对，未在旧系统实机验收。此轮未提交、推送或发布。
 
@@ -270,14 +269,6 @@ Requirement `QV-ISLAND-EXPANDED-GLASS-001/APPEARANCE`：用户要求新增“外
 - 经典模式外层纯黑，释放外层原生材质视图；任务卡、审批、用量、重置与工具栏统一使用不透明色底，macOS 26 的材质为 `.identity`，旧系统也不使用半透明 material。隐藏页不因纯色回退泄漏背景。系统“减少透明度”优先于玻璃选择，但不改写偏好。
 - 该选项仅切换材质，不改任务特效、动画节奏、尺寸、账户、重置演示或版本身份。非目标：承诺特定 FPS、关闭所有任务动画或替换设置窗口/正式安装。
 - 验收：两种材质立即往返生效、重启保留选择、文字/点击/页面切换保持；真实桌面通透度与整体流畅度仍需用户最终确认。
-
-## Droppy 参考核对（2026-10-11）
-
-- 本机 Droppy 为 16.0.1 / 16019999。只读查看其设置，Dynamic Glass 程度为 0.67、Liquid Glass 清晰度为 0；没有改动 Droppy 配置。
-- 原 `iordv/Droppy` 仓库返回不可访问。公开副本 `ccharname/droppy`（`e4a3368`，2026-01-16）与 `cpiprint/Droppy`（`26d4fac`，2026-01-02）早于当前 Dynamic Glass，不能当作 16.0.1 实现依据。当前公开 DroppyKit 不包含主应用 `DynamicGlassMelt.swift` 的实现；未声称逐行复刻当前 Droppy。
-- 直接阅读官方 [DroppyKit 的玻璃遮罩约束](https://gitlab.com/droppyformac1/droppykit/-/blob/4eee564d5d5896137ecc2b4e0df50975cff5a4c6/Sources/DroppyKitHarness/Panel/DroppyScrollEdgeFade.swift)：祖先 mask 的离屏栅格化与原生玻璃背景采样冲突。因此移除玻璃宿主的祖先遮罩，仅保留渐变层遮罩。这是渲染结构修正依据，不等于已证明所有视觉偏差都由此导致。
-- 阅读官方 [Dynamic Glass 设计说明](https://getdroppy.app/blog/droppy-dynamic-glass-design)：以 Apple Liquid Glass 为基础、单一连续玻璃表面、轻微烟色层保证文字对比；该文章不是可复用实现。已询问用户是否有当前源码路径，未取得前不声称逐行匹配。
-- 使用 Apple 公共材质 API；新增的未公开窗口外观查询已获本次明确授权，未加入私有光学滤镜、桌面截图采样或逐帧重绘。
 
 ## 控件与用量卡片（2026-10-10 阶段记录）
 

@@ -43,7 +43,7 @@ enum IslandApprovalAppearance {
     static let border = Color(white: 0.13)
     static let secondary = Color(white: 0.84)
     static let muted = Color(white: 0.67)
-    static let radius: CGFloat = IslandVibeLayout.rowRadius
+    static let radius: CGFloat = IslandBoardLayout.rowRadius
 }
 
 struct IslandApprovalSelectionStyle: ButtonStyle {
@@ -338,7 +338,7 @@ struct IslandApprovalTypedContent<Controls: View>: View {
                 }.padding(.horizontal, 12).padding(.vertical, 10)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
-            .islandGlass(IslandVibeLayout.rowShape, tint: .black.opacity(0.28), solidTint: IslandApprovalAppearance.surface)
+            .islandGlass(IslandBoardLayout.rowShape, tint: .black.opacity(0.28), solidTint: IslandApprovalAppearance.surface)
             .modifier(IslandApprovalElementFade())
             .onChange(of: value) { _, _ in showsCompleteCode = false }
     }
@@ -426,7 +426,7 @@ struct IslandApprovalTypedContent<Controls: View>: View {
                         : removed ? Color(red: 0.11, green: 0.06, blue: 0.06) : Color.clear)
             }
         }.padding(.bottom, 8)
-            .islandGlass(IslandVibeLayout.rowShape, tint: .black.opacity(0.28), solidTint: IslandApprovalAppearance.surface)
+            .islandGlass(IslandBoardLayout.rowShape, tint: .black.opacity(0.28), solidTint: IslandApprovalAppearance.surface)
             .modifier(IslandApprovalElementFade())
     }
 }
@@ -496,7 +496,7 @@ struct IslandApprovalActionStyle: ButtonStyle {
 struct IslandApprovalActionLayout: Layout {
     private let spacing: CGFloat = 8
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        CGSize(width: proposal.width ?? IslandVibeLayout.expandedWidth - 2 * IslandVibeLayout.listInset,
+        CGSize(width: proposal.width ?? IslandBoardLayout.expandedWidth - 2 * IslandBoardLayout.listInset,
                height: subviews.isEmpty ? 0 : IslandApprovalMetrics.buttonHeight)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

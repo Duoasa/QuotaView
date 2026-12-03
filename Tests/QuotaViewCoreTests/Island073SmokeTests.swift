@@ -74,7 +74,7 @@ final class Island073SmokeTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(board.headerSideWidth, utilityPair,
             "The reset page must fit pin/collapse beside the physical camera")
         XCTAssertGreaterThanOrEqual(board.headerHeight, IslandChromeMetrics.buttonSize)
-        XCTAssertEqual(IslandVibeLayout.footerHeight, IslandChromeMetrics.footerHeight)
+        XCTAssertEqual(IslandBoardLayout.footerHeight, IslandChromeMetrics.footerHeight)
         XCTAssertEqual(IslandApprovalMetrics.footerHeight, IslandChromeMetrics.footerHeight)
         board.updateResetHeight(430); board.updateUsageHeight(640)
         XCTAssertEqual(board.expandedHeight, board.headerHeight + board.resetHeight)
@@ -1011,7 +1011,7 @@ final class Island073SmokeTests: XCTestCase {
             reduceMotion: true, scrollLink: .init(), draft: .constant(draft), onDecision: { _, _ in XCTFail() })
         let host = NSHostingView(rootView: view.requestContent.frame(width: metrics.contentWidth).fixedSize(horizontal: false, vertical: true))
         host.layoutSubtreeIfNeeded()
-        XCTAssertEqual(host.fittingSize.height, metrics.contentHeight - IslandVibeLayout.rowSpacing, accuracy: 3)
+        XCTAssertEqual(host.fittingSize.height, metrics.contentHeight - IslandBoardLayout.rowSpacing, accuracy: 3)
     }
 
     @MainActor
@@ -1032,7 +1032,7 @@ final class Island073SmokeTests: XCTestCase {
                 english: false, visible: false, playbackEnabled: false, reduceMotion: true, scrollLink: .init(), draft: .constant(.init()), onDecision: { _, _ in })
             let host = NSHostingView(rootView: view.requestContent.frame(width: width).fixedSize(horizontal: false, vertical: true))
             host.layoutSubtreeIfNeeded()
-            XCTAssertEqual(host.fittingSize.height, metrics.contentHeight - IslandVibeLayout.rowSpacing, accuracy: 3, name)
+            XCTAssertEqual(host.fittingSize.height, metrics.contentHeight - IslandBoardLayout.rowSpacing, accuracy: 3, name)
         }
         let missing = try IslandCodexApprovalRequest(data: json("item/commandExecution/requestApproval", ["threadId": "a", "command": "build"], id: 42))
         XCTAssertTrue(missing.actions.isEmpty, "No invented choices when the source omits availableDecisions")

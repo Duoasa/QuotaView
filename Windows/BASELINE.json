@@ -11,7 +11,7 @@
     "docs/specs/codex-island-information-contract.md"
   ],
   "adapted": [
-    "IslandVibeLayout: compact width 340, expanded width 680, card height 60, gap 8, radius 10, inset 28",
+    "macOS layout: compact width 340, expanded width 680, card height 60, gap 8, radius 10, inset 28",
     "IslandNotchShape: continuous concave top and convex bottom Bezier silhouette",
     "Opaque black island, status hierarchy and completed card outline",
     "Explicit turn lifecycle, scoped token records, public assistant content filtering"

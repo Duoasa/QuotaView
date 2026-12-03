@@ -1,6 +1,6 @@
 import Foundation
 
-/// Original adapter against DSH's public session/event API. No VibeIsland code or assets are bundled.
+/// Original adapter against DSH's public session/event API.
 enum NativeAgentDSHPlugin {
     // The official desktop client exposes session rows through this public slot.
     // Give its existing actionable row an accessibility identifier for exact lookup.

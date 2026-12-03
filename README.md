@@ -125,7 +125,7 @@
 <thead><tr><th>Agent</th><th>Task state</th><th>Approvals and replies</th><th>Models and usage</th></tr></thead>
 <tbody><tr><td>Codex</td><td>Tasks, tools, and available parent/subagent activity</td><td>Supported approvals and questions in the Island</td><td>Models, Tokens, quota, Credits, history, and estimated cost</td></tr>
 <tr><td>Claude Code</td><td>Tasks, tools, and completion content</td><td>Supported approvals and single-choice questions in the Island</td><td>Models, Tokens, history, and estimated cost; optional official limits</td></tr>
-<tr><td>Antigravity</td><td>Local sessions and tool activity</td><td>Supported tool approvals in the Island</td><td>Token history from local logs, account quotas when available through an installed copy of CodexBar</td></tr>
+<tr><td>Antigravity</td><td>Local sessions and tool activity</td><td>Supported tool approvals in the Island</td><td>Token history from local logs. Live quotas from the official CLI or desktop app.</td></tr>
 <tr><td>DSH</td><td>Native plugin events, session titles, final answers, and available child sessions</td><td>Supported tool approvals in the Island; otherwise confirm in DSH</td><td>Models and Tokens supplied by events</td></tr>
 <tr><td>Kimi Code</td><td>Hook task, tool, and state events</td><td>Permission reminders; confirm in the client</td><td>Models supplied by events; no account quota panel</td></tr>
 <tr><td>Cursor · Preview</td><td>Local hook task and tool state</td><td>Confirm in the client; no permission reminders</td><td>Models supplied by events; no account quota panel</td></tr>

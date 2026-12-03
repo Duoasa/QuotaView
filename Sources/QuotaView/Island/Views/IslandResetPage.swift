@@ -209,7 +209,7 @@ struct IslandResetPage: View {
                 .modifier(IslandGlassForeground())
                 .fixedSize(horizontal: false, vertical: true)
             }
-            }.padding(.horizontal, IslandVibeLayout.listInset).padding(.top, 10)
+            }.padding(.horizontal, IslandBoardLayout.listInset).padding(.top, 10)
         } footer: {
             IslandChromeFooter {
                 Text((data.snapshot?.lastUpdatedAt).map {

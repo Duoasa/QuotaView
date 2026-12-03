@@ -25,7 +25,7 @@ final class IslandApprovalPreviewSmokeTests: XCTestCase {
             draft: .constant(.init()), onDecision: { _, _ in XCTFail("Measuring a preview cannot approve") })
         let host = NSHostingView(rootView: view.requestContent.frame(width: width).fixedSize(horizontal: false, vertical: true))
         host.layoutSubtreeIfNeeded()
-        XCTAssertEqual(host.fittingSize.height, metrics.contentHeight - IslandVibeLayout.rowSpacing, accuracy: 3)
+        XCTAssertEqual(host.fittingSize.height, metrics.contentHeight - IslandBoardLayout.rowSpacing, accuracy: 3)
         XCTAssertEqual(host.fittingSize.width, width, accuracy: 1)
         XCTAssertLessThanOrEqual(metrics.viewportHeight, 440)
         XCTAssertLessThanOrEqual(metrics.height, 440 + IslandApprovalMetrics.fixedHeight)

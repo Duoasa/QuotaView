@@ -6,10 +6,11 @@
 
 | 对象 | 当前状态 |
 |---|---|
-| 工作区 | `/Users/sukduoasa/.codex/worktrees/quotaview-073/widget` |
-| 重构分支 | `codex/macos-architecture`，Build 33/34 源码基线 `e49e139` |
-| 开发版 | 0.9.9 Build 13（内部 294），`com.quotaview.development073` |
-| 运行包 | `.build/DevelopmentRuntime/QuotaView.app`，本地未提交工作树构建，签名、版本、构建输入与实际加载路径见 `.build/macos-architecture/codex-question-hit-test/runtime-result.json` |
+| 开源源码 | 0.9.9 Build 4（内部 296）为开发构建配置。已发布版本见[版本历史](VERSION_HISTORY.md#当前最新版本)。 |
+| 历史开发工作区 | `/Users/sukduoasa/.codex/worktrees/quotaview-073/widget` |
+| 历史重构分支 | `codex/macos-architecture`，Build 33/34 源码基线 `e49e139` |
+| 当时的开发版 | 0.9.9 Build 13（内部 294），`com.quotaview.development073` |
+| 当时的运行包 | `.build/DevelopmentRuntime/QuotaView.app`，本地未提交工作树构建，签名、版本、构建输入与实际加载路径见 `.build/macos-architecture/codex-question-hit-test/runtime-result.json` |
 | Widget 试点保存点 | 本地分支 `spike/swift6-build35`，提交 `f841624`。Build 41 已恢复兼容夹具、验证 Swift 6 包模块及 App/Widget 的原生编译归属 |
 | 工作进度 | Build 13 的前台单题已实测一次确认送达。审批与问答使用本机 560 pt 展开宽度，外观待用户验收。DSH 接单协议已完成对照复测 |
 

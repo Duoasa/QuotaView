@@ -89,15 +89,15 @@ struct IslandSessionMetadata: Equatable {
     }
     // Child activity occupies one bounded third row inside the same card.
     // Admitting more children changes horizontal content, never the row height.
-    var subagentGroupHeight: CGFloat { subagents.isEmpty ? 0 : IslandVibeLayout.subagentRowHeight }
+    var subagentGroupHeight: CGFloat { subagents.isEmpty ? 0 : IslandBoardLayout.subagentRowHeight }
     var subagentRowHeight: CGFloat { subagentGroupHeight }
     func taskGroupHeight(width: CGFloat) -> CGFloat { cardHeight(width: width) }
     func cardHeight(width: CGFloat) -> CGFloat { primaryContentHeight(width: width) + subagentRowHeight }
     func primaryContentHeight(width: CGFloat) -> CGFloat {
-        guard usesExtraLine else { return IslandVibeLayout.rowHeight }
-        let rect = (modelTitle as NSString).boundingRect(with: .init(width: max(80, width - IslandVibeLayout.contentInset * 2), height: 10000),
+        guard usesExtraLine else { return IslandBoardLayout.rowHeight }
+        let rect = (modelTitle as NSString).boundingRect(with: .init(width: max(80, width - IslandBoardLayout.contentInset * 2), height: 10000),
             options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: NSFont.systemFont(ofSize: 10, weight: .semibold)])
-        return IslandVibeLayout.rowHeight + ceil(rect.height) + IslandVibeLayout.lineGap
+        return IslandBoardLayout.rowHeight + ceil(rect.height) + IslandBoardLayout.lineGap
     }
     var durationTitle: String {
         guard let elapsedSeconds else { return "—" }; let seconds = max(0, elapsedSeconds)

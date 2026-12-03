@@ -193,7 +193,7 @@ final class CodexCompactionTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper.path)
         let hooksURL = root.appendingPathComponent("hooks.json")
         let thirdParty: [String: Any] = ["matcher": "manual|auto", "hooks": [
-            ["type": "command", "command": "/path/to/vibe-island-bridge", "timeout": 10]
+            ["type": "command", "command": "/path/to/unrelated-hook", "timeout": 10]
         ]]
         let original: [String: Any] = ["description": "Keep me", "hooks": [
             "PreCompact": [thirdParty], "PostCompact": [thirdParty], "Stop": [thirdParty]
