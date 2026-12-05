@@ -500,9 +500,10 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
         display.antigravityUsage = island.antigravityUsage
         let board = IslandBoardState()
         board.update(display, reduceMotion: true)
+        board.openUsage()
         board.usageProvider = .antigravity
         XCTAssertEqual(board.effectiveUsageProvider, .antigravity)
-        board.openUsage(); board.openReset()
+        board.openReset()
         XCTAssertFalse(board.showsReset)
         display.antigravityUsage = nil
         board.update(display, reduceMotion: true)
