@@ -373,6 +373,7 @@ final class IslandScrollRestorationSmokeTests: XCTestCase {
             model.receive(message)
         }
         let board = IslandBoardState()
+        board.setGeometry(.init(frame: CGRect(x: 0, y: 0, width: 1440, height: 260)))
         board.update(model.display(english: false, remaining: nil, enabled: true, privacy: false), reduceMotion: true)
         board.pin()
         let ids = board.visibleTasks.map(\.id)

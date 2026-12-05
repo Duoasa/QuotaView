@@ -3,6 +3,8 @@ import Foundation
 struct EstimatedCostChartModel: Equatable {
     private static let dayCount = 30
     private static let cachedInputUSDPerMillionTokens = 0.50
+    // Gemini 4 Neon, standard USD per million tokens: mean of input and output.
+    static let neonAverageUSDPerMillionTokens = (3.00 + 15.00) / 2
 
     struct Day: Identifiable, Equatable {
         let date: Date
@@ -20,45 +22,25 @@ struct EstimatedCostChartModel: Equatable {
     let maximumCost: Double
 
     init(
+        provider: IslandAgentProvider = .codex,
         activity: [DailyTokenActivity],
         endingAt endDate: Date
     ) {
-        let normalizedEnd = Self.utcCalendar.startOfDay(for: endDate)
-        let startDate = Self.utcCalendar.date(
-            byAdding: .day,
-            value: -(Self.dayCount - 1),
-            to: normalizedEnd
-        ) ?? normalizedEnd
-        var activityByDay: [Date: Int64] = [:]
-        var pricedCosts: [Date: Double?] = [:]
+        let endDay = UsageChartUTC.day(containing: endDate)
+        let startDay = endDay - Double(Self.dayCount - 1)
+        var activityByDay = [DailyTokenActivity?](repeating: nil, count: Self.dayCount)
         for value in activity {
-            let day = Self.utcCalendar.startOfDay(for: value.date)
-            activityByDay[day] = value.tokens
-            if value.modelPriced { pricedCosts[day] = .some(value.estimatedCost) }
-        }
-
-        var resolvedDays: [Day] = []
-        resolvedDays.reserveCapacity(Self.dayCount)
-        var date = startDate
-        for _ in 0..<Self.dayCount {
-            let tokens = activityByDay[date]
-            resolvedDays.append(
-                Day(
-                    date: date,
-                    tokens: tokens,
-                    estimatedCost: pricedCosts[date] ?? tokens.flatMap(Self.estimatedCost)
-                )
-            )
-            guard let nextDate = Self.utcCalendar.date(
-                byAdding: .day,
-                value: 1,
-                to: date
-            ) else {
-                break
+            let day = UsageChartUTC.day(containing: value.date)
+            if day >= startDay, day <= endDay {
+                activityByDay[Int(day - startDay)] = value
             }
-            date = nextDate
         }
 
+        let resolvedDays = activityByDay.enumerated().map { index, value in
+            Day(date: UsageChartUTC.date(for: startDay + Double(index)),
+                tokens: value?.tokens,
+                estimatedCost: value.flatMap { Self.estimatedCost(for: $0, provider: provider) })
+        }
         days = resolvedDays
         todayCost = resolvedDays.last?.estimatedCost
         latestCost = resolvedDays.last(where: {
@@ -73,16 +55,10 @@ struct EstimatedCostChartModel: Equatable {
         maximumCost = costs.max() ?? 0
     }
 
-    static func estimatedCost(tokens: Int64) -> Double? {
-        guard tokens >= 0 else { return nil }
-        return Double(tokens) / 1_000_000
-            * Self.cachedInputUSDPerMillionTokens
+    private static func estimatedCost(for day: DailyTokenActivity, provider: IslandAgentProvider) -> Double? {
+        guard day.tokens >= 0 else { return nil }
+        if provider != .antigravity && day.modelPriced { return day.estimatedCost }
+        let rate = provider == .antigravity ? neonAverageUSDPerMillionTokens : cachedInputUSDPerMillionTokens
+        return Double(day.tokens) / 1_000_000 * rate
     }
-
-    private static let utcCalendar: Calendar = {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = Locale(identifier: "en_US_POSIX")
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        return calendar
-    }()
 }

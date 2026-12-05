@@ -300,6 +300,7 @@ final class Island073SmokeTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testUsageChartCachePreservesProviderAndInvalidatesOnInputChanges() {
         let cache = IslandUsageChartCache()
         let date = Date(timeIntervalSince1970: 1790812800)
@@ -314,6 +315,81 @@ final class Island073SmokeTests: XCTestCase {
         XCTAssertNil(empty.cost.periodTokens)
         let tomorrow = cache.models(provider: .codex, activity: [], lifetimeTokens: 223, endingAt: date.addingTimeInterval(86400))
         XCTAssertNotEqual(tomorrow.cost.days.last?.date, empty.cost.days.last?.date)
+    }
+
+    @MainActor
+    func testChartHistoryAcrossUTCMidnightAndIndependentLifetimeSnapshots() {
+        let cache = IslandUsageChartCache()
+        let march = Date(timeIntervalSince1970: 1_709_251_200)
+        let leapDay = march.addingTimeInterval(-86_400)
+        let older = march.addingTimeInterval(-400 * 86_400)
+        let activity = [
+            DailyTokenActivity(date: older, tokens: 4),
+            DailyTokenActivity(date: older.addingTimeInterval(30), tokens: 7),
+            DailyTokenActivity(date: leapDay, tokens: 6),
+            DailyTokenActivity(date: march.addingTimeInterval(-0.25), tokens: 9),
+            DailyTokenActivity(date: march, tokens: 0),
+            DailyTokenActivity(date: march.addingTimeInterval(86_400), tokens: 101)
+        ]
+        let before = cache.models(provider: .codex, activity: activity, lifetimeTokens: nil,
+                                  endingAt: march.addingTimeInterval(-0.25))
+        let first = cache.models(provider: .codex, activity: activity, lifetimeTokens: nil, endingAt: march)
+        let updated = cache.models(provider: .codex, activity: activity, lifetimeTokens: 40, endingAt: march)
+        XCTAssertEqual(before.cost.days.last?.date, leapDay)
+        XCTAssertEqual(first.cost.days.suffix(2).map(\.tokens), [9, 0])
+        XCTAssertEqual(first.cost.periodTokens, 9)
+        XCTAssertEqual(updated.activity(mode: .cumulative).cells.last?.tokens, 40)
+        XCTAssertEqual(first.activity(mode: .cumulative).cells.last?.tokens, 16)
+        XCTAssertEqual(first.activity(mode: .weekly).cells.last?.tokens, 9)
+        let daily = updated.activity(mode: .daily)
+        XCTAssertEqual(daily.cells.first { $0.date == march }?.tokens, 0)
+        XCTAssertNil(daily.cells.last?.tokens)
+        XCTAssertTrue(daily.cells.last?.future == true)
+    }
+
+    @MainActor
+    func testAntigravityEstimatesKnownDaysAtNeonAverageAcrossProviderSwitches() {
+        let cache = IslandUsageChartCache()
+        let today = Date(timeIntervalSince1970: 1_790_812_800)
+        let days = [
+            DailyTokenActivity(date: today.addingTimeInterval(-2 * 86_400), tokens: 1_000_000, modelPriced: true),
+            DailyTokenActivity(date: today.addingTimeInterval(-86_400), tokens: 0),
+            DailyTokenActivity(date: today, tokens: 500_000)
+        ]
+        func chart(_ provider: IslandAgentProvider) -> EstimatedCostChartModel {
+            cache.models(provider: provider, activity: days, lifetimeTokens: nil, endingAt: today).cost
+        }
+        let neon = chart(.antigravity)
+        XCTAssertEqual(neon.days.suffix(4).map(\.estimatedCost), [nil, 9, 0, 4.5])
+        XCTAssertEqual(neon.periodCost, 13.5)
+        XCTAssertEqual(chart(.codex).todayCost, 0.25)
+        XCTAssertEqual(chart(.antigravity), neon)
+        let empty = cache.models(provider: .antigravity, activity: [], lifetimeTokens: nil, endingAt: today)
+        XCTAssertNil(empty.cost.periodCost)
+    }
+
+    func testCostPlotHitRegionsMatchTheBarsAtDifferentIslandWidths() {
+        for width: CGFloat in [10, 10.75, IslandActivityHeatmap.cellSize(width: 791), 14] {
+            let plot = IslandCostPlotLayout(barWidth: width, count: 30)
+            for index in 0..<30 {
+                let x = plot.x(for: index)
+                XCTAssertEqual(plot.index(at: x), index)
+                XCTAssertEqual(plot.index(at: x + width - 0.01), index)
+                XCTAssertNil(plot.index(at: x + width))
+                XCTAssertNil(plot.index(at: x + width + 1))
+            }
+            XCTAssertNil(plot.index(at: -1))
+            XCTAssertNil(plot.index(at: plot.width))
+            XCTAssertNil(plot.index(at: .nan))
+            XCTAssertEqual(plot.width, plot.x(for: 29) + width)
+            XCTAssertEqual(plot.barHeight(cost: nil, maximum: 10, height: 58), 3)
+            XCTAssertEqual(plot.barHeight(cost: 0, maximum: 0, height: 58), 3)
+            XCTAssertEqual(plot.barHeight(cost: 5, maximum: 10, height: 58), 29)
+            XCTAssertEqual(plot.barHeight(cost: 10, maximum: 10, height: 58), 58)
+        }
+        let empty = IslandCostPlotLayout(barWidth: 10, count: 0)
+        XCTAssertEqual(empty.width, 0)
+        XCTAssertNil(empty.index(at: 0))
     }
 
     func testWeeklyAndCumulativeUseSevenStackedCells() {
@@ -1089,6 +1165,36 @@ final class Island073SmokeTests: XCTestCase {
         XCTAssertGreaterThan(model.tasks[0].removedEntryCount, 0)
     }
     @MainActor
+    func testFourTaskCardsKeepOverflowLiveAndSurfaceItsApproval() throws {
+        let model = IslandLiveStore()
+        let board = IslandBoardState()
+        board.pin()
+        func refresh() {
+            board.update(model.display(english: true, remaining: nil, enabled: true, privacy: false), reduceMotion: true)
+        }
+        for i in 1...6 {
+            start(model, "card-\(i)", "turn", at: Date())
+            refresh()
+            XCTAssertEqual(board.visibleTasks.count, min(i, 4))
+        }
+        let ids = model.tasks.map(\.id)
+        XCTAssertEqual(board.visibleTasks.map(\.id), Array(ids.prefix(4)))
+        board.select(ids[3])
+        model.receive(json("item/commandExecution/requestApproval", ["threadId": "card-6", "turnId": "turn", "command": "swift build"], id: 27))
+        refresh()
+        XCTAssertEqual(board.detail?.id, ids[3])
+        XCTAssertEqual(board.visibleTasks.map(\.id), [ids[0], ids[1], ids[3], ids[5]])
+        board.toggleAttention()
+        XCTAssertEqual(board.visibleTasks.map(\.id), [ids[5]])
+        board.toggleAttention()
+        model.archiveFromIsland(ids[0])
+        model.archiveFromIsland(ids[1])
+        refresh()
+        XCTAssertEqual(board.visibleTasks.map(\.id), Array(ids.suffix(4)))
+        XCTAssertEqual(model.tasks.count, 6)
+    }
+
+    @MainActor
     func testPresentationBenchmarkWith128Tasks() throws {
         let model = IslandLiveStore(); let date = Date()
         for i in 0..<128 { start(model, "task-\(i)", "turn-\(i)", at: date) }
@@ -1098,10 +1204,13 @@ final class Island073SmokeTests: XCTestCase {
             let begin = CFAbsoluteTimeGetCurrent()
             board.update(model.display(english: false, remaining: nil, enabled: true, privacy: false), reduceMotion: true)
             _ = board.rowHeights; _ = board.listHeight
-            _ = IslandTaskListLayout(taskIDs: model.tasks.map(\.id), detailID: nil, rowHeights: board.rowHeights).visibleElements(offset: 1200, viewport: board.listHeight)
+            _ = IslandTaskListLayout(taskIDs: board.visibleTasks.map(\.id), detailID: nil, rowHeights: board.rowHeights).visibleElements(offset: 0, viewport: board.listHeight)
             samples.append((CFAbsoluteTimeGetCurrent() - begin) * 1000)
         }
         samples.sort(); print("ISLAND073_PRESENTATION_P95_MS=\(samples[114]) MAX_MS=\(samples.last!)")
-        XCTAssertTrue(board.showsScrollRail); XCTAssertLessThanOrEqual(board.listHeight, board.geometry.maximumExpandedHeight)
+        XCTAssertEqual(board.tasks.count, 128)
+        XCTAssertEqual(board.visibleTasks.count, 4)
+        XCTAssertFalse(board.showsScrollRail)
+        XCTAssertLessThanOrEqual(board.listHeight, board.geometry.maximumExpandedHeight)
     }
 }

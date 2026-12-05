@@ -1,5 +1,9 @@
 # QuotaView 0.9.9 macOS 发布
 
+## Build 4
+
+macOS 0.9.9 Build 4（内部 296）已获准全量发布，标签为 `v0.9.9-build.4`，资产为 `QuotaView-v0.9.9-build.4.zip`。回滚基线为 Build 3。官网提供远程公告清单，版本公告随包提供。[版本历史](../../VERSION_HISTORY.md#当前最新版本)
+
 ## Build 3
 
 0.9.9 Build 3（内部 295）已合入 main，发布至 GitHub Latest 和 Sparkle 全量更新通道。线上实测从 Build 2 可更新至 Build 3。回滚标签为 `v0.9.9-build.2`，提交 `90193c8`。[发布证据与回滚入口](../../VERSION_HISTORY.md#macos-099-build-3)

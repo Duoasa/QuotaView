@@ -57,24 +57,206 @@ struct IslandNotchShape: Shape {
         get { bottomRadius }
         set { bottomRadius = newValue }
     }
+
+    // Exact Apple `.continuous` (G2-smooth squircle) corner coefficients normalized to R = 1.
+    static let continuousExtent: CGFloat = 1.5286649465560913
+    private static let c1Long: CGFloat = 1.0884900093078613
+    private static let c2Long: CGFloat = 0.8684070110321045
+    private static let p1Short: CGFloat = 0.07491140067577362
+    private static let p1Long: CGFloat = 0.6314939856529236
+    private static let midShort: CGFloat = 0.16906000673770905
+    private static let midLong: CGFloat = 0.3728240132331848
+
+    static func lipWidth(for bottomRadius: CGFloat, in size: CGSize) -> CGFloat {
+        min(bottomRadius * 2 / 3, min(IslandBoardLayout.maximumNotchLip, min(size.width / 6, size.height / 3)))
+    }
+
+    static func addContinuousCorner(
+        to path: inout Path,
+        vertex: CGPoint,
+        entryDir: CGVector,
+        exitDir: CGVector,
+        radius: CGFloat
+    ) {
+        func pt(_ u: CGFloat, _ v: CGFloat) -> CGPoint {
+            CGPoint(
+                x: vertex.x + (entryDir.dx * v + exitDir.dx * u) * radius,
+                y: vertex.y + (entryDir.dy * v + exitDir.dy * u) * radius
+            )
+        }
+        path.addCurve(
+            to: pt(p1Short, p1Long),
+            control1: pt(0, c1Long),
+            control2: pt(0, c2Long)
+        )
+        path.addCurve(
+            to: pt(p1Long, p1Short),
+            control1: pt(midShort, midLong),
+            control2: pt(midLong, midShort)
+        )
+        path.addCurve(
+            to: pt(continuousExtent, 0),
+            control1: pt(c2Long, 0),
+            control2: pt(c1Long, 0)
+        )
+    }
+
     func path(in rect: CGRect) -> Path {
         let w = rect.width, h = rect.height
-        // Scale the concave top corners and convex bottom corners continuously on expansion.
-        let lip = min(bottomRadius * 2 / 3, min(IslandBoardLayout.maximumNotchLip, min(w / 6, h / 3)))
-        let bottom = min(bottomRadius, min((w - lip * 2) / 2, h / 2))
-        let arc: CGFloat = 0.5522847498
+        let k = Self.continuousExtent
+        // Scale the concave top ears and G2-continuous bottom squircle corners smoothly on expansion.
+        let lip = Self.lipWidth(for: bottomRadius, in: rect.size)
+        let lipRadius = lip / k
+        let maxBottomRadius = min(max(0, (w - lip * 2) / (2 * k)), max(0, (h - lip) / k))
+        let bottom = min(bottomRadius, maxBottomRadius)
+        let bottomExtent = bottom * k
+
         var p = Path()
         p.move(to: CGPoint(x: 0, y: 0))
         p.addLine(to: CGPoint(x: w, y: 0))
-        // Small concave upper corners join the screen, with no horizontal shelf.
-        p.addCurve(to: CGPoint(x: w - lip, y: lip), control1: CGPoint(x: w - lip * arc, y: 0), control2: CGPoint(x: w - lip, y: lip * (1 - arc)))
-        p.addLine(to: CGPoint(x: w - lip, y: h - bottom))
-        p.addCurve(to: CGPoint(x: w - lip - bottom, y: h), control1: CGPoint(x: w - lip, y: h - bottom * (1 - arc)), control2: CGPoint(x: w - lip - bottom * (1 - arc), y: h))
-        p.addLine(to: CGPoint(x: lip + bottom, y: h))
-        p.addCurve(to: CGPoint(x: lip, y: h - bottom), control1: CGPoint(x: lip + bottom * (1 - arc), y: h), control2: CGPoint(x: lip, y: h - bottom * (1 - arc)))
+        // Top-right concave ear: G2-continuous fillet from screen bezel into right wall.
+        Self.addContinuousCorner(
+            to: &p,
+            vertex: CGPoint(x: w - lip, y: 0),
+            entryDir: CGVector(dx: 1, dy: 0),
+            exitDir: CGVector(dx: 0, dy: 1),
+            radius: lipRadius
+        )
+        p.addLine(to: CGPoint(x: w - lip, y: h - bottomExtent))
+        // Bottom-right convex squircle corner.
+        Self.addContinuousCorner(
+            to: &p,
+            vertex: CGPoint(x: w - lip, y: h),
+            entryDir: CGVector(dx: 0, dy: -1),
+            exitDir: CGVector(dx: -1, dy: 0),
+            radius: bottom
+        )
+        p.addLine(to: CGPoint(x: lip + bottomExtent, y: h))
+        // Bottom-left convex squircle corner.
+        Self.addContinuousCorner(
+            to: &p,
+            vertex: CGPoint(x: lip, y: h),
+            entryDir: CGVector(dx: 1, dy: 0),
+            exitDir: CGVector(dx: 0, dy: -1),
+            radius: bottom
+        )
         p.addLine(to: CGPoint(x: lip, y: lip))
-        p.addCurve(to: CGPoint(x: 0, y: 0), control1: CGPoint(x: lip, y: lip * (1 - arc)), control2: CGPoint(x: lip * arc, y: 0))
-        p.closeSubpath(); return p
+        // Top-left concave ear: G2-continuous fillet back into screen bezel.
+        Self.addContinuousCorner(
+            to: &p,
+            vertex: CGPoint(x: lip, y: 0),
+            entryDir: CGVector(dx: 0, dy: 1),
+            exitDir: CGVector(dx: -1, dy: 0),
+            radius: lipRadius
+        )
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// Pure-black G2-continuous concave top notch ears paired with a native
+/// `RoundedRectangle(..., style: .continuous)` Liquid Glass body.
+struct IslandNotchEarsShape: Shape {
+    var bottomRadius: CGFloat
+    var animatableData: CGFloat {
+        get { bottomRadius }
+        set { bottomRadius = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let lip = IslandNotchShape.lipWidth(for: bottomRadius, in: rect.size)
+        guard lip > 0, w > lip * 2 else { return Path() }
+        let lipRadius = lip / IslandNotchShape.continuousExtent
+        let overlap: CGFloat = min(1, max(0, (w - lip * 2) / 2))
+
+        var p = Path()
+        // Left concave ear
+        p.move(to: CGPoint(x: 0, y: 0))
+        p.addLine(to: CGPoint(x: lip + overlap, y: 0))
+        p.addLine(to: CGPoint(x: lip + overlap, y: lip))
+        p.addLine(to: CGPoint(x: lip, y: lip))
+        IslandNotchShape.addContinuousCorner(
+            to: &p,
+            vertex: CGPoint(x: lip, y: 0),
+            entryDir: CGVector(dx: 0, dy: 1),
+            exitDir: CGVector(dx: -1, dy: 0),
+            radius: lipRadius
+        )
+        p.closeSubpath()
+
+        // Right concave ear
+        p.move(to: CGPoint(x: w - lip - overlap, y: 0))
+        p.addLine(to: CGPoint(x: w, y: 0))
+        IslandNotchShape.addContinuousCorner(
+            to: &p,
+            vertex: CGPoint(x: w - lip, y: 0),
+            entryDir: CGVector(dx: 1, dy: 0),
+            exitDir: CGVector(dx: 0, dy: 1),
+            radius: lipRadius
+        )
+        p.addLine(to: CGPoint(x: w - lip - overlap, y: lip))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// Renders the expanded island shell using WindowServer's exact analytical
+/// `RoundedRectangle(..., style: .continuous)` Liquid Glass SDF (eliminating
+/// custom-path rasterization artifacts and corner specular pinpoints) paired
+/// with seamless pure-black top concave ears.
+struct IslandLiquidGlassShell: View {
+    let size: CGSize
+    let bottomRadius: CGFloat
+    let degree: Double
+    let tint: Double
+    var compact: Bool = false
+
+    var body: some View {
+        let w = size.width
+        let h = size.height
+        let lip = IslandNotchShape.lipWidth(for: bottomRadius, in: size)
+        let bodyWidth = max(0, w - lip * 2)
+        let topOvershoot = max(bottomRadius, lip)
+        let bodyShape = RoundedRectangle(cornerRadius: bottomRadius, style: .continuous)
+        let stops = AppPreferences.IslandGlassDegree.gradientStops(degree, floorOpacity: tint)
+
+        ZStack(alignment: .top) {
+            Color.clear
+                .frame(width: bodyWidth, height: h + topOvershoot)
+                .modifier(IslandNativeBackdropMaterial(shape: bodyShape))
+                .overlay(alignment: .bottom) {
+                    VStack(spacing: 0) {
+                        Color.black.frame(height: topOvershoot)
+                        LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
+                            .overlay(alignment: .top) {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .black, location: 0),
+                                        .init(color: .black, location: 0.60),
+                                        .init(color: .clear, location: 1)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                                .frame(height: lip + 12)
+                            }
+                            .frame(height: h)
+                    }
+                    .clipShape(bodyShape)
+                }
+                .offset(y: -topOvershoot)
+
+            IslandNotchEarsShape(bottomRadius: bottomRadius)
+                .fill(.black)
+                .frame(width: w, height: h)
+
+            IslandNotchShape(bottomRadius: bottomRadius)
+                .fill(.black)
+                .opacity(compact ? 1 : 0)
+                .frame(width: w, height: h)
+        }
+        .frame(width: w, height: h, alignment: .top)
     }
 }
 
@@ -98,16 +280,19 @@ private final class IslandGlassGeometry: ObservableObject {
     }
     @Published private(set) var value: Value
     @Published private(set) var degree: Double
+    @Published private(set) var tint: Double
     @Published private(set) var generation = 0
     private var animationDeadline: CFTimeInterval = 0
 
-    init(value: Value, degree: Double) {
+    init(value: Value, degree: Double, tint: Double = AppPreferences.IslandGlassTint.defaultValue) {
         self.value = value
         self.degree = degree
+        self.tint = tint
     }
 
-    func update(value: Value, degree: Double, animated: Bool) {
+    func update(value: Value, degree: Double, tint: Double = AppPreferences.IslandGlassTint.defaultValue, animated: Bool) {
         if self.degree != degree { self.degree = degree }
+        if self.tint != tint { self.tint = tint }
         if animated {
             guard self.value != value else { return }
             // Stable identity lets SwiftUI retarget from the current interpolated
@@ -158,15 +343,15 @@ private struct IslandFloatingUsageCapsule: View {
             if state.showsFloatingUsage {
                 IslandUsageCapsuleContent(windows: state.display?.usageSnapshot?.quotaWindows ?? [],
                     current: state.display?.usageState.isCurrent == true,
-                    english: state.english, now: state.floatingUsageClock.now)
+                    english: state.english, now: state.floatingUsageClock.now,
+                    glassTint: state.display?.islandGlassTint ?? AppPreferences.IslandGlassTint.defaultValue)
                     .environment(\.appLanguage, state.language)
                 .position(x: geometry.value.rect.midX, y: geometry.value.rect.maxY + 24)
             }
         }
         .id(geometry.generation)
-        .modifier(IslandGlassColorScheme())
-        .modifier(IslandGlassAppearanceContext(appearance: state.display?.islandGlassAppearance ?? .dark,
-            material: state.display?.islandMaterial ?? .liquidGlass))
+        .environment(\.colorScheme, .dark)
+        .environment(\.islandGlassColorScheme, .dark)
         .environment(\.islandLiquidGlassEnabled, state.display?.islandMaterial != .classic)
         .allowsHitTesting(false)
     }
@@ -180,9 +365,11 @@ struct IslandUsageCapsuleContent: View {
     let current: Bool
     let english: Bool
     let now: Date
+    var glassTint = AppPreferences.IslandGlassTint.defaultValue
     @Environment(\.colorScheme) private var colorScheme
     private var ink: Color { colorScheme == .light ? .black : .white }
-    private var solid: Color { Color(white: colorScheme == .dark ? 0.12 : 0.92) }
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.islandLiquidGlassEnabled) private var liquidGlassEnabled
 
     var body: some View {
         let periods = IslandFloatingQuotaPeriods.windows(windows)
@@ -194,7 +381,13 @@ struct IslandUsageCapsuleContent: View {
         }
         .font(.system(size: 12, weight: .medium)).foregroundStyle(ink)
         .padding(.horizontal, 12).frame(height: 32).fixedSize()
-        .modifier(IslandNativeBackdropMaterial(shape: Capsule(), solidTint: solid))
+        .modifier(IslandNativeBackdropMaterial(shape: Capsule(), glassTintOpacity: glassTint))
+        .overlay {
+            if reduceTransparency || !liquidGlassEnabled {
+                Capsule().strokeBorder(.white.opacity(reduceTransparency ? 0.30 : 0.14), lineWidth: 0.5)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     private func period(_ window: CodexQuotaWindowPresentation?, short: Bool) -> some View {
@@ -217,38 +410,33 @@ struct IslandUsageCapsuleContent: View {
 
 private struct IslandExpandedGlassBackdrop: View {
     @ObservedObject var geometry: IslandGlassGeometry
-    @ObservedObject var state: IslandBoardState
 
     var body: some View {
         let value = geometry.value
-        let shape = IslandNotchShape(bottomRadius: value.radius)
-        let stops = AppPreferences.IslandGlassDegree.gradientStops(geometry.degree)
         ZStack(alignment: .topLeading) {
             Color.clear
-            Color.clear
-                .frame(width: value.rect.width, height: value.rect.height)
-                .modifier(IslandNativeBackdropMaterial(shape: shape))
-                .overlay {
-                    // Only the shade is clipped. Native glass owns its contour.
-                    LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
-                    .clipShape(shape)
-                }
-                .overlay { shape.fill(.black).opacity(value.compact ? 1 : 0) }
-                .position(x: value.rect.midX, y: value.rect.midY)
+            IslandLiquidGlassShell(
+                size: value.rect.size,
+                bottomRadius: value.radius,
+                degree: geometry.degree,
+                tint: geometry.tint,
+                compact: value.compact
+            )
+            .position(x: value.rect.midX, y: value.rect.midY)
         }
         .id(geometry.generation)
-        .modifier(IslandGlassColorScheme())
-        .modifier(IslandGlassAppearanceContext(appearance: state.display?.islandGlassAppearance ?? .dark,
-            material: state.display?.islandMaterial ?? .liquidGlass))
+        .environment(\.colorScheme, .dark)
+        .environment(\.islandGlassColorScheme, .dark)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
 
-/// Shared untinted material for the island shell, floating capsule and settings preview.
+/// Shared material for the island shell, floating capsule and settings preview.
 struct IslandNativeBackdropMaterial<Outline: Shape>: ViewModifier {
     var shape: Outline
     var solidTint: Color = .black
+    var glassTintOpacity: Double = 0
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.islandLiquidGlassEnabled) private var liquidGlassEnabled
 
@@ -256,9 +444,21 @@ struct IslandNativeBackdropMaterial<Outline: Shape>: ViewModifier {
         if reduceTransparency || !liquidGlassEnabled {
             content.background(solidTint, in: shape)
         } else if #available(macOS 26.0, *) {
-            content.glassEffect(.clear, in: shape)
+            content
+                .background {
+                    if glassTintOpacity > 0 {
+                        shape.fill(Color.black.opacity(glassTintOpacity)).allowsHitTesting(false)
+                    }
+                }
+                .glassEffect(.clear, in: shape)
         } else {
-            content.background(.regularMaterial, in: shape)
+            content
+                .background(.regularMaterial, in: shape)
+                .background {
+                    if glassTintOpacity > 0 {
+                        shape.fill(Color.black.opacity(glassTintOpacity)).allowsHitTesting(false)
+                    }
+                }
         }
     }
 }
@@ -321,7 +521,7 @@ final class IslandNotchSurface: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     private func synchronizeGlassMaterial(enabled: Bool, rect: CGRect, radius: CGFloat,
-                                          compact: Bool, degree: Double, animated: Bool) {
+                                          compact: Bool, degree: Double, tint: Double, animated: Bool) {
         guard enabled else {
             glassMaterial?.removeFromSuperview()
             glassMaterial = nil
@@ -331,10 +531,10 @@ final class IslandNotchSurface: NSView {
         let value = IslandGlassGeometry.Value(rect: rect, radius: radius, compact: compact)
         if let glassMaterial, let glassGeometry {
             if glassMaterial.frame != glassContainer.bounds { glassMaterial.frame = glassContainer.bounds }
-            glassGeometry.update(value: value, degree: degree, animated: animated)
+            glassGeometry.update(value: value, degree: degree, tint: tint, animated: animated)
         } else {
-            let geometry = IslandGlassGeometry(value: value, degree: degree)
-            let host = NSHostingView(rootView: IslandExpandedGlassBackdrop(geometry: geometry, state: state))
+            let geometry = IslandGlassGeometry(value: value, degree: degree, tint: tint)
+            let host = NSHostingView(rootView: IslandExpandedGlassBackdrop(geometry: geometry))
             host.sizingOptions = []
             host.frame = glassContainer.bounds
             glassGeometry = geometry
@@ -363,13 +563,16 @@ final class IslandNotchSurface: NSView {
         let usesGlass = state.display?.islandMaterial != .classic && !reduceTransparency
         let changed = targetRect != newRect || lastCompact != state.compact || content.frame != bounds
             || glassContainer.isHidden == usesGlass
-        let radius: CGFloat = state.compact ? 13 : 24
+        let radius: CGFloat = state.compact ? 13 : 26
         let compactFrame = CGRect(x: (bounds.width - state.compactWidth) / 2,
                                   y: bounds.height - state.geometry.bandHeight,
                                   width: state.compactWidth, height: state.geometry.bandHeight)
+        // Keep expandedHost at constant full panel height (top-aligned via SwiftUI) so
+        // changing page height never shifts unflipped CALayer position.y of top-anchored
+        // headers/scrollers and causes animated children to drop in from above.
         let expandedFrame = CGRect(x: (bounds.width - state.expandedWidth) / 2,
-                                   y: bounds.height - state.expandedCanvasHeight,
-                                   width: state.expandedWidth, height: state.expandedCanvasHeight)
+                                   y: 0,
+                                   width: state.expandedWidth, height: bounds.height)
         // content is unflipped. Its hosted views are laid out once at final size.
         CATransaction.begin(); CATransaction.setDisableActions(true)
         if confirmationGlow.frame != bounds { confirmationGlow.frame = bounds }
@@ -390,6 +593,7 @@ final class IslandNotchSurface: NSView {
         synchronizeGlassMaterial(enabled: usesGlass, rect: newRect, radius: radius,
             compact: state.compact,
             degree: state.display?.islandGlassDegree ?? AppPreferences.IslandGlassDegree.defaultValue,
+            tint: state.display?.islandGlassTint ?? AppPreferences.IslandGlassTint.defaultValue,
             animated: animated)
         confirmationGlow.confirmationColor = state.showsResetConfirmationGlow ? .systemRed : nil
         confirmationGlow.update(
@@ -548,6 +752,7 @@ final class IslandBoardController {
         panel.canHide = false
         panel.hidesOnDeactivate = false; panel.level = .init(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         panel.collectionBehavior = [.transient, .moveToActiveSpace, .fullScreenAuxiliary]
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.animationBehavior = .none; panel.contentView = surface
         panel.title = (Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "QuotaView")
             + " · " + state.text("任务", "Tasks")

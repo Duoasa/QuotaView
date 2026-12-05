@@ -15,8 +15,13 @@ final class WidgetContractTests: XCTestCase {
             "free": "Free",
             "go": "Go",
             "plus": "Plus",
-            "prolite": "Pro 5x",
-            "pro": "Pro 20x",
+            "prolite": "Pro 100",
+            "pro_100": "Pro 100",
+            "pro": "Pro 200",
+            "pro_200": "Pro 200",
+            "pro500": "Pro 500",
+            "pro_500": "Pro 500",
+            "promax": "Pro 500",
             "team": "Business",
             "self_serve_business_usage_based": "Business",
             "business": "Business",
@@ -33,7 +38,7 @@ final class WidgetContractTests: XCTestCase {
         }
         XCTAssertEqual(
             OpenAIPlanDisplayName.resolve("  PRO-LITE  "),
-            "Pro 5x"
+            "Pro 100"
         )
         XCTAssertNil(OpenAIPlanDisplayName.resolve("unknown"))
         XCTAssertNil(OpenAIPlanDisplayName.resolve("future_plan"))

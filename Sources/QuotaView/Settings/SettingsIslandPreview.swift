@@ -127,6 +127,7 @@ private struct SettingsPreviewWallpaperTone: ViewModifier {
 /// Settings illustration with native materials, image wallpaper and one live task effect.
 /// It has no task store, lifecycle timers or request handles.
 struct SettingsIslandPreview: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ObservedObject var preferences: AppPreferences
     let expandedWidth: CGFloat
     let maximumExpandedWidth: CGFloat
@@ -171,7 +172,7 @@ struct SettingsIslandPreview: View {
                 .background(alignment: .top) {
                     // Share the toolbar/card height budget so the footer stays inside the shell.
                     previewBackdrop
-                        .modifier(IslandGlassColorScheme())
+                        .environment(\.colorScheme, .dark)
                         .frame(width: islandWidth, height: previewHeight)
                 }
                 if preferences.islandFloatingUsageEnabled && !preferences.codexIslandPrivacy {
@@ -183,15 +184,16 @@ struct SettingsIslandPreview: View {
                         .init(id: CodexDomainCatalog.secondaryRateWindowID, usedPercent: 54, remainingPercent: 46,
                               windowDurationMinutes: 10080, resetsAt: Date(timeIntervalSince1970: 4 * 86400))
                     ], current: true, english: preferences.resolvedLanguage.usesLatinLayout,
-                       now: Date(timeIntervalSince1970: 0))
+                       now: Date(timeIntervalSince1970: 0), glassTint: preferences.islandGlassTint)
                     .modifier(IslandGlassColorScheme())
                     .padding(.top, previewHeight + 8)
                 }
             }
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+            .clipShape(SettingsPreviewContour.shape)
         }
         .environment(\.islandLiquidGlassEnabled, preferences.islandMaterial == .liquidGlass)
-        .modifier(IslandGlassAppearanceContext(appearance: preferences.islandGlassAppearance, material: preferences.islandMaterial))
+        .environment(\.islandGlassColorScheme, .dark)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(copy.text("灵动岛外观预览", "Island appearance preview"))
@@ -200,16 +202,15 @@ struct SettingsIslandPreview: View {
     }
 
     @ViewBuilder private var previewBackdrop: some View {
-        let shape = IslandNotchShape(bottomRadius: 24)
-        if preferences.islandMaterial == .classic {
-            shape.fill(.black)
+        if preferences.islandMaterial == .classic || reduceTransparency {
+            IslandNotchShape(bottomRadius: 26).fill(.black)
         } else {
-            ZStack {
-                Color.clear.modifier(IslandNativeBackdropMaterial(shape: shape))
-                let stops = AppPreferences.IslandGlassDegree.gradientStops(preferences.islandGlassDegree)
-                LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
-                    .clipShape(shape)
-            }
+            IslandLiquidGlassShell(
+                size: CGSize(width: islandWidth, height: previewHeight),
+                bottomRadius: 26,
+                degree: preferences.islandGlassDegree,
+                tint: preferences.islandGlassTint
+            )
         }
     }
 

@@ -624,3 +624,58 @@ struct NativeSettingsNote: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+
+struct SettingsReferenceTickSlider: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let leadingLabel: String
+    let trailingLabel: String
+    var tickCount: Int = 5
+    var accessibilityLabel: String = ""
+    var accessibilityValue: String? = nil
+
+    // `.small` NSSlider knob is 18 pt wide (center at 9 pt from each track edge);
+    // 8.5 pt inset + 0.5 pt half-tick aligns the outer ticks to exact 0% and 100% thumb centers.
+    private static let tickHorizontalInset: CGFloat = 8.5
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(leadingLabel)
+                .frame(minWidth: 38, alignment: .leading)
+            sliderControl
+                .overlay(alignment: .bottom) {
+                    if tickCount > 1 {
+                        HStack(spacing: 0) {
+                            ForEach(0..<tickCount, id: \.self) { index in
+                                if index > 0 { Spacer(minLength: 0) }
+                                Capsule()
+                                    .fill(Color(nsColor: .tertiaryLabelColor))
+                                    .frame(width: 1, height: 5)
+                            }
+                        }
+                        .padding(.horizontal, Self.tickHorizontalInset)
+                        .offset(y: 7)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
+            Text(trailingLabel)
+                .frame(minWidth: 38, alignment: .trailing)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(width: SettingsLayoutMetrics.choiceWidth)
+    }
+
+    @ViewBuilder
+    private var sliderControl: some View {
+        if let accessibilityValue {
+            Slider(value: $value, in: range)
+                .accessibilityLabel(accessibilityLabel)
+                .accessibilityValue(accessibilityValue)
+        } else {
+            Slider(value: $value, in: range)
+                .accessibilityLabel(accessibilityLabel)
+        }
+    }
+}

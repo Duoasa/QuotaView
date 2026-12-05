@@ -68,7 +68,7 @@ final class QuotaViewAppDelegate: NSObject, NSApplicationDelegate {
         activityRuntime.start()
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            BrandAnnouncementController.shared.presentOnLaunch(copy: self.preferences.copy)
+            BrandAnnouncementController.shared.presentOnLaunch { [preferences = self.preferences] in preferences.copy }
         }
     }
 
@@ -91,6 +91,7 @@ final class QuotaViewAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         isPreparingTermination = true
+        BrandAnnouncementController.shared.stop()
         Task {
             async let stopStatus: Void = store.stop()
             async let stopActivity: Void = activityRuntime.stop()

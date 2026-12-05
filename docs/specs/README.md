@@ -1,5 +1,9 @@
 # QuotaView SDD 注册表
 
+## 0.9.9 Build 4 / 灵动岛、用量与公告
+
+[玻璃外壳与 Agent 用量页](island-expanded-glass.md#099-build-4-开源开发版)已接入本地开发版，视觉与交互待用户验收。[首次启动与远程公告](brand-announcement.md#099-build-4-版本公告)采用用户定稿。展开灵动岛最多显示四张[任务卡片](task-card-settings.md#macos-开源版-099-build-4)。
+
 ## macOS 0.9.9 Build 3 / 正式发布
 
 0.9.9 Build 3（内部 295）已合入 main，发布至 GitHub Latest 和 Sparkle 全量更新通道。线上实测从 Build 2 可更新至 Build 3。回滚标签为 `v0.9.9-build.2`，提交 `90193c8`。[发布证据与回滚入口](../../VERSION_HISTORY.md#macos-099-build-3)

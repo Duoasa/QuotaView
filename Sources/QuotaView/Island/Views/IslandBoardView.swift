@@ -51,7 +51,7 @@ struct IslandBoardView: View {
                 VStack(spacing: 0) {
                     header
                     if state.showsUsage {
-                        usageFlow
+                        IslandBoardUsageFlow(state: state)
                     } else if let approval = state.approval {
                         IslandApprovalView(task: approval.task, metadata: state.display?.sessionMetadata[approval.task.id],
                             request: approval.request, metrics: state.approvalMetrics(request: approval.request),
@@ -174,62 +174,9 @@ struct IslandBoardView: View {
             }
         }
         .environment(\.colorScheme, .dark)
-        .modifier(IslandGlassAppearanceContext(appearance: state.display?.islandGlassAppearance ?? .dark,
-            material: state.display?.islandMaterial ?? .liquidGlass))
+        .environment(\.islandGlassColorScheme, .dark)
         .transaction { $0.animation = nil }
         .accessibilityHidden(compactContent ? !state.compact : state.compact)
-    }
-    private var usageFlow: some View {
-        ZStack(alignment: .top) {
-            IslandUsageBento(snapshot: state.display?.usageSnapshot, usageState: state.display?.usageState ?? .loading, english: state.english,
-                contentWidth: state.expandedWidth - IslandBoardLayout.listInset * 2,
-                options: state.display?.usageOptions ?? .init(),
-                privacy: state.display?.privacyMode == true,
-                playbackEnabled: !state.compact && state.playback && !state.showsReset && !state.resetTransitionInFlight,
-                hidesTicket: state.resetTransitionInFlight, onReset: state.openReset,
-                utilities: IslandUtilityActions(state: state), maximumHeight: state.maximumPageHeight, onHeightChange: state.updateUsageHeight,
-                claudeUsage: state.display?.claudeUsage, antigravityUsage: state.display?.antigravityUsage, agentQuotas: state.display?.agentQuotas ?? [:], provider: $state.usageProvider)
-                .frame(width: state.expandedWidth, height: min(state.usageHeight, state.maximumPageHeight), alignment: .top)
-                .environment(\.islandGlassActive, !state.compact && !state.showsReset)
-                .opacity(state.showsReset ? 0 : 1)
-                .animation(state.reduceMotion ? nil : .easeOut(duration: 0.22), value: state.showsReset)
-                .allowsHitTesting(!state.showsReset && !state.resetTransitionInFlight)
-                .accessibilityHidden(state.showsReset)
-            IslandResetPage(data: .init(snapshot: state.display?.privacyMode == true ? nil
-                    : state.effectiveUsageProvider == .claudeCode ? state.display?.claudeUsage?.presentation : state.display?.usageSnapshot),
-                usageState: state.effectiveUsageProvider == .claudeCode ? .current : state.display?.usageState ?? .loading,
-                english: state.english, playbackEnabled: !state.compact && state.playback && state.showsReset && !state.resetTransitionInFlight,
-                hidesTicket: state.resetTransitionInFlight, utilities: IslandUtilityActions(state: state), maximumHeight: state.maximumPageHeight, onHeightChange: state.updateResetHeight,
-                provider: state.effectiveUsageProvider, resetController: state.resetController,
-                ticketIsEmptyOverride: state.resetTicketIsEmpty,
-                isPresented: state.showsReset && !state.compact && !state.resetTransitionInFlight)
-                .frame(width: state.resetWidth, height: min(state.resetHeight, state.maximumPageHeight), alignment: .top)
-                .environment(\.islandGlassActive, !state.compact && state.showsReset)
-                .opacity(state.showsReset ? 1 : 0)
-                .animation(state.reduceMotion ? nil : .easeOut(duration: 0.24), value: state.showsReset)
-                .allowsHitTesting(state.showsReset && !state.resetTransitionInFlight)
-                .accessibilityHidden(!state.showsReset)
-        }.frame(width: state.expandedWidth, height: min(max(state.usageHeight, state.resetHeight), state.maximumPageHeight), alignment: .top)
-            .overlayPreferenceValue(IslandResetTicketAnchors.self) { anchors in
-                GeometryReader { proxy in
-                    // Keep the host mounted even while preferences are settling.
-                    IslandResetTicketFlightView(serial: state.resetTransitionSerial, toReset: state.showsReset,
-                        active: state.resetTransitionInFlight && !state.compact && state.display?.visible != false,
-                        source: anchors[.usage].map { proxy[$0] } ?? .zero,
-                        destination: anchors[.reset].map { proxy[$0] } ?? .zero,
-                        reduceMotion: state.reduceMotion, provider: state.effectiveUsageProvider,
-                        isEmpty: state.resetTicketIsEmpty, onStart: state.didStartResetTransition, onCompletion: state.finishResetTransition)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                    if let controller = state.resetController {
-                        IslandResetDustOverlay(controller: controller,
-                            cardRect: anchors[.reset].map { proxy[$0] } ?? .zero,
-                            playbackEnabled: state.showsReset && !state.compact && state.playback
-                                && state.effectiveUsageProvider == .codex && !state.resetTransitionInFlight,
-                            reduceMotion: state.reduceMotion)
-                    }
-                }
-            }
     }
     private var header: some View {
         HStack(spacing: 0) {
@@ -240,9 +187,6 @@ struct IslandBoardView: View {
                             .font(IslandChromeMetrics.navigationFont).foregroundStyle(.white)
                             .padding(.horizontal, IslandChromeMetrics.labelInset).frame(height: IslandChromeMetrics.buttonSize).contentShape(Capsule())
                     }.buttonStyle(IslandUtilityButtonStyle())
-                    if !state.showsReset {
-                        Text(state.text("用量统计", "Usage")).font(IslandChromeMetrics.navigationFont).foregroundStyle(IslandBoardStyle.muted)
-                    }
                 } else if state.approval != nil {
                     Circle().fill(IslandBoardStyle.confirmationHighlight).frame(width: 4, height: 4)
                     Text(state.text("待确认", "Pending request")).font(IslandChromeMetrics.font)
@@ -433,5 +377,69 @@ struct IslandBoardView: View {
         IslandTaskDetailView(data: state.detailData(for: task), metrics: state.detailMetrics(for: task), english: state.english,
             onClose: { state.dismissDetail() },
             onDisclosure: { state.toggleTraceDisclosure($0) })
+    }
+}
+
+private struct IslandBoardUsageFlow: View {
+    @ObservedObject var state: IslandBoardState
+    var body: some View {
+        let acceptsUsageInput = state.display?.visible == true && !state.compact && !state.showsReset && !state.resetTransitionInFlight
+        return ZStack(alignment: .top) {
+            IslandUsageBento(snapshot: state.display?.usageSnapshot, usageState: state.display?.usageState ?? .loading, english: state.english,
+                contentWidth: state.expandedWidth - IslandBoardLayout.listInset * 2,
+                options: state.display?.usageOptions ?? .init(),
+                privacy: state.display?.privacyMode == true,
+                playbackEnabled: !state.compact && state.playback && !state.showsReset && !state.resetTransitionInFlight,
+                hidesTicket: state.resetTransitionInFlight, onReset: state.openReset,
+                utilities: IslandUtilityActions(state: state), maximumHeight: state.maximumPageHeight, onHeightChange: state.updateUsageHeight,
+                claudeUsage: state.display?.claudeUsage, antigravityUsage: state.display?.antigravityUsage, agentQuotas: state.display?.agentQuotas ?? [:], provider: $state.usageProvider)
+                .frame(width: state.expandedWidth, height: min(state.usageHeight, state.maximumPageHeight), alignment: .top)
+                .environment(\.islandGlassActive, !state.compact && !state.showsReset)
+                .opacity(state.showsReset ? 0 : 1)
+                .animation(state.reduceMotion ? nil : .easeOut(duration: 0.22), value: state.showsReset)
+                .allowsHitTesting(acceptsUsageInput)
+                .environment(\.islandUsageWheelEnabled, acceptsUsageInput)
+                .accessibilityHidden(state.showsReset)
+            ZStack {
+                if state.needsResetPage {
+                    IslandResetPage(data: .init(snapshot: state.display?.privacyMode == true ? nil
+                            : state.effectiveUsageProvider == .claudeCode ? state.display?.claudeUsage?.presentation : state.display?.usageSnapshot),
+                        usageState: state.effectiveUsageProvider == .claudeCode ? .current : state.display?.usageState ?? .loading,
+                        english: state.english, playbackEnabled: !state.compact && state.playback && state.showsReset && !state.resetTransitionInFlight,
+                        hidesTicket: state.resetTransitionInFlight, utilities: IslandUtilityActions(state: state), maximumHeight: state.maximumPageHeight, onHeightChange: state.updateResetHeight,
+                        provider: state.effectiveUsageProvider, resetController: state.resetController,
+                        ticketIsEmptyOverride: state.resetTicketIsEmpty,
+                        isPresented: state.showsReset && !state.compact && !state.resetTransitionInFlight)
+                }
+            }
+                .frame(width: state.resetWidth, height: min(state.resetHeight, state.maximumPageHeight), alignment: .top)
+                .environment(\.islandGlassActive, !state.compact && state.showsReset)
+                .opacity(state.showsReset ? 1 : 0)
+                .animation(state.reduceMotion ? nil : .easeOut(duration: 0.24), value: state.showsReset)
+                .allowsHitTesting(state.showsReset && !state.resetTransitionInFlight)
+                .accessibilityHidden(!state.showsReset)
+        }.frame(width: state.expandedWidth, height: min(max(state.usageHeight, state.resetHeight), state.maximumPageHeight), alignment: .top)
+            .overlayPreferenceValue(IslandResetTicketAnchors.self) { anchors in
+                if state.needsResetPage {
+                    GeometryReader { proxy in
+                        // Retain the host across forward and reverse transitions while its anchors settle.
+                        IslandResetTicketFlightView(serial: state.resetTransitionSerial, toReset: state.showsReset,
+                            active: state.resetTransitionInFlight && !state.compact && state.display?.visible != false,
+                            source: anchors[.usage].map { proxy[$0] } ?? .zero,
+                            destination: anchors[.reset].map { proxy[$0] } ?? .zero,
+                            reduceMotion: state.reduceMotion, provider: state.effectiveUsageProvider,
+                            isEmpty: state.resetTicketIsEmpty, onStart: state.didStartResetTransition, onCompletion: state.finishResetTransition)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                        if let controller = state.resetController {
+                            IslandResetDustOverlay(controller: controller,
+                                cardRect: anchors[.reset].map { proxy[$0] } ?? .zero,
+                                playbackEnabled: state.showsReset && !state.compact && state.playback
+                                    && state.effectiveUsageProvider == .codex && !state.resetTransitionInFlight,
+                                reduceMotion: state.reduceMotion)
+                        }
+                    }
+                }
+            }
     }
 }

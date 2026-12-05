@@ -8,23 +8,101 @@ import QuotaViewWidgetContract
 // The badge and the capsule's leading semicircle share the same center.
 private struct IslandUsageProviderIcon: View {
     let provider: IslandAgentProvider
+    private let diameter = IslandChromeMetrics.providerIconDiameter
+
+    private var usesFullBleedArtwork: Bool {
+        [.antigravity, .kimiCode, .geminiCLI].contains(provider)
+    }
 
     var body: some View {
         ZStack {
-            Circle().fill(provider != .claudeCode ? Color.white : Color(red: 217 / 255, green: 119 / 255, blue: 87 / 255))
-            if provider.quotaSource != nil {
-                IslandTaskProviderIcon(provider: provider, size: IslandChromeMetrics.providerIconDiameter)
-            } else if provider == .antigravity, let icon = IslandProviderIcon.settingsMark(for: provider) {
-                Image(nsImage: icon).renderingMode(.original).resizable().scaledToFill().clipShape(Circle())
-            } else if let mark = IslandProviderIcon.usageMark(for: provider) {
-                Image(nsImage: mark).renderingMode(.template).resizable().scaledToFit()
-                    .foregroundStyle(provider == .codex ? Color.black : Color.white)
-                    .frame(width: 11, height: 11)
+            if provider == .claudeCode {
+                Circle().fill(Color(red: 217 / 255, green: 119 / 255, blue: 87 / 255))
+                if let mark = IslandProviderIcon.usageMark(for: provider) {
+                    Image(nsImage: mark).renderingMode(.template).resizable().scaledToFit()
+                        .foregroundStyle(Color.white)
+                        .frame(width: 11, height: 11)
+                }
+            } else if provider == .codex {
+                Circle().fill(Color.white)
+                if let mark = IslandProviderIcon.usageMark(for: provider) {
+                    Image(nsImage: mark).renderingMode(.template).resizable().scaledToFit()
+                        .foregroundStyle(Color.black)
+                        .frame(width: 11, height: 11)
+                }
+            } else if usesFullBleedArtwork, let icon = IslandProviderIcon.settingsMark(for: provider) {
+                let scale: CGFloat = provider.usesApplicationArtwork ? 1.24 : 1.06
+                if provider == .antigravity {
+                    Circle().fill(Color.white)
+                }
+                Image(nsImage: icon).renderingMode(.original).resizable().scaledToFill()
+                    .frame(width: diameter * scale, height: diameter * scale)
+                    .clipShape(Circle())
+            } else if let icon = IslandProviderIcon.settingsMark(for: provider) {
+                // Render vector brand marks directly in the circular badge without
+                // nesting a rounded-square tile inside the circle.
+                Circle().fill(Color.white)
+                Image(nsImage: icon).renderingMode(.original).resizable().scaledToFit()
+                    .frame(width: 11.5, height: 11.5)
             }
         }
-        .frame(width: IslandChromeMetrics.providerIconDiameter, height: IslandChromeMetrics.providerIconDiameter)
+        .frame(width: diameter, height: diameter)
+        .clipShape(Circle())
         .accessibilityHidden(true)
         .allowsHitTesting(false)
+    }
+}
+
+private struct IslandUsageBrandIcon: View {
+    let provider: IslandAgentProvider
+    var size: CGFloat = 20
+
+    private var cornerRadius: CGFloat { size * 5.5 / 20 }
+    private var usesFullBleedArtwork: Bool {
+        provider.usesApplicationArtwork || provider == .kimiCode || provider == .geminiCLI
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        ZStack {
+            if usesFullBleedArtwork, let icon = IslandProviderIcon.settingsMark(for: provider) {
+                let scale: CGFloat = provider.usesApplicationArtwork ? 1.24 : 1.02
+                if provider == .antigravity || provider == .codex {
+                    Color.white
+                }
+                Image(nsImage: icon).renderingMode(.original).resizable().scaledToFill()
+                    .frame(width: size * scale, height: size * scale)
+            } else if let icon = IslandProviderIcon.settingsMark(for: provider) {
+                Color.white
+                Image(nsImage: icon).renderingMode(.original).resizable().scaledToFit()
+                    .frame(width: size * 0.72, height: size * 0.72)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(shape)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
+struct IslandCostPlotLayout {
+    let barWidth: CGFloat
+    let count: Int
+    private var pitch: CGFloat { barWidth + IslandActivityHeatmap.gap }
+
+    var width: CGFloat { count > 0 ? x(for: count - 1) + barWidth : 0 }
+    func x(for index: Int) -> CGFloat { CGFloat(index) * pitch }
+
+    func index(at x: CGFloat) -> Int? {
+        guard barWidth > 0, count > 0, x >= 0, x < width else { return nil }
+        // Put the division boundary in the gap so fractional bar widths hit both edges consistently.
+        let index = Int((x + IslandActivityHeatmap.gap / 2) / pitch)
+        let start = self.x(for: index)
+        return x >= start && x < start + barWidth ? index : nil
+    }
+
+    func barHeight(cost: Double?, maximum: Double, height: CGFloat) -> CGFloat {
+        max(3, height * (cost ?? 0) / max(0.001, maximum))
     }
 }
 
@@ -35,55 +113,327 @@ private struct IslandChartHoverAnchor: PreferenceKey {
     }
 }
 
-// Keep native scrolling/hit areas; only the visible horizontal rail is slimmer.
-private final class IslandChartScroller: NSScroller {
-    override class var isCompatibleWithOverlayScrollers: Bool { false }
-    override func draw(_ dirtyRect: NSRect) {
-        let slot = rect(for: .knobSlot)
-        NSColor(white: 0.13, alpha: 1).setFill()
-        NSBezierPath(roundedRect: CGRect(x: slot.minX, y: bounds.midY - 1.5,
-            width: slot.width, height: 3), xRadius: 1.5, yRadius: 1.5).fill()
-        let knob = rect(for: .knob)
-        NSColor(white: 0.48, alpha: 1).setFill()
-        NSBezierPath(roundedRect: CGRect(x: knob.minX, y: bounds.midY - 2,
-            width: knob.width, height: 4), xRadius: 2, yRadius: 2).fill()
+/// Tracks horizontal scroll offset and live scrolling state from AppKit's NSScrollView
+/// so borderless charts can drive dynamic edge fades and an on-demand slim scrollbar.
+@MainActor
+private final class IslandChartScrollState: ObservableObject {
+    @Published var offset: CGFloat
+    @Published var isLiveScrolling = false
+    weak var scrollView: NSScrollView?
+    private var hideTask: Task<Void, Never>?
+
+    init(initialOffset: CGFloat) {
+        self.offset = max(0, initialOffset)
+    }
+
+    func sync(offset: CGFloat) {
+        let clamped = max(0, offset)
+        if abs(self.offset - clamped) > 0.25 {
+            self.offset = clamped
+        }
+    }
+
+    func markLiveScrollActive() {
+        hideTask?.cancel()
+        hideTask = nil
+        if !isLiveScrolling { isLiveScrolling = true }
+    }
+
+    func scheduleLiveScrollEnd() {
+        hideTask?.cancel()
+        hideTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(720)) } catch { return }
+            self?.isLiveScrolling = false
+        }
+    }
+
+    func scroll(toFraction fraction: CGFloat, maxOffset: CGFloat) {
+        guard let scrollView else { return }
+        let documentMax = max(0, (scrollView.documentView?.bounds.width ?? 0) - scrollView.contentView.bounds.width)
+        let effectiveMax = documentMax > 0.5 ? documentMax : maxOffset
+        guard effectiveMax > 0 else { return }
+        let targetX = min(effectiveMax, max(0, fraction * effectiveMax))
+        let clipView = scrollView.contentView
+        clipView.setBoundsOrigin(NSPoint(x: targetX, y: clipView.bounds.origin.y))
+        scrollView.reflectScrolledClipView(clipView)
+        sync(offset: targetX)
+    }
+
+    deinit {
+        hideTask?.cancel()
     }
 }
 
-private struct IslandChartScrollStyle: NSViewRepresentable {
-    final class Probe: NSView {
-        private weak var scroll: NSScrollView?
-        private var original: NSScroller?
-        private var rail: IslandChartScroller?
-        private var originalStyle: NSScroller.Style = .legacy
-        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); attach() }
-        override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); attach() }
-        override func layout() { super.layout(); attach() }
-        func attach() {
-            guard let found = enclosingScrollView, found !== scroll else { return }
-            detach()
-            scroll = found
-            original = found.horizontalScroller
-            originalStyle = found.scrollerStyle
-            let rail = IslandChartScroller(frame: CGRect(x: 0, y: 0, width: 100, height: 12))
-            rail.controlSize = .small
-            rail.target = original?.target
-            rail.action = original?.action
-            self.rail = rail
-            found.scrollerStyle = .legacy
-            found.horizontalScroller = rail
-        }
-        func detach() {
-            if let scroll, scroll.horizontalScroller === rail {
-                scroll.horizontalScroller = original
-                scroll.scrollerStyle = originalStyle
+extension EnvironmentValues {
+    @Entry var islandUsageWheelEnabled = true
+}
+
+@MainActor
+final class IslandHorizontalWheelRedirector {
+    private var monitor: Any?
+    var isEnabled = false
+
+    func accepts(_ point: CGPoint, in scrollView: NSScrollView, extraBottomHitHeight: CGFloat) -> Bool {
+        guard isEnabled, !scrollView.isHiddenOrHasHiddenAncestor else { return false }
+        let visible = scrollView.visibleRect
+        guard !visible.isEmpty else { return false }
+        if scrollView.bounds.contains(point) { return visible.contains(point) }
+
+        // The thumb is a sibling directly below the plot. Accept that strip only
+        // when the bottom edge and the pointer are inside the enclosing viewport.
+        let bottom = scrollView.isFlipped ? scrollView.bounds.maxY : scrollView.bounds.minY
+        let visibleBottom = scrollView.isFlipped ? visible.maxY : visible.minY
+        guard abs(visibleBottom - bottom) < 0.5 else { return false }
+        let strip = CGRect(x: visible.minX, y: scrollView.isFlipped ? bottom : bottom - extraBottomHitHeight,
+                          width: visible.width, height: extraBottomHitHeight)
+        guard strip.contains(point) else { return false }
+        guard let outer = scrollView.superview?.enclosingScrollView else { return true }
+        return outer.contentView.visibleRect.contains(outer.contentView.convert(point, from: scrollView))
+    }
+
+    func install(
+        scrollView: NSScrollView,
+        extraBottomHitHeight: CGFloat,
+        onScroll: @escaping @MainActor (_ nextX: CGFloat) -> Void
+    ) {
+        remove()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self, weak scrollView] event in
+            // Redirect vertical mouse-wheel scrolling to horizontal; keep trackpad
+            // two-finger gestures and explicit horizontal scroll native.
+            guard event.phase.isEmpty, event.momentumPhase.isEmpty else { return event }
+            let dy = event.scrollingDeltaY
+            let dx = event.scrollingDeltaX
+            guard abs(dy) > 0.01, abs(dy) > abs(dx) else { return event }
+            let location = event.locationInWindow
+            let hasPrecise = event.hasPreciseScrollingDeltas
+            let eventWindowNumber = event.windowNumber
+            let handled = MainActor.assumeIsolated { () -> Bool in
+                guard let self, let scrollView,
+                      let window = scrollView.window,
+                      window.windowNumber == eventWindowNumber else { return false }
+
+                let point = scrollView.convert(location, from: nil)
+                guard self.accepts(point, in: scrollView, extraBottomHitHeight: extraBottomHitHeight) else { return false }
+
+                let viewportWidth = scrollView.contentView.bounds.width
+                let contentWidth = scrollView.documentView?.bounds.width ?? viewportWidth
+                let maxOffset = max(0, contentWidth - viewportWidth)
+                guard maxOffset > 0.5 else { return false }
+
+                let currentX = scrollView.contentView.bounds.origin.x
+                let step: CGFloat = hasPrecise ? dy : dy * 28
+                let nextX = min(maxOffset, max(0, currentX - step))
+                guard abs(nextX - currentX) > 0.5 else { return false }
+
+                let origin = NSPoint(x: nextX, y: scrollView.contentView.bounds.origin.y)
+                scrollView.contentView.scroll(to: origin)
+                scrollView.reflectScrolledClipView(scrollView.contentView)
+                onScroll(nextX)
+                return true
             }
-            scroll = nil; original = nil; rail = nil
+            return handled ? nil : event
         }
     }
-    func makeNSView(context: Context) -> Probe { Probe() }
-    func updateNSView(_ view: Probe, context: Context) { view.attach() }
-    static func dismantleNSView(_ view: Probe, coordinator: ()) { view.detach() }
+
+    func remove() {
+        if let monitor {
+            NSEvent.removeMonitor(monitor)
+            self.monitor = nil
+        }
+    }
+}
+
+private struct IslandChartScrollObserver: NSViewRepresentable {
+    let state: IslandChartScrollState
+
+    final class Probe: NSView {
+        weak var state: IslandChartScrollState?
+        private weak var scroll: NSScrollView?
+        private var observers: [NSObjectProtocol] = []
+        let wheelRedirector = IslandHorizontalWheelRedirector()
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow == nil { detach() }
+            super.viewWillMove(toWindow: newWindow)
+        }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); attach() }
+        override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); attach() }
+        override func layout() {
+            super.layout()
+            attach()
+            syncCurrentOffset()
+        }
+
+        func attach() {
+            guard let found = enclosingScrollView else { return }
+            if found === scroll {
+                state?.scrollView = found
+                return
+            }
+            detach()
+            scroll = found
+            found.hasHorizontalScroller = false
+            found.hasVerticalScroller = false
+            found.contentView.postsBoundsChangedNotifications = true
+            state?.scrollView = found
+
+            let center = NotificationCenter.default
+            observers.append(center.addObserver(
+                forName: NSView.boundsDidChangeNotification,
+                object: found.contentView,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleOffsetSync() }
+            })
+            observers.append(center.addObserver(
+                forName: NSScrollView.willStartLiveScrollNotification,
+                object: found,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.state?.markLiveScrollActive() }
+            })
+            observers.append(center.addObserver(
+                forName: NSScrollView.didLiveScrollNotification,
+                object: found,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.state?.markLiveScrollActive()
+                    self?.syncCurrentOffset()
+                }
+            })
+            observers.append(center.addObserver(
+                forName: NSScrollView.didEndLiveScrollNotification,
+                object: found,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.syncCurrentOffset()
+                    self?.state?.scheduleLiveScrollEnd()
+                }
+            })
+            wheelRedirector.install(scrollView: found, extraBottomHitHeight: 20) { [weak self] nextX in
+                self?.state?.markLiveScrollActive()
+                self?.state?.sync(offset: nextX)
+                self?.state?.scheduleLiveScrollEnd()
+            }
+            syncCurrentOffset()
+        }
+
+        private var offsetSyncPending = false
+        private func scheduleOffsetSync() {
+            guard !offsetSyncPending else { return }
+            offsetSyncPending = true
+            DispatchQueue.main.async { [weak self] in
+                self?.offsetSyncPending = false
+                self?.syncCurrentOffset()
+            }
+        }
+
+        private func syncCurrentOffset() {
+            guard let scroll else { return }
+            state?.sync(offset: scroll.contentView.bounds.origin.x)
+        }
+
+        func detach() {
+            wheelRedirector.remove()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers.removeAll()
+            if state?.scrollView === scroll { state?.scrollView = nil }
+            scroll = nil
+        }
+
+        deinit {
+            observers.forEach(NotificationCenter.default.removeObserver)
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.state = state
+        probe.wheelRedirector.isEnabled = context.environment.islandUsageWheelEnabled
+        return probe
+    }
+
+    func updateNSView(_ view: Probe, context: Context) {
+        view.state = state
+        view.wheelRedirector.isEnabled = context.environment.islandUsageWheelEnabled
+        view.attach()
+    }
+
+    static func dismantleNSView(_ view: Probe, coordinator: ()) {
+        view.detach()
+    }
+}
+
+private struct IslandOnDemandHorizontalScroller: View {
+    let viewportWidth: CGFloat
+    let contentWidth: CGFloat
+    let offset: CGFloat
+    let maxOffset: CGFloat
+    let scrollToFraction: (CGFloat) -> Void
+    let visible: Bool
+    @Binding var isDragging: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scrollerHovered = false
+    @State private var dragStartOffset: CGFloat?
+
+    var body: some View {
+        GeometryReader { proxy in
+            let trackWidth = max(1, proxy.size.width)
+            let ratio = min(1, max(0.14, viewportWidth / max(1, contentWidth)))
+            let thumbWidth = min(trackWidth, max(QuotaViewScrollerMetrics.minimumThumbLength, trackWidth * ratio))
+            let travel = max(0, trackWidth - thumbWidth)
+            let progress = maxOffset > 0 ? min(1, max(0, offset / maxOffset)) : 1
+            let thumbX = travel * progress
+            let active = isDragging || scrollerHovered
+            let barHeight = active ? QuotaViewScrollerMetrics.activeThickness : QuotaViewScrollerMetrics.restingThickness
+
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(QuotaViewScrollerMetrics.trackColor(darkSurface: true, active: active))
+                    .frame(height: barHeight)
+                Capsule()
+                    .fill(QuotaViewScrollerMetrics.thumbColor(darkSurface: true, dragging: isDragging, hovered: scrollerHovered))
+                    .frame(width: thumbWidth, height: barHeight)
+                    .offset(x: thumbX)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .contentShape(Rectangle())
+            .onHover { scrollerHovered = $0 }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard travel > 0, maxOffset > 0 else { return }
+                        if dragStartOffset == nil {
+                            isDragging = true
+                            let startX = value.startLocation.x
+                            if startX >= thumbX && startX <= thumbX + thumbWidth {
+                                dragStartOffset = offset
+                            } else {
+                                let jumped = min(1, max(0, (startX - thumbWidth / 2) / travel))
+                                scrollToFraction(jumped)
+                                dragStartOffset = jumped * maxOffset
+                            }
+                        }
+                        if let base = dragStartOffset {
+                            let deltaFraction = value.translation.width / travel
+                            let nextFraction = min(1, max(0, base / maxOffset + deltaFraction))
+                            scrollToFraction(nextFraction)
+                        }
+                    }
+                    .onEnded { _ in
+                        dragStartOffset = nil
+                        isDragging = false
+                    }
+            )
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: active)
+        }
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible)
+        .animation(reduceMotion ? nil : .easeOut(duration: visible ? 0.16 : 0.30), value: visible)
+        .accessibilityHidden(true)
+    }
 }
 
 /// Preserve readable marks and put the newest column at the trailing edge.
@@ -93,28 +443,377 @@ private struct IslandRecentChartScroll<Content: View>: View {
     let viewportWidth: CGFloat
     let plotHeight: CGFloat
     let resetID: String
+    var edgeFadeWidth: CGFloat = 42
     @ViewBuilder let content: () -> Content
+    @StateObject private var scrollState: IslandChartScrollState
+    @State private var chartHovered = false
+    @State private var draggingScroller = false
     private var overflows: Bool { plotWidth > viewportWidth + 0.5 }
+    private var maxOffset: CGFloat { max(0, plotWidth - viewportWidth) }
+
+    init(plotWidth: CGFloat, viewportWidth: CGFloat, plotHeight: CGFloat, resetID: String,
+         edgeFadeWidth: CGFloat = 42, @ViewBuilder content: @escaping () -> Content) {
+        self.plotWidth = plotWidth
+        self.viewportWidth = viewportWidth
+        self.plotHeight = plotHeight
+        self.resetID = resetID
+        self.edgeFadeWidth = edgeFadeWidth
+        self.content = content
+        _scrollState = StateObject(wrappedValue: IslandChartScrollState(initialOffset: max(0, plotWidth - viewportWidth)))
+    }
+
+    private var edgeFadeMask: some View {
+        let clampedOffset = min(maxOffset, max(0, scrollState.offset))
+        let leadingRemaining = max(0, clampedOffset)
+        let trailingRemaining = max(0, maxOffset - clampedOffset)
+        let ramp: CGFloat = 20
+        let leadingStrength = overflows && edgeFadeWidth > 0 ? min(1, leadingRemaining / ramp) : 0
+        let trailingStrength = overflows && edgeFadeWidth > 0 ? min(1, trailingRemaining / ramp) : 0
+        let f = min(0.34, edgeFadeWidth / max(1, viewportWidth))
+        return LinearGradient(
+            stops: [
+                .init(color: .black.opacity(1 - leadingStrength), location: 0),
+                .init(color: .black.opacity(1 - leadingStrength * 0.78), location: f * 0.34),
+                .init(color: .black.opacity(1 - leadingStrength * 0.36), location: f * 0.68),
+                .init(color: .black, location: f),
+                .init(color: .black, location: 1 - f),
+                .init(color: .black.opacity(1 - trailingStrength * 0.36), location: 1 - f * 0.68),
+                .init(color: .black.opacity(1 - trailingStrength * 0.78), location: 1 - f * 0.34),
+                .init(color: .black.opacity(1 - trailingStrength), location: 1)
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+    }
 
     var body: some View {
-        Group {
-            if overflows {
-                ScrollViewReader { scroll in
-                    ScrollView(.horizontal) {
-                        content().frame(width: plotWidth, height: plotHeight)
-                            .background(IslandChartScrollStyle()).id("recent-chart")
+        VStack(spacing: 4) {
+            Group {
+                if overflows {
+                    ScrollViewReader { scroll in
+                        ScrollView(.horizontal) {
+                            content().frame(width: plotWidth, height: plotHeight)
+                                .background(IslandChartScrollObserver(state: scrollState))
+                                .id("recent-chart")
+                        }
+                        .scrollIndicators(.never)
+                        .mask { edgeFadeMask }
+                        .onAppear {
+                            scroll.scrollTo("recent-chart", anchor: .trailing)
+                            scrollState.sync(offset: maxOffset)
+                        }
+                        .onChange(of: resetID) { _, _ in
+                            scroll.scrollTo("recent-chart", anchor: .trailing)
+                            scrollState.sync(offset: maxOffset)
+                        }
+                        .onChange(of: viewportWidth) { oldWidth, newWidth in
+                            // A wider readout can narrow the plot. Keep the end pinned only if it was already visible.
+                            let previousEnd = max(0, plotWidth - oldWidth)
+                            if newWidth < oldWidth && abs(scrollState.offset - previousEnd) <= 0.5 {
+                                scroll.scrollTo("recent-chart", anchor: .trailing)
+                            }
+                        }
                     }
-                    .defaultScrollAnchor(.trailing)
-                    .scrollIndicators(.visible)
-                    .onAppear { scroll.scrollTo("recent-chart", anchor: .trailing) }
-                    .onChange(of: resetID) { _, _ in scroll.scrollTo("recent-chart", anchor: .trailing) }
-                    .onChange(of: viewportWidth) { _, _ in scroll.scrollTo("recent-chart", anchor: .trailing) }
+                } else {
+                    content().frame(width: plotWidth, height: plotHeight)
                 }
-            } else {
-                content().frame(width: plotWidth, height: plotHeight)
+            }
+            .frame(width: viewportWidth, height: plotHeight, alignment: .trailing)
+
+            if overflows {
+                IslandOnDemandHorizontalScroller(
+                    viewportWidth: viewportWidth,
+                    contentWidth: plotWidth, offset: scrollState.offset, maxOffset: maxOffset,
+                    scrollToFraction: { scrollState.scroll(toFraction: $0, maxOffset: maxOffset) },
+                    visible: chartHovered || scrollState.isLiveScrolling || draggingScroller,
+                    isDragging: $draggingScroller
+                )
+                .frame(width: viewportWidth, height: 16)
             }
         }
-        .frame(width: viewportWidth, height: plotHeight + (overflows ? 14 : 0), alignment: .trailing)
+        .frame(width: viewportWidth, height: plotHeight + (overflows ? 20 : 0), alignment: .topTrailing)
+        .onHover { chartHovered = $0 }
+        .onDisappear { chartHovered = false; draggingScroller = false }
+    }
+}
+
+@MainActor
+private final class IslandHorizontalScrollEdgeState: ObservableObject {
+    @Published private(set) var offset: CGFloat = 0
+    @Published private(set) var maxOffset: CGFloat = 0
+    @Published private(set) var contentWidth: CGFloat = 0
+    @Published private(set) var isLiveScrolling = false
+    weak var scrollView: NSScrollView?
+    private var hideTask: Task<Void, Never>?
+
+    func sync(offset: CGFloat, maxOffset: CGFloat, contentWidth: CGFloat) {
+        let clampedMax = max(0, maxOffset)
+        let clampedOffset = min(clampedMax, max(0, offset))
+        let clampedContent = max(0, contentWidth)
+        if abs(self.offset - clampedOffset) > 0.5 {
+            self.offset = clampedOffset
+        }
+        if abs(self.maxOffset - clampedMax) > 0.5 {
+            self.maxOffset = clampedMax
+        }
+        if abs(self.contentWidth - clampedContent) > 0.5 {
+            self.contentWidth = clampedContent
+        }
+    }
+
+    func markLiveScrollActive() {
+        hideTask?.cancel()
+        if !isLiveScrolling { isLiveScrolling = true }
+    }
+
+    func scheduleLiveScrollEnd() {
+        hideTask?.cancel()
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard !Task.isCancelled else { return }
+            self?.isLiveScrolling = false
+        }
+    }
+
+    func scroll(toFraction fraction: CGFloat) {
+        guard let scrollView, maxOffset > 0 else { return }
+        let clamped = min(1, max(0, fraction))
+        let targetX = clamped * maxOffset
+        let origin = NSPoint(x: targetX, y: scrollView.contentView.bounds.origin.y)
+        scrollView.contentView.scroll(to: origin)
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        if abs(self.offset - targetX) > 0.5 {
+            self.offset = targetX
+        }
+    }
+
+    deinit {
+        hideTask?.cancel()
+    }
+}
+
+private struct IslandHorizontalScrollEdgeObserver: NSViewRepresentable {
+    let state: IslandHorizontalScrollEdgeState
+
+    final class Probe: NSView {
+        weak var state: IslandHorizontalScrollEdgeState?
+        private weak var scroll: NSScrollView?
+        private var observers: [NSObjectProtocol] = []
+        let wheelRedirector = IslandHorizontalWheelRedirector()
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow == nil { detach() }
+            super.viewWillMove(toWindow: newWindow)
+        }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); attach() }
+        override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); attach() }
+        override func layout() {
+            super.layout()
+            attach()
+            scheduleSync()
+        }
+
+        func attach() {
+            guard let found = enclosingScrollView else { return }
+            if found === scroll {
+                state?.scrollView = found
+                if found.hasHorizontalScroller { found.hasHorizontalScroller = false }
+                if found.hasVerticalScroller { found.hasVerticalScroller = false }
+                return
+            }
+            detach()
+            scroll = found
+            found.hasHorizontalScroller = false
+            found.hasVerticalScroller = false
+            found.contentView.postsBoundsChangedNotifications = true
+            found.contentView.postsFrameChangedNotifications = true
+            found.documentView?.postsFrameChangedNotifications = true
+            state?.scrollView = found
+
+            let center = NotificationCenter.default
+            observers.append(center.addObserver(
+                forName: NSView.boundsDidChangeNotification,
+                object: found.contentView,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleSync() }
+            })
+            observers.append(center.addObserver(
+                forName: NSView.frameDidChangeNotification,
+                object: found.contentView,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleSync() }
+            })
+            if let documentView = found.documentView {
+                observers.append(center.addObserver(
+                    forName: NSView.frameDidChangeNotification,
+                    object: documentView,
+                    queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.scheduleSync() }
+                })
+            }
+            observers.append(center.addObserver(
+                forName: NSScrollView.willStartLiveScrollNotification,
+                object: found,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.state?.markLiveScrollActive() }
+            })
+            observers.append(center.addObserver(
+                forName: NSScrollView.didLiveScrollNotification,
+                object: found,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.state?.markLiveScrollActive()
+                    self?.syncNow()
+                }
+            })
+            observers.append(center.addObserver(
+                forName: NSScrollView.didEndLiveScrollNotification,
+                object: found,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.syncNow()
+                    self?.state?.scheduleLiveScrollEnd()
+                }
+            })
+            wheelRedirector.install(scrollView: found, extraBottomHitHeight: 12) { [weak self] _ in
+                self?.state?.markLiveScrollActive()
+                self?.syncNow()
+                self?.state?.scheduleLiveScrollEnd()
+            }
+            scheduleSync()
+        }
+
+        private var syncPending = false
+        func scheduleSync() {
+            guard !syncPending else { return }
+            syncPending = true
+            DispatchQueue.main.async { [weak self] in
+                self?.syncPending = false
+                self?.syncNow()
+            }
+        }
+
+        @MainActor
+        private func syncNow() {
+            guard let scroll else { return }
+            let viewportWidth = scroll.contentView.bounds.width
+            let contentWidth = scroll.documentView?.bounds.width ?? viewportWidth
+            state?.sync(
+                offset: scroll.contentView.bounds.origin.x,
+                maxOffset: contentWidth - viewportWidth,
+                contentWidth: contentWidth
+            )
+        }
+
+        func detach() {
+            wheelRedirector.remove()
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers.removeAll()
+            if state?.scrollView === scroll { state?.scrollView = nil }
+            scroll = nil
+        }
+
+        deinit {
+            observers.forEach(NotificationCenter.default.removeObserver)
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.state = state
+        probe.wheelRedirector.isEnabled = context.environment.islandUsageWheelEnabled
+        return probe
+    }
+
+    func updateNSView(_ view: Probe, context: Context) {
+        view.state = state
+        view.wheelRedirector.isEnabled = context.environment.islandUsageWheelEnabled
+        view.attach()
+        view.scheduleSync()
+    }
+
+    static func dismantleNSView(_ view: Probe, coordinator: ()) {
+        view.detach()
+    }
+}
+
+private struct IslandSourceTabsScroll<Content: View>: View {
+    let viewportWidth: CGFloat
+    let selected: IslandAgentProvider?
+    let providers: [IslandAgentProvider]
+    var edgeFadeWidth: CGFloat = 34
+    @ViewBuilder let content: () -> Content
+    @StateObject private var scrollState = IslandHorizontalScrollEdgeState()
+    @State private var tabsHovered = false
+    @State private var draggingScroller = false
+
+    private var overflows: Bool { scrollState.maxOffset > 0.5 }
+
+    private var edgeFadeMask: some View {
+        let maxOffset = scrollState.maxOffset
+        let clampedOffset = min(maxOffset, max(0, scrollState.offset))
+        let leadingRemaining = max(0, clampedOffset)
+        let trailingRemaining = max(0, maxOffset - clampedOffset)
+        let ramp: CGFloat = 18
+        let leadingStrength = overflows && edgeFadeWidth > 0 ? min(1, leadingRemaining / ramp) : 0
+        let trailingStrength = overflows && edgeFadeWidth > 0 ? min(1, trailingRemaining / ramp) : 0
+        let f = min(0.28, edgeFadeWidth / max(1, viewportWidth))
+        return LinearGradient(
+            stops: [
+                .init(color: .black.opacity(1 - leadingStrength), location: 0),
+                .init(color: .black.opacity(1 - leadingStrength * 0.78), location: f * 0.34),
+                .init(color: .black.opacity(1 - leadingStrength * 0.36), location: f * 0.68),
+                .init(color: .black, location: f),
+                .init(color: .black, location: 1 - f),
+                .init(color: .black.opacity(1 - trailingStrength * 0.36), location: 1 - f * 0.68),
+                .init(color: .black.opacity(1 - trailingStrength * 0.78), location: 1 - f * 0.34),
+                .init(color: .black.opacity(1 - trailingStrength), location: 1)
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            ScrollViewReader { tabScroll in
+                ScrollView(.horizontal) {
+                    content()
+                        .frame(minWidth: viewportWidth, alignment: .trailing)
+                        .background(IslandHorizontalScrollEdgeObserver(state: scrollState))
+                }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .scrollIndicators(.never)
+                .frame(height: IslandChromeMetrics.buttonSize)
+                .mask { edgeFadeMask }
+                .onChange(of: selected, initial: true) { _, next in
+                    if let next { tabScroll.scrollTo(next) }
+                }
+                .onChange(of: providers) { _, available in
+                    if let selected, available.contains(selected) { tabScroll.scrollTo(selected) }
+                }
+                .onChange(of: viewportWidth) { _, _ in
+                    if let selected { tabScroll.scrollTo(selected) }
+                }
+            }
+
+            IslandOnDemandHorizontalScroller(
+                viewportWidth: viewportWidth,
+                contentWidth: max(viewportWidth, scrollState.contentWidth), offset: scrollState.offset,
+                maxOffset: scrollState.maxOffset, scrollToFraction: scrollState.scroll(toFraction:),
+                visible: overflows && (tabsHovered || scrollState.isLiveScrolling || draggingScroller),
+                isDragging: $draggingScroller
+            )
+            .frame(width: viewportWidth, height: 8)
+        }
+        .onHover { tabsHovered = $0 }
+        .onDisappear { tabsHovered = false; draggingScroller = false }
     }
 }
 
@@ -135,19 +834,18 @@ struct IslandUsageBento: View {
     var claudeUsage: IslandClaudeUsage? = nil
     var antigravityUsage: AntigravityUsage? = nil
     var agentQuotas: [IslandAgentProvider: AgentQuotaState] = [:]
-    private var externalQuota: AgentQuotaState? { agentQuotas[provider.wrappedValue] }
+    private var externalQuota: AgentQuotaState? { provider.wrappedValue.flatMap { agentQuotas[$0] } }
     private var providers: [IslandAgentProvider] {
-        [.codex] + (claudeUsage == nil ? [] : [.claudeCode]) + (antigravityUsage == nil ? [] : [.antigravity])
-            + IslandAgentProvider.allCases.filter { agentQuotas[$0] != nil }
+        options.providers(claude: claudeUsage, antigravity: antigravityUsage, external: agentQuotas)
     }
     private var showsAntigravity: Bool { provider.wrappedValue == .antigravity && antigravityUsage != nil }
     /// Owned by the board so the reset page follows the selected source.
-    var provider: Binding<IslandAgentProvider> = .constant(.codex)
+    var provider: Binding<IslandAgentProvider?> = .constant(nil)
     var displayedResetCredits: Int? { IslandResetPageData(snapshot: current).credits }
     var resetCardIsEmpty: Bool { displayedResetCredits == 0 }
-    private var showsClaude: Bool { provider.wrappedValue == .claudeCode && claudeUsage != nil }
+    private var showsClaude: Bool { provider.wrappedValue == .claudeCode }
     private var current: CurrentCodexPresentation? { externalQuota != nil || showsAntigravity ? nil : showsClaude ? claudeUsage?.presentation : snapshot }
-    private var activeUsageState: IslandUsagePresentation.State { showsClaude ? .current : usageState }
+    private var activeUsageState: IslandUsagePresentation.State { showsClaude ? (claudeUsage == nil ? .loading : .current) : usageState }
     private var activeOptions: IslandUsageOptions {
         guard showsClaude else { return options }
         // Claude Code has no Spark quota; its quota cards stay even while
@@ -157,267 +855,757 @@ struct IslandUsageBento: View {
         return value
     }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.islandLiquidGlassEnabled) private var liquidGlassEnabled
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var resetHovered = false
     @State private var selectedDay: Date?
-    @State private var hoveredCost: Date?
-    @State private var hoveredActivity: Int?
+    @Observable fileprivate final class ChartHover {
+        var cost: Date?
+        var activity: Int?
+    }
+    @State private var chartHover = ChartHover()
+
     @State private var selectedActivity: Date?
+    @State private var costLeftWidth: CGFloat = 104
+    @State private var costRightWidth: CGFloat = 56
     @State private var activityMode: IslandActivityHeatmap.Mode = .daily
     @StateObject private var chartCache = IslandUsageChartCache()
-    private let secondary = Color(white: 0.84)
     private func text(_ zh: LocalizedCopy, _ en: LocalizedCopy) -> String { AppCopy(language: appLanguage ?? (english ? .english : .simplifiedChinese)).text(zh, en) }
     private func tokens(_ value: Int64?) -> String { value.map { CodexActivityTokenUsageFormatter.string(for: $0) } ?? "—" }
-    private func money(_ value: Double?) -> String { value.map { $0.formatted(.currency(code: "USD").locale(Locale(identifier: copy.language.localeIdentifier))) } ?? "—" }
+    private func money(_ value: Double?) -> String {
+        value.map { amount in
+            let sign = amount < 0 ? "-" : ""
+            let magnitude = abs(amount)
+            let fractionLength = magnitude.rounded() >= 1000 ? 0 : 2
+            let formatted = magnitude.formatted(.number.precision(.fractionLength(fractionLength)).grouping(.automatic).locale(Locale(identifier: "en_US")))
+            return "\(sign)$\(formatted)"
+        } ?? "—"
+    }
     private var copy: AppCopy { .init(language: appLanguage ?? (english ? .english : .simplifiedChinese)) }
     private var charts: IslandUsageChartCache.Models {
-        chartCache.models(provider: provider.wrappedValue, activity: showsAntigravity ? antigravityUsage?.days ?? [] : current?.tokenActivity ?? [],
+        chartCache.models(provider: provider.wrappedValue ?? .codex, activity: showsAntigravity ? antigravityUsage?.days ?? [] : current?.tokenActivity ?? [],
                           lifetimeTokens: showsAntigravity ? antigravityUsage?.total : current?.lifetimeTokens, endingAt: Date())
     }
     private var chart: EstimatedCostChartModel { charts.cost }
-    private func surface<Content: View>(highlightBottom: Bool = false, contentInset: CGFloat = 14, @ViewBuilder content: () -> Content) -> some View {
-        // Native glass owns its content, rather than elevating a separate clear
-        // background above ordinary text/charts in a shared glass container.
-        content().padding(contentInset).frame(maxWidth: .infinity, alignment: .leading)
-            .islandGlass(RoundedRectangle(cornerRadius: 14, style: .continuous),
-                tint: Color(white: highlightBottom ? 0.12 : 0.075).opacity(0.75),
-                solidTint: Color(white: highlightBottom ? 0.12 : 0.075))
+    private var flatSectionTitleColor: Color { Color.white.opacity(0.88) }
+    private var flatLabelColor: Color { Color.white.opacity(0.60) }
+    private var flatCaptionColor: Color { Color.white.opacity(0.46) }
+
+    private func flatSectionHeading(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(flatSectionTitleColor)
     }
-    private func heading(_ title: String) -> some View {
-        Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(secondary)
-    }
-    private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        surface { VStack(alignment: .leading, spacing: 10) { heading(title); content() } }
-    }
-    private func quotaCountdown(_ date: Date?) -> String {
-        guard let date else { return "—" }
-        let hours = max(0, Int(ceil(date.timeIntervalSinceNow / 3600)))
-        let days = hours / 24, remainder = hours % 24
-        if days > 0 {
-            return text("\(days)天\(remainder)小时后重置", "Resets in \(days)d \(remainder)h")
+
+    private func providerBrandHeader(_ provider: IslandAgentProvider, trailingStatus: String? = nil) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            HStack(spacing: 8) {
+                IslandUsageBrandIcon(provider: provider, size: 20)
+                Text(provider.quotaName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .accessibilityAddTraits(.isHeader)
+            if let trailingStatus {
+                Spacer(minLength: 8)
+                Text(trailingStatus)
+                    .font(.system(size: 10.5, weight: .regular))
+                    .foregroundStyle(flatLabelColor)
+                    .lineLimit(1)
+            }
         }
-        return text("\(hours)小时后重置", "Resets in \(hours)h")
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
-    var body: some View {
-        IslandPageLayout(maximumHeight: maximumHeight, onHeightChange: onHeightChange) {
-            pageContent
-        } footer: {
-                IslandChromeFooter {
-                    if let date = externalQuota != nil ? externalQuota?.report?.updatedAt : showsAntigravity ? antigravityUsage?.account?.updatedAt ?? antigravityUsage?.updatedAt : current?.lastUpdatedAt {
-                        Text(text("更新于 ", "Updated ") + date.formatted(date: .omitted, time: .shortened))
-                    } else { Text(text("等待数据", "Waiting for data")) }
-                } trailing: { utilities }
-        }.foregroundStyle(.white)
-            .onChange(of: activeOptions.cost) { _, visible in if !visible { selectedDay = nil; hoveredCost = nil } }
-            .onChange(of: activeOptions.activity) { _, visible in if !visible { selectedActivity = nil; hoveredActivity = nil } }
-            .onChange(of: contentWidth) { _, _ in hoveredCost = nil; hoveredActivity = nil }
-            .onDisappear { hoveredCost = nil; hoveredActivity = nil }
-    }
-    private var pageContent: some View {
-        VStack(spacing: 10) {
-                if providers.count > 3 && !privacy {
-                    ScrollView(.horizontal) { providerSwitch }.scrollIndicators(.hidden)
-                } else if providers.count > 1 && !privacy { providerSwitch }
-                if !privacy, let externalQuota {
-                    card(provider.wrappedValue.quotaName) {
-                        if let report = externalQuota.report {
-                            if let balance = report.balance { Text(balance).font(.headline) }
-                            ForEach(report.windows, id: \.title) { window in
-                                quotaContent(title: window.title, percent: window.remaining, status: quotaCountdown(window.resetsAt))
-                            }
-                        } else {
-                            Text(externalQuota == .loading ? text("等待数据", "Waiting for data")
-                                : text("额度暂不可用，请检查 Agent 接入中的账号设置。", "Quota unavailable. Check the account in Agent integrations."))
-                        }
-                    }
-                } else if !privacy, showsAntigravity, let usage = antigravityUsage {
-                    summaryCard.fixedSize(horizontal: false, vertical: true)
-                    if options.activity && !usage.days.isEmpty { activityCard }
-                    if usage.days.isEmpty && usage.account == nil {
-                        card(text("用量数据", "Usage data")) {
-                            Text(text("等待数据", "Waiting for data"))
-                        }
-                    }
-                } else if privacy || current == nil {
-                    card(text("用量数据", "Usage data")) {
-                        Text(privacy ? text("隐私模式已开启", "Privacy mode is on") : activeUsageState.message(copy: copy))
-                            .font(.system(size: 14, weight: .medium))
-                        Text(privacy ? text("可在设置中关闭隐私模式。", "Turn off privacy mode in Settings.") : text("稍后刷新以重新获取。", "Refresh to try again.")).font(.system(size: 11)).foregroundStyle(secondary)
-                    }
-                } else {
-                    if activeUsageState.isStale {
-                        Text(copy.text("显示上次数据", "Showing previous data") + " · " + activeUsageState.message(copy: copy))
-                            .font(.system(size: 10)).foregroundStyle(secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4)
-                    }
-                    overview
-                    // Elevate at the sibling-card boundary: a chart-local zIndex cannot
-                    // place its tooltip above a different card's surface.
-                    if activeOptions.cost { costCard.zIndex(hoveredCost == nil ? 0 : 1) }
-                    if activeOptions.activity { activityCard.zIndex(hoveredActivity == nil ? 0 : 1) }
+
+    // Unified outer horizontal inset (14 pt inside listInset = 26 pt from visible island wall).
+    private static let pageHorizontalInset: CGFloat = 14
+
+    private func flatStatusBlock(title: String, provider: IslandAgentProvider? = nil, primary: String, secondary: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: provider == nil ? 8 : 16) {
+            if let provider {
+                providerBrandHeader(provider)
+            } else {
+                flatSectionHeading(title)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(primary)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.white)
+                if let secondary {
+                    Text(secondary)
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundStyle(flatLabelColor)
                 }
-        }.padding(.horizontal, IslandBoardLayout.listInset).padding(.top, 10)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Self.pageHorizontalInset)
+        .padding(.top, 22)
+        .padding(.bottom, 18)
     }
-    @ViewBuilder private var overview: some View {
+    private func quotaCountdown(_ date: Date?, detailed: Bool = false) -> String {
+        detailed ? copy.detailedResetCountdown(until: date) : copy.resetCountdown(until: date)
+    }
+    private static let pinnedHeaderHeight: CGFloat = IslandChromeMetrics.buttonSize + 20
+
+    var body: some View {
+        let pageID: AnyHashable = privacy
+            ? AnyHashable("privacy")
+            : AnyHashable(provider.wrappedValue?.rawValue ?? "empty")
+        ScrollViewReader { pageScroll in
+            IslandPageLayout(
+                maximumHeight: maximumHeight,
+                onHeightChange: onHeightChange,
+                verticalEdgeFadeHeight: 24,
+                fixedHeaderHeight: privacy || providers.isEmpty ? 0 : Self.pinnedHeaderHeight,
+                contentID: pageID
+            ) {
+                if !privacy && !providers.isEmpty {
+                    providerSwitch
+                        .padding(.horizontal, IslandBoardLayout.listInset)
+                        .padding(.top, 10)
+                        .frame(height: Self.pinnedHeaderHeight, alignment: .top)
+                }
+            } content: {
+                pageContent.id("usage-page-top")
+            } footer: {
+                IslandChromeFooter {
+                    Group {
+                        if !privacy, provider.wrappedValue != nil, let date = externalQuota != nil ? externalQuota?.report?.updatedAt : showsAntigravity ? antigravityUsage?.account?.updatedAt ?? antigravityUsage?.updatedAt : current?.lastUpdatedAt {
+                            Text(text("更新于 ", "Updated ") + date.formatted(date: .omitted, time: .shortened))
+                        } else { Text(text("等待数据", "Waiting for data")) }
+                    }
+                } trailing: { utilities }
+            }
+            .onChange(of: provider.wrappedValue) { _, _ in
+                pageScroll.scrollTo("usage-page-top", anchor: .top)
+            }
+        }.foregroundStyle(.white)
+            .onChange(of: activeOptions.cost) { _, visible in if !visible { selectedDay = nil; chartHover.cost = nil } }
+            .onChange(of: activeOptions.activity) { _, visible in if !visible { selectedActivity = nil; chartHover.activity = nil } }
+            .onChange(of: contentWidth) { _, _ in chartHover.cost = nil; chartHover.activity = nil }
+            .onDisappear { chartHover.cost = nil; chartHover.activity = nil }
+    }
+    // Only the selected provider needs its layout type on first entry. Keep
+    // the page identity, scroll container and selection state outside the route.
+    private var pageContent: some View {
+        Group {
+            if !privacy && provider.wrappedValue == nil {
+                flatStatusBlock(title: text("用量数据", "Usage data"), primary: text("暂无额度来源", "No quota sources"))
+            } else if !privacy, let source = provider.wrappedValue, let externalQuota {
+                AnyView(externalQuotaContent(source: source, state: externalQuota))
+            } else if !privacy, showsAntigravity, let usage = antigravityUsage {
+                AnyView(antigravityContent(usage))
+            } else if privacy || current == nil {
+                flatStatusBlock(
+                    title: text("用量数据", "Usage data"),
+                    provider: privacy ? nil : provider.wrappedValue,
+                    primary: privacy ? text("隐私模式已开启", "Privacy mode is on") : activeUsageState.message(copy: copy),
+                    secondary: privacy ? text("可在设置中关闭。", "Turn off in Settings.") : text("稍后刷新重试。", "Refresh to retry.")
+                )
+            } else {
+                AnyView(detailContent)
+            }
+        }
+        .padding(.horizontal, IslandBoardLayout.listInset)
+        .padding(.top, privacy ? 10 : 0)
+    }
+
+    // Pure whitespace rhythm (32 pt) separating macro sections across all cardless usage pages.
+    private static let sectionGap: CGFloat = 32
+    // Keep Agent brand header -> first quota title distance identical across pages with
+    // and without the right-hand account/reset card (18 + 10 = 28 pt).
+    private static let headerToCardGap: CGFloat = 18
+    private static let summaryVerticalInset: CGFloat = 10
+    private static let headerToQuotaGap: CGFloat = headerToCardGap + summaryVerticalInset
+
+    @ViewBuilder
+    private func externalQuotaContent(source: IslandAgentProvider, state: AgentQuotaState) -> some View {
+        if let report = state.report {
+            let windows = report.windows
+            VStack(alignment: .leading, spacing: Self.headerToQuotaGap) {
+                providerBrandHeader(source)
+
+                VStack(alignment: .leading, spacing: 20) {
+                    if let balance = report.balance {
+                        externalBalanceView(balance)
+                    }
+
+                    if !windows.isEmpty {
+                        VStack(alignment: .leading, spacing: 18) {
+                            if windows.count == 1 {
+                                quotaContent(
+                                    title: IslandUsageQuotaLabels.accountTitle(windows[0].title, copy: copy, compact: false),
+                                    percent: windows[0].remaining,
+                                    status: quotaCountdown(windows[0].resetsAt, detailed: true),
+                                    heroSize: 28
+                                )
+                            } else {
+                                ForEach(0..<((windows.count + 1) / 2), id: \.self) { row in
+                                    quotaRow {
+                                        let left = windows[row * 2]
+                                        quotaContent(
+                                            title: IslandUsageQuotaLabels.accountTitle(left.title, copy: copy, compact: true),
+                                            percent: left.remaining,
+                                            status: quotaCountdown(left.resetsAt),
+                                            heroSize: 24
+                                        )
+                                        if row * 2 + 1 < windows.count {
+                                            let right = windows[row * 2 + 1]
+                                            quotaContent(
+                                                title: IslandUsageQuotaLabels.accountTitle(right.title, copy: copy, compact: true),
+                                                percent: right.remaining,
+                                                status: quotaCountdown(right.resetsAt),
+                                                heroSize: 24
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Self.pageHorizontalInset)
+            .padding(.top, 22)
+            .padding(.bottom, 18)
+        } else {
+            flatStatusBlock(
+                title: source.quotaName,
+                provider: source,
+                primary: state == .loading
+                    ? text("等待数据", "Waiting for data")
+                    : text("额度暂不可用", "Quota unavailable"),
+                secondary: state == .loading
+                    ? nil
+                    : text("请检查 Agent 接入设置。", "Check Agent integration settings.")
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func externalBalanceView(_ raw: String) -> some View {
+        let parts = raw.split(separator: " ", omittingEmptySubsequences: true)
+        if parts.count == 2,
+           parts[1].count >= 2, parts[1].count <= 5,
+           parts[1].allSatisfy(\.isLetter) {
+            HStack(alignment: .lastTextBaseline, spacing: 6) {
+                Text(String(parts[0]))
+                    .font(AstaSans.semiBold(28))
+                    .tracking(-0.5)
+                    .monospacedDigit()
+                    .foregroundStyle(.white)
+                Text(String(parts[1]))
+                    .font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(flatLabelColor)
+            }
+            .accessibilityElement(children: .combine)
+        } else {
+            Text(raw)
+                .font(AstaSans.semiBold(28))
+                .tracking(-0.5)
+                .monospacedDigit()
+                .foregroundStyle(.white)
+        }
+    }
+
+    @ViewBuilder
+    private func antigravityContent(_ usage: AntigravityUsage) -> some View {
+        if usage.days.isEmpty && usage.account == nil {
+            flatStatusBlock(
+                title: IslandAgentProvider.antigravity.quotaName,
+                provider: .antigravity,
+                primary: IslandUsageQuotaLabels.antigravityEmptyStatus(usage, copy: copy)
+            )
+        } else {
+            VStack(alignment: .leading, spacing: Self.sectionGap) {
+                VStack(alignment: .leading, spacing: Self.headerToQuotaGap) {
+                    providerBrandHeader(.antigravity)
+                    if activeOptions.quota { quotaWindows }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+
+                summaryMetrics
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if activeOptions.cost && !usage.days.isEmpty {
+                    costChart
+                }
+
+                if options.activity && !usage.days.isEmpty {
+                    activityChart
+                }
+            }
+            .padding(.horizontal, Self.pageHorizontalInset)
+            .padding(.top, 22)
+            .padding(.bottom, (options.activity && !usage.days.isEmpty) ? 6 : 14)
+        }
+    }
+
+    private struct ChartSection<Content: View>: View {
+        @ViewBuilder let content: () -> Content
+        var body: some View { content() }
+    }
+
+    private var costChart: some View {
+        ChartSection { costSection.zIndex(chartHover.cost == nil ? 0 : 1) }
+    }
+
+    private var activityChart: some View {
+        ChartSection { activitySection.zIndex(chartHover.activity == nil ? 0 : 1) }
+    }
+
+    private var detailContent: some View {
+        let activeProvider = provider.wrappedValue ?? .codex
+        let staleStatus = activeUsageState.isStale
+            ? (copy.text("上次数据", "Previous data") + " · " + activeUsageState.message(copy: copy))
+            : nil
+        return VStack(alignment: .leading, spacing: Self.sectionGap) {
+            VStack(alignment: .leading, spacing: Self.headerToCardGap) {
+                providerBrandHeader(activeProvider, trailingStatus: staleStatus)
+                quotaAndAccountSection
+            }
+            if activeOptions.cost {
+                costChart
+            }
+            if activeOptions.activity {
+                activityChart
+            }
+        }
+        .padding(.horizontal, Self.pageHorizontalInset)
+        .padding(.top, 22)
+        .padding(.bottom, activeOptions.activity ? 6 : 14)
+    }
+
+    @ViewBuilder private var quotaAndAccountSection: some View {
         let hasSpark = activeOptions.spark && current?.sparkQuota != nil
         if activeOptions.quota || hasSpark || activeOptions.hasTokenMetrics {
-            HStack(alignment: .top, spacing: 10) {
-                summaryCard
-                accountCard.frame(width: min(204, max(168, contentWidth * 0.327)))
+            HStack(alignment: .top, spacing: Self.sectionGap) {
+                summarySection
+                    .padding(.vertical, Self.summaryVerticalInset)
+                accountSection
+                    .frame(width: min(204, max(168, chartAvailableWidth * 0.34)))
             }
             .fixedSize(horizontal: false, vertical: true)
         } else {
-            accountCard
+            accountSection
         }
     }
 
-    private var sectionDivider: some View {
-        Rectangle().fill(Color(white: 0.21)).frame(height: 0.5).accessibilityHidden(true)
+    private var summarySection: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            if activeOptions.quota { quotaWindows }
+            if activeOptions.spark, let spark = current?.sparkQuota {
+                metric(text("Spark 每周", "Spark Weekly"), value: "\(spark.remainingPercent)%")
+            }
+            if activeOptions.hasTokenMetrics {
+                summaryMetrics
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var columnDivider: some View {
-        Rectangle().fill(Color(white: 0.21)).frame(width: 0.5).accessibilityHidden(true)
-    }
-
-    private var summaryCard: some View {
-        surface {
-            VStack(alignment: .leading, spacing: 12) {
-                if activeOptions.quota { quotaWindows }
-                if activeOptions.spark, let spark = current?.sparkQuota {
-                    if activeOptions.quota { sectionDivider }
-                    metric(text("Spark 周额度", "Spark weekly quota"), value: "\(spark.remainingPercent)%")
-                }
-                if activeOptions.hasTokenMetrics || showsAntigravity {
-                    if activeOptions.quota || (activeOptions.spark && current?.sparkQuota != nil) { sectionDivider }
-                    summaryMetrics
+    private var accountSection: some View {
+        let hovered = activeOptions.reset && resetHovered && !hidesTicket
+        let cardShape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let planTitle = showsClaude
+            ? (claudeUsage?.planName ?? "Claude Code")
+            : (current.flatMap { OpenAIPlanDisplayName.resolve($0.planType) } ?? "—")
+        let cardBody = VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                flatSectionHeading(text("账户", "Account"))
+                Text(planTitle)
+                    .font(.system(size: 17, weight: .semibold))
+                    .tracking(-0.2)
+                    .foregroundStyle(.white)
+                Spacer(minLength: 10)
+                if activeOptions.credits {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(showsClaude ? text("额外用量", "Extra usage") : text("积分", "Credits"))
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(flatLabelColor)
+                        Spacer()
+                        Text(showsClaude ? claudeExtraUsage : (current?.creditBalance ?? "—"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.92))
+                    }
                 }
             }
-            .frame(maxHeight: .infinity, alignment: .topLeading)
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+            .padding(.bottom, activeOptions.reset ? 12 : 14)
+
+            if activeOptions.reset {
+                HStack(spacing: 8) {
+                    IslandResetTicket(
+                        playbackEnabled: playbackEnabled,
+                        provider: showsClaude ? .claudeCode : .codex,
+                        isEmpty: resetCardIsEmpty
+                    )
+                    .opacity(hidesTicket ? 0 : 1)
+                    .anchorPreference(key: IslandResetTicketAnchors.self, value: .bounds) { [.usage: $0] }
+                    .scaleEffect(hovered && !reduceMotion ? 1.04 : 1)
+                    .offset(y: hovered && !reduceMotion ? -1.5 : 0)
+                    .shadow(color: .black.opacity(hovered ? 0.38 : 0), radius: hovered ? 6 : 0, y: hovered ? 3 : 0)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovered)
+                    .accessibilityHidden(true)
+                    Spacer(minLength: 6)
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(text("额度重置", "Quota reset"))
+                            .font(.system(size: 10.5, weight: .regular))
+                            .foregroundStyle(hovered ? .white.opacity(0.92) : flatLabelColor)
+                            .lineLimit(1)
+                            .fixedSize()
+                        if showsClaude {
+                            Text(text("复制命令", "Copy"))
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                                .fixedSize()
+                        } else {
+                            Text(displayedResetCredits.map {
+                                copy.text("\($0)次", "\($0) left")
+                            } ?? "—")
+                            .font(AstaSans.semiBold(13))
+                            .monospacedDigit()
+                            .foregroundStyle(displayedResetCredits == 0 ? Color.white.opacity(0.55) : .white)
+                            .lineLimit(1)
+                            .fixedSize()
+                        }
+                    }
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovered)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
+                .padding(.bottom, 14)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipShape(cardShape)
+        .islandCardSurface(
+            cardShape,
+            fill: Color(white: hovered ? 0.22 : 0.075).opacity(hovered ? 0.86 : 0.76),
+            solid: Color(white: hovered ? 0.20 : 0.075),
+            topHighlight: hovered ? 0.36 : 0.12,
+            glassBacking: true
+        )
+        .overlay {
+            if hovered {
+                cardShape
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.30), .white.opacity(0.10)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.75
+                    )
+                    .allowsHitTesting(false)
+            }
+        }
+        .scaleEffect(hovered && !reduceMotion ? 1.012 : 1)
+        .shadow(color: .black.opacity(hovered ? 0.28 : 0), radius: hovered ? 10 : 0, y: hovered ? 3 : 0)
+        .contentShape(cardShape)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovered)
+
+        return Group {
+            if activeOptions.reset {
+                Button(action: onReset) { cardBody }
+                    .buttonStyle(IslandAccountResetButtonStyle(hovered: hovered))
+                    .onHover { resetHovered = $0 && !hidesTicket }
+                    .accessibilityLabel(showsClaude
+                        ? copy.text("打开 Claude 额度重置说明", "Open Claude quota reset")
+                        : copy.text("打开额度重置", "Open quota reset"))
+                    .accessibilityHint(showsClaude
+                        ? copy.text("在 Claude Code 中运行 /limit-reset 使用重置", "Run /limit-reset in Claude Code to use a reset")
+                        : displayedResetCredits == 0
+                        ? copy.text("无可用重置卡，点击查看", "No reset credits; open for details")
+                        : copy.text("额度重置演示", "Quota reset preview"))
+            } else {
+                cardBody
+            }
+        }
+        .onChange(of: hidesTicket) { _, hidden in if hidden { resetHovered = false } }
+        .onDisappear { resetHovered = false }
+    }
+
+    private var costSection: some View {
+        let chart = self.chart
+        let selectedCost = chart.days.first { $0.date == selectedDay }
+        let sideGap: CGFloat = 20
+        let rowHeight: CGFloat = 58
+        let leftWidth = min(132, max(64, ceil(costLeftWidth)))
+        let rightWidth = min(108, max(44, ceil(costRightWidth)))
+        let availablePlotWidth = max(104, chartAvailableWidth - leftWidth - rightWidth - sideGap * 2)
+        let plot = IslandCostPlotLayout(barWidth: chartCellWidth, count: chart.days.count)
+        let viewportWidth = min(plot.width, availablePlotWidth)
+        return HStack(alignment: .top, spacing: sideGap) {
+            VStack(alignment: .leading, spacing: 0) {
+                flatSectionHeading(text("成本估算", "Cost estimate"))
+                    .frame(height: 15, alignment: .leading)
+                Spacer(minLength: 0)
+                Text(money(chart.periodCost))
+                    .font(AstaSans.semiBold(17)).tracking(-0.25).monospacedDigit()
+                    .foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                Text(text("近 30 天", "30 days"))
+                    .font(.system(size: 10, weight: .regular))
+                    .foregroundStyle(flatCaptionColor)
+                    .frame(height: 12, alignment: .leading)
+            }
+            .frame(height: rowHeight)
+            .fixedSize(horizontal: true, vertical: false)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                if width > 0 && abs(costLeftWidth - width) > 0.5 { costLeftWidth = width }
+            }
+
+            IslandRecentChartScroll(
+                plotWidth: plot.width,
+                viewportWidth: viewportWidth,
+                plotHeight: rowHeight,
+                resetID: recentChartID,
+                edgeFadeWidth: 42
+            ) {
+                costChart(chart, plot: plot, height: rowHeight)
+            }
+            .frame(maxWidth: .infinity, alignment: .center)
+            .overlayPreferenceValue(IslandChartHoverAnchor.self) { anchor in
+                if let day = chart.days.first(where: { $0.date == chartHover.cost }) {
+                    chartTooltip(anchor: anchor, height: 78) {
+                        Text(day.date.formatted(.dateTime.year().month().day()))
+                        Text(money(day.estimatedCost) + text(" · 估算值", " · estimated"))
+                        Text(tokens(day.tokens) + " Tokens")
+                    }
+                }
+            }
+            .zIndex(10)
+
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(selectedCost.map { $0.date.formatted(.dateTime.month().day()) } ?? text("近 1 天", "Latest"))
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(flatLabelColor)
+                    .frame(height: 15, alignment: .trailing)
+                Spacer(minLength: 0)
+                Text(money(selectedCost != nil ? selectedCost?.estimatedCost : chart.latestCost))
+                    .font(AstaSans.semiBold(17)).tracking(-0.25).monospacedDigit()
+                    .foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+                Text(text("估算值", "Estimated"))
+                    .font(.system(size: 10, weight: .regular))
+                    .foregroundStyle(flatCaptionColor)
+                    .frame(height: 12, alignment: .trailing)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .help(showsAntigravity
+                        ? text("按 Gemini 4 Neon 输入与输出的平均价估算，每百万 Token \(money(EstimatedCostChartModel.neonAverageUSDPerMillionTokens))。",
+                               "Estimated using the average Gemini 4 Neon input and output price of \(money(EstimatedCostChartModel.neonAverageUSDPerMillionTokens)) per million tokens.")
+                        : text("估算值", "Estimated"))
+            }
+            .frame(height: rowHeight)
+            .fixedSize(horizontal: true, vertical: false)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                if width > 0 && abs(costRightWidth - width) > 0.5 { costRightWidth = width }
+            }
+        }
+        .frame(width: chartAvailableWidth)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var activitySection: some View {
+        let grid = charts.activity(mode: activityMode)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                flatSectionHeading(text("Token 活动", "Token activity"))
+                if let cell = grid.cells.first(where: { $0.date == selectedActivity }) {
+                    Text(cell.date.formatted(.dateTime.month().day()) + " · " + tokens(cell.tokens))
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(flatLabelColor).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                ForEach(IslandActivityHeatmap.Mode.allCases, id: \.self) { mode in
+                    Button { activityMode = mode; selectedActivity = nil; chartHover.activity = nil } label: {
+                        Text(activityLabel(mode)).font(.system(size: 10.5, weight: .medium))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                    }
+                    .buttonStyle(IslandUsageTabButtonStyle(selected: activityMode == mode))
+                }
+            }
+            IslandRecentChartScroll(
+                plotWidth: activityPlotWidth,
+                viewportWidth: chartAvailableWidth,
+                plotHeight: IslandActivityHeatmap.chartHeight(width: activityPlotWidth),
+                resetID: recentChartID + "-\(activityMode)",
+                edgeFadeWidth: 56
+            ) {
+                let size = IslandActivityHeatmap.cellSize(width: activityPlotWidth)
+                let gap = IslandActivityHeatmap.gap
+                let pitch = size + gap
+                VStack(alignment: .leading, spacing: 8) {
+                    if voiceOverEnabled || NSApp?.isFullKeyboardAccessEnabled == true {
+                        activityButtons(grid, size: size)
+                    } else {
+                        activityCanvas(grid, size: size)
+                            .accessibilityRepresentation { activityButtons(grid, size: size) }
+                    }
+                    ZStack(alignment: .topLeading) {
+                        ForEach(grid.months, id: \.column) { month in
+                            Text(month.date.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: copy.language.localeIdentifier))))
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(flatCaptionColor)
+                                .fixedSize().offset(x: min(CGFloat(month.column) * pitch, max(0, activityPlotWidth - 25)))
+                        }
+                    }.frame(height: 13)
+                }
+            }
+            .overlayPreferenceValue(IslandChartHoverAnchor.self) { anchor in
+                if let index = chartHover.activity, grid.cells.indices.contains(index) {
+                    let cell = grid.cells[index]
+                    chartTooltip(anchor: anchor, height: 58) {
+                        Text(activityDate(cell.date))
+                        Text(activityTokens(cell.tokens))
+                    }
+                }
+            }
+            .zIndex(10)
         }
     }
 
-    private func quotaRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        HStack(alignment: .top, spacing: 10, content: content)
+    private func quotaRow<Content: View>(alignment: VerticalAlignment = .top, spacing: CGFloat = Self.sectionGap, @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: alignment, spacing: spacing, content: content)
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func antigravityQuota(_ window: AntigravityAccount.Window) -> some View {
-        quotaContent(title: antigravityQuotaTitle(window.title), percent: window.remaining,
-                     status: quotaCountdown(window.resetsAt))
+    private func antigravityQuota(_ window: AntigravityAccount.Window, heroSize: CGFloat, compact: Bool) -> some View {
+        quotaContent(title: IslandUsageQuotaLabels.accountTitle(window.title, copy: copy, compact: compact),
+                     percent: window.remaining,
+                     status: quotaCountdown(window.resetsAt, detailed: !compact), heroSize: heroSize)
     }
 
     @ViewBuilder private var quotaWindows: some View {
         if showsAntigravity {
-            if let windows = antigravityUsage?.account?.windows, !windows.isEmpty {
-                ForEach(0..<((windows.count + 1) / 2), id: \.self) { row in
-                    if row > 0 { sectionDivider }
-                    quotaRow {
-                        antigravityQuota(windows[row * 2])
-                        if row * 2 + 1 < windows.count {
-                            columnDivider
-                            antigravityQuota(windows[row * 2 + 1])
+            if let rawWindows = antigravityUsage?.account?.windows, !rawWindows.isEmpty {
+                let windows = IslandUsageQuotaLabels.orderedAccountWindows(rawWindows)
+                let multi = windows.count > 1
+                let heroSize: CGFloat = multi ? 24 : 28
+                VStack(alignment: .leading, spacing: 24) {
+                    ForEach(0..<((windows.count + 1) / 2), id: \.self) { row in
+                        quotaRow {
+                            antigravityQuota(windows[row * 2], heroSize: heroSize, compact: multi)
+                            if row * 2 + 1 < windows.count {
+                                antigravityQuota(windows[row * 2 + 1], heroSize: heroSize, compact: multi)
+                            }
                         }
                     }
                 }
             } else {
-                let status = antigravityUsage?.didCheckAccount == true
-                    ? text("实时额度暂不可用", "Live quota unavailable")
-                    : text("等待数据", "Waiting for data")
-                quotaContent(title: text("额度剩余", "Quota remaining"), percent: nil, status: status)
+                let status = IslandUsageQuotaLabels.antigravityEmptyStatus(antigravityUsage, copy: copy)
+                quotaContent(title: text("额度剩余", "Quota remaining"), percent: nil, status: status, heroSize: 28)
             }
         } else if showsClaude, let claude = claudeUsage {
-            quotaRow {
-                claudeQuotaCard(claude.fiveHour, title: text("5 小时额度", "5-hour quota"), state: claude.quotaState)
-                columnDivider
-                claudeQuotaCard(claude.sevenDay, title: text("每周额度", "Weekly quota"), state: claude.quotaState)
+            quotaRow(spacing: 20) {
+                claudeQuotaCard(claude.fiveHour, title: IslandUsageQuotaLabels.title(minutes: 300, copy: copy, compact: true), state: claude.quotaState, heroSize: 24, showsUsed: true)
+                claudeQuotaCard(claude.sevenDay, title: IslandUsageQuotaLabels.title(minutes: 10_080, copy: copy, compact: true), state: claude.quotaState, heroSize: 24, showsUsed: true)
             }
-        } else if let windows = current?.quotaWindows, let first = windows.first {
-            quotaRow {
+        } else if let windows = current?.quotaWindows, !windows.isEmpty {
+            let multi = windows.count > 1
+            let heroSize: CGFloat = multi ? 24 : 28
+            quotaRow(spacing: 20) {
                 ForEach(windows) { window in
-                    if window.id != first.id { columnDivider }
-                    quotaCard(window)
+                    quotaCard(window, heroSize: heroSize, compact: multi)
                 }
             }
         } else {
-            quotaCard(nil)
+            quotaCard(nil, heroSize: 28, compact: false)
         }
     }
 
     private var summaryMetrics: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: showsAntigravity ? 24 : 18) {
             if activeOptions.dailyTokens {
-                metric(text("最近一天 Tokens", "Latest day tokens"),
+                metric(text("近 1 天 Tokens", "Latest tokens"),
                        value: tokens(showsAntigravity ? antigravityUsage?.days.last?.tokens : current?.recentDailyTokens))
             }
             if activeOptions.monthlyTokens {
-                if activeOptions.dailyTokens { columnDivider }
                 metric(text("30 天 Tokens", "30-day tokens"), value: tokens(chart.periodTokens))
             }
             if activeOptions.lifetimeTokens {
-                if activeOptions.dailyTokens || activeOptions.monthlyTokens { columnDivider }
                 metric(text("累计 Tokens", "Total tokens"),
                        value: tokens(showsAntigravity ? antigravityUsage?.total : current?.lifetimeTokens))
             }
             if showsAntigravity {
-                if activeOptions.hasTokenMetrics { columnDivider }
-                metric(text("订阅套餐", "Subscription plan"), value: antigravityUsage?.account?.displayPlan ?? "—")
+                metric(text("套餐", "Plan"), value: antigravityUsage?.account?.displayPlan ?? "—")
                     .accessibilityElement(children: .combine)
                     .help(text("仅在额度来源提供套餐名称时显示。", "Shown when the quota source reports a plan name."))
             }
         }.fixedSize(horizontal: false, vertical: true)
     }
 
-    private var providerSwitch: some View {
-        HStack(spacing: 6) {
-            ForEach(providers, id: \.self) { value in
-                let selected = (providers.contains(provider.wrappedValue) ? provider.wrappedValue : .codex) == value
-                Button { provider.wrappedValue = value; selectedDay = nil; hoveredCost = nil; selectedActivity = nil; hoveredActivity = nil } label: {
-                    HStack(spacing: 6) {
-                        IslandUsageProviderIcon(provider: value)
-                        Text(value.quotaName).font(IslandChromeMetrics.navigationFont).lineLimit(1)
-                    }
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.leading, IslandChromeMetrics.providerLeadingInset)
-                        .padding(.trailing, IslandChromeMetrics.providerTrailingInset)
-                        .frame(height: IslandChromeMetrics.buttonSize)
-                        .foregroundStyle(selected ? .white : secondary)
-                        .background {
-                            // Brand artwork stays above the glass compositor at full opacity.
-                            Color.clear
-                                .islandGlass(Capsule(), tint: selected ? .white.opacity(0.20) : .black.opacity(0.28))
-                                .allowsHitTesting(false)
-                        }
-                        .contentShape(Capsule())
-                }.buttonStyle(.plain)
-                    .accessibilityLabel(value.quotaName)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-            }
-            Spacer(minLength: 0)
-        }.accessibilityElement(children: .contain)
-            .accessibilityLabel(text("用量来源", "Usage source"))
-    }
-    private func antigravityQuotaTitle(_ title: String) -> String {
-        switch title {
-        case "Gemini weekly": text("Gemini 周额度", "Gemini weekly")
-        case "Claude/GPT weekly": text("Claude/GPT 周额度", "Claude/GPT weekly")
-        default: title
-        }
+    private func selectUsageTab(_ value: IslandAgentProvider) {
+        provider.wrappedValue = value
+        selectedDay = nil
+        chartHover.cost = nil
+        selectedActivity = nil
+        chartHover.activity = nil
     }
 
-    private func quotaCard(_ window: CodexQuotaWindowPresentation?) -> some View {
-        let title: String
-        switch window?.windowDurationMinutes {
-        case 300: title = text("5 小时额度", "5-hour quota")
-        case 10080: title = text("每周额度", "Weekly quota")
-        case .some(let minutes): title = text("\(minutes)分钟额度", "\(minutes)-minute quota")
-        case .none: title = text("额度剩余", "Quota remaining")
+    private func usageTab(_ value: IslandAgentProvider) -> some View {
+        let title = value.quotaName
+        let selected = provider.wrappedValue == value
+        return Button { selectUsageTab(value) } label: {
+            HStack(spacing: 6) {
+                IslandUsageProviderIcon(provider: value)
+                Text(title).font(IslandChromeMetrics.navigationFont).lineLimit(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.leading, IslandChromeMetrics.providerLeadingInset)
+            .padding(.trailing, IslandChromeMetrics.providerTrailingInset)
+            .frame(height: IslandChromeMetrics.buttonSize)
         }
-        return quotaContent(title: title, percent: window?.remainingPercent ?? current?.remainingPercent,
-                            status: quotaCountdown(window?.resetsAt ?? current?.resetsAt))
+        .buttonStyle(IslandUsageTabButtonStyle(selected: selected))
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
-    /// Unknown Claude windows keep the card and say why the value is missing.
+
+    private var sourceTabs: some View {
+        HStack(spacing: 6) { ForEach(providers, id: \.self) { usageTab($0).id($0) } }
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var providerSwitch: some View {
+        HStack(alignment: .top, spacing: 10) {
+            GeometryReader { bounds in
+                ViewThatFits(in: .horizontal) {
+                    sourceTabs
+                    IslandSourceTabsScroll(viewportWidth: bounds.size.width,
+                        selected: provider.wrappedValue, providers: providers) { sourceTabs }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .frame(height: IslandChromeMetrics.buttonSize + 10)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(text("用量来源", "Usage source"))
+    }
+
+    private func quotaCard(_ window: CodexQuotaWindowPresentation?, heroSize: CGFloat = 28, compact: Bool = false) -> some View {
+        let title = window?.windowDurationMinutes == nil ? text("额度剩余", "Quota remaining")
+            : IslandUsageQuotaLabels.title(minutes: window?.windowDurationMinutes, copy: copy, compact: compact)
+        return quotaContent(title: title, percent: window?.remainingPercent ?? current?.remainingPercent,
+                            status: quotaCountdown(window?.resetsAt ?? current?.resetsAt, detailed: !compact),
+                            heroSize: heroSize, showsUsed: compact)
+    }
+    /// Unknown Claude windows keep the block and say why the value is missing.
     private func claudeQuotaCard(_ window: CodexQuotaWindowPresentation?, title: String,
-                                 state: IslandClaudeUsage.QuotaState) -> some View {
+                                 state: IslandClaudeUsage.QuotaState, heroSize: CGFloat = 24, showsUsed: Bool = false) -> some View {
         let status: String
         let help: String?
         switch (window, state) {
@@ -429,121 +1617,80 @@ struct IslandUsageBento: View {
             status = text("等待刷新", "Waiting")
             help = text("Claude Code 刷新状态栏后显示。", "Appears after Claude Code refreshes its status line.")
         }
-        return quotaContent(title: title, percent: window?.remainingPercent, status: status)
+        return quotaContent(title: title, percent: window?.remainingPercent, status: status, heroSize: heroSize, showsUsed: showsUsed)
             .help(help ?? "")
             .accessibilityElement(children: .combine)
             .accessibilityHint(help ?? "")
     }
-    private func quotaContent(title: String, percent: Int?, status: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    heading(title).fixedSize()
-                    Spacer(minLength: 4)
-                    Text(status).font(.system(size: 10, weight: .medium)).foregroundStyle(secondary).fixedSize()
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    heading(title)
-                    Text(status).font(.system(size: 10, weight: .medium)).foregroundStyle(secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+    @ViewBuilder
+    private func quotaHeader(title: String, status: String) -> some View {
+        let titleView = flatSectionHeading(title)
+        let statusFont: Font = .system(size: 11, weight: .regular)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                titleView.fixedSize()
+                Spacer(minLength: 4)
+                Text(status).font(statusFont).foregroundStyle(flatLabelColor).fixedSize()
             }
-            VStack(spacing: 9) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .lastTextBaseline) {
-                        quotaPercent(percent)
-                        if percent != nil {
-                            Text(text("剩余", "left")).font(AstaSans.regular(10.5)).foregroundStyle(secondary).fixedSize()
-                        }
-                        Spacer(minLength: 4)
-                        quotaUsed(percent)
-                    }
-                    HStack(alignment: .lastTextBaseline) {
-                        quotaPercent(percent)
-                        Spacer(minLength: 4)
-                        quotaUsed(percent)
-                    }
-                    VStack(alignment: .leading, spacing: 4) { quotaPercent(percent); quotaUsed(percent) }
-                }
-                GeometryReader { proxy in
-                    let fraction = CGFloat(min(100, max(0, percent ?? 0))) / 100
-                    HStack(spacing: fraction > 0 && fraction < 1 ? 1 : 0) {
-                        if fraction > 0 {
-                            RoundedRectangle(cornerRadius: 2).fill(Color(nsColor: CodexActivityQuotaRingContract.color(for: percent)))
-                                .frame(width: max(0, proxy.size.width * fraction - (fraction < 1 ? 0.5 : 0)))
-                        }
-                        if fraction < 1 { RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.32)) }
-                    }.clipShape(RoundedRectangle(cornerRadius: 4))
-                        .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color(white: 0.22), lineWidth: 0.5) }
-                }.frame(height: 8).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                titleView
+                Text(status).font(statusFont).foregroundStyle(flatLabelColor)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
-    private func quotaPercent(_ percent: Int?) -> some View {
-        Text(percent.map { "\($0)%" } ?? "—").font(AstaSans.semiBold(21)).tracking(-0.21).fixedSize()
+    private func quotaContent(title: String, percent: Int?, status: String, heroSize: CGFloat = 28, showsUsed: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            quotaHeader(title: title, status: status)
+            Spacer(minLength: 0)
+            VStack(spacing: 8) {
+                if showsUsed {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .lastTextBaseline) {
+                            quotaPercent(percent, size: heroSize)
+                            Spacer(minLength: 4)
+                            quotaUsed(percent)
+                        }
+                        VStack(alignment: .leading, spacing: 4) { quotaPercent(percent, size: heroSize); quotaUsed(percent) }
+                    }
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .lastTextBaseline, spacing: 5) {
+                            quotaPercent(percent, size: heroSize)
+                            if percent != nil {
+                                Text(text("剩余", "left"))
+                                    .font(.system(size: 11, weight: .regular))
+                                    .foregroundStyle(flatLabelColor)
+                                    .fixedSize()
+                            }
+                            Spacer(minLength: 4)
+                            quotaUsed(percent)
+                        }
+                        HStack(alignment: .lastTextBaseline) {
+                            quotaPercent(percent, size: heroSize)
+                            Spacer(minLength: 4)
+                            quotaUsed(percent)
+                        }
+                        VStack(alignment: .leading, spacing: 4) { quotaPercent(percent, size: heroSize); quotaUsed(percent) }
+                    }
+                }
+                IslandQuotaProgressBar(percent: percent)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+    private func quotaPercent(_ percent: Int?, size: CGFloat = 28) -> some View {
+        Text(percent.map { "\($0)%" } ?? "—")
+            .font(AstaSans.semiBold(size))
+            .tracking(size >= 26 ? -0.5 : -0.35)
+            .monospacedDigit()
+            .fixedSize()
     }
     private func quotaUsed(_ percent: Int?) -> some View {
-        Text(percent.map { text("已使用 \(100 - min(100, max(0, $0)))%", "\(100 - min(100, max(0, $0)))% Used") } ?? "—")
-            .font(AstaSans.regular(10.5)).foregroundStyle(secondary).fixedSize()
-    }
-    private var accountCard: some View {
-        surface(highlightBottom: resetHovered && !hidesTicket, contentInset: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 10) {
-                heading(text("账户", "Account"))
-                Text(showsClaude ? (claudeUsage?.planName ?? "Claude Code") : current.flatMap { OpenAIPlanDisplayName.resolve($0.planType) } ?? "—")
-                    .font(.system(size: 16, weight: .semibold))
-                Spacer(minLength: 10)
-                if activeOptions.credits {
-                HStack {
-                    Text(showsClaude ? text("额外用量", "Extra usage") : text("积分余额", "Credit balance")).foregroundStyle(secondary)
-                    Spacer()
-                    Text(showsClaude ? claudeExtraUsage : current?.creditBalance ?? "—")
-                }.font(.system(size: 10))
-                }
-                }.padding(.horizontal, 14).padding(.top, 14)
-                    .padding(.bottom, activeOptions.reset ? 10 : 14)
-                if activeOptions.reset {
-                Rectangle().fill(Color(white: 0.21)).frame(height: 0.5)
-                    .padding(.horizontal, 14)
-                Button(action: onReset) {
-                    HStack {
-                        IslandResetTicket(playbackEnabled: playbackEnabled, provider: showsClaude ? .claudeCode : .codex,
-                                          isEmpty: resetCardIsEmpty).opacity(hidesTicket ? 0 : 1)
-                            .anchorPreference(key: IslandResetTicketAnchors.self, value: .bounds) { [.usage: $0] }
-                            .accessibilityHidden(true)
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 7) {
-                            HStack(spacing: 4) {
-                                Text(text("额度重置", "Quota reset")).foregroundStyle(secondary)
-                            }
-                            if showsClaude {
-                                Text(IslandResetPage.claudeResetCommand).font(.system(size: 10, weight: .medium, design: .monospaced))
-                            } else {
-                                Text(displayedResetCredits.map {
-                                    $0 == 0 ? copy.text("0次 · 暂无可用", "0 left · unavailable") : copy.text("\($0)次", "\($0) left")
-                                } ?? "—")
-                            }
-                        }.font(.system(size: 10))
-                    }
-                    // The label owns all space beneath the divider, including
-                    // the account surface's side and bottom padding.
-                    .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 14)
-                    .frame(maxWidth: .infinity).contentShape(Rectangle())
-                }.buttonStyle(IslandResetTicketButtonStyle())
-                    .onHover { resetHovered = $0 && !hidesTicket }
-                    .accessibilityLabel(showsClaude ? copy.text("打开 Claude 额度重置说明", "Open Claude quota reset")
-                        : copy.text("打开额度重置", "Open quota reset"))
-                    .accessibilityHint(showsClaude ? copy.text("在 Claude Code 中运行 /limit-reset 使用重置", "Run /limit-reset in Claude Code to use a reset")
-                        : displayedResetCredits == 0
-                        ? copy.text("无可用重置卡，点击查看", "No reset credits; open for details")
-                        : copy.text("额度重置演示", "Quota reset preview"))
-                }
-            }.frame(maxHeight: .infinity, alignment: .topLeading)
-        }
-        .onChange(of: hidesTicket) { _, hidden in if hidden { resetHovered = false } }
-        .onDisappear { resetHovered = false }
+        Text(percent.map { text("已用 \(100 - min(100, max(0, $0)))%", "\(100 - min(100, max(0, $0)))% used") } ?? "—")
+            .font(.system(size: 11, weight: .regular))
+            .foregroundStyle(flatLabelColor)
+            .fixedSize()
     }
     private var claudeExtraUsage: String {
         switch claudeUsage?.extraUsageEnabled {
@@ -553,142 +1700,95 @@ struct IslandUsageBento: View {
         }
     }
     private func metric(_ title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(secondary).lineLimit(1).minimumScaleFactor(0.8)
-            Text(value).font(AstaSans.semiBold(21)).tracking(-0.21).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.system(size: 11, weight: .regular))
+                .foregroundStyle(flatLabelColor)
+                .lineLimit(1).minimumScaleFactor(0.8)
+            Text(value)
+                .font(AstaSans.semiBold(17))
+                .tracking(-0.25)
+                .foregroundStyle(Color.white.opacity(0.95))
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    private var chartCellWidth: CGFloat { max(8, IslandActivityHeatmap.cellSize(width: contentWidth - 28)) }
-    private var costPlotWidth: CGFloat {
-        CGFloat(chart.days.count) * chartCellWidth + CGFloat(max(0, chart.days.count - 1)) * IslandActivityHeatmap.gap
+    private var chartAvailableWidth: CGFloat { contentWidth - Self.pageHorizontalInset * 2 }
+    private var chartCellWidth: CGFloat {
+        max(10, IslandActivityHeatmap.cellSize(width: chartAvailableWidth))
     }
-    private var costPlotViewportWidth: CGFloat { min(costPlotWidth, max(104, contentWidth - 28 - 208 - 28)) }
-    private var costSummaryWidth: CGFloat { max(1, (contentWidth - 28 - costPlotViewportWidth - 28) / 2) }
-    private var activityPlotWidth: CGFloat { max(contentWidth - 28, 53 * 10 + 52 * IslandActivityHeatmap.gap) }
-    private var recentChartID: String { "\(provider.wrappedValue.rawValue)-\(chart.days.last?.date.timeIntervalSinceReferenceDate ?? 0)" }
-    private var costCard: some View {
-        let chart = self.chart
-        let selectedCost = chart.days.first { $0.date == selectedDay }
-        return surface {
-            HStack(alignment: .center, spacing: 14) {
-                VStack(alignment: .leading, spacing: 10) {
-                    heading(text("成本估算", "Cost estimate"))
-                    Text(money(chart.periodCost)).font(AstaSans.semiBold(21)).tracking(-0.21)
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                    Text(text("最近 30 天", "Last 30 days")).font(.system(size: 10)).foregroundStyle(secondary)
-                }.frame(width: costSummaryWidth, alignment: .leading)
-                IslandRecentChartScroll(plotWidth: costPlotWidth, viewportWidth: costPlotViewportWidth,
-                                        plotHeight: 58, resetID: recentChartID) {
-                    costChart(chart)
-                }
-                .overlayPreferenceValue(IslandChartHoverAnchor.self) { anchor in
-                    if let day = chart.days.first(where: { $0.date == hoveredCost }) {
-                        chartTooltip(anchor: anchor, height: 78) {
-                            Text(day.date.formatted(.dateTime.year().month().day()))
-                            Text(money(day.estimatedCost) + text(" · 估算值", " · estimated"))
-                            Text(tokens(day.tokens) + " Tokens")
-                        }
+    private var activityPlotWidth: CGFloat { max(chartAvailableWidth, 53 * 10 + 52 * IslandActivityHeatmap.gap) }
+    // Reset on an actual island resize. Selecting a day can resize the labels inside the same island.
+    private var recentChartID: String { "\((provider.wrappedValue ?? .codex).rawValue)-\(chart.days.last?.date.timeIntervalSinceReferenceDate ?? 0)-\(contentWidth)" }
+    @ViewBuilder private func costChart(_ chart: EstimatedCostChartModel, plot: IslandCostPlotLayout, height: CGFloat) -> some View {
+        if voiceOverEnabled || NSApp?.isFullKeyboardAccessEnabled == true || layoutDirection == .rightToLeft {
+            costButtons(chart, plot: plot, height: height)
+        } else {
+            let shape = RoundedRectangle(cornerRadius: min(2, plot.barWidth / 4))
+            let selected = selectedDay
+            let hovered = chartHover.cost
+            Canvas { context, _ in
+                for (index, day) in chart.days.enumerated() {
+                    let barHeight = plot.barHeight(cost: day.estimatedCost, maximum: chart.maximumCost, height: height)
+                    let rect = CGRect(x: plot.x(for: index), y: height - barHeight, width: plot.barWidth, height: barHeight)
+                    let highlighted = selected == day.date || hovered == day.date
+                    let color = highlighted ? Color.white : costBarColor(day.estimatedCost, maximum: chart.maximumCost)
+                    context.fill(shape.path(in: rect), with: .color(color))
+                    if highlighted {
+                        context.stroke(shape.inset(by: 0.5).path(in: rect), with: .color(.white), lineWidth: 1)
                     }
                 }
-                .padding(.top, 14).zIndex(10)
-                VStack(alignment: .trailing, spacing: 10) {
-                    Text(selectedCost.map { $0.date.formatted(.dateTime.month().day()) } ?? text("最近一天", "Latest day"))
-                        .font(.system(size: 10, weight: .medium)).foregroundStyle(secondary)
-                    Text(money(selectedCost != nil ? selectedCost?.estimatedCost : chart.latestCost))
-                        .font(AstaSans.semiBold(17)).tracking(-0.17).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.8)
-                    Text(text("估算值 · 非账单", "Estimate · not a bill"))
-                        .font(.system(size: 10)).foregroundStyle(secondary).lineLimit(1).minimumScaleFactor(0.8)
-                }.frame(width: costSummaryWidth, alignment: .trailing)
-            }.fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(width: plot.width, height: height)
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                let date: Date?
+                switch phase {
+                case .active(let point): date = plot.index(at: point.x).map { chart.days[$0].date }
+                case .ended: date = nil
+                }
+                if chartHover.cost != date { chartHover.cost = date }
+            }
+            .onTapGesture { point in
+                if let index = plot.index(at: point.x) { toggleCostDay(chart.days[index].date) }
+            }
+            .overlay(alignment: .topLeading) {
+                if let hovered, let index = chart.days.firstIndex(where: { $0.date == hovered }) {
+                    Color.clear.frame(width: plot.barWidth, height: height)
+                        .anchorPreference(key: IslandChartHoverAnchor.self, value: .bounds) { $0 }
+                        .offset(x: plot.x(for: index))
+                        .allowsHitTesting(false)
+                }
+            }
+            .accessibilityRepresentation { costButtons(chart, plot: plot, height: height) }
         }
     }
-    private func costChart(_ chart: EstimatedCostChartModel) -> some View {
-            GeometryReader { proxy in
-            HStack(alignment: .bottom, spacing: IslandActivityHeatmap.gap) {
-                ForEach(chart.days) { day in
-                    Button { selectedDay = selectedDay == day.date ? nil : day.date } label: {
-                        RoundedRectangle(cornerRadius: min(2, chartCellWidth / 4))
-                            .fill(selectedDay == day.date || hoveredCost == day.date
-                                ? Color.white
-                                : costBarColor(day.estimatedCost, maximum: chart.maximumCost))
-                            .overlay {
-                                if selectedDay == day.date || hoveredCost == day.date {
-                                    RoundedRectangle(cornerRadius: min(2, chartCellWidth / 4)).strokeBorder(.white, lineWidth: 1)
-                                }
-                            }
-                            .frame(width: chartCellWidth, height: max(3, proxy.size.height * (day.estimatedCost ?? 0) / max(0.001, chart.maximumCost)))
-                            .frame(height: proxy.size.height, alignment: .bottom).contentShape(Rectangle())
-                    }.buttonStyle(.plain).onHover { inside in
-                        if inside {
-                            if hoveredCost != day.date { hoveredCost = day.date }
-                        } else if hoveredCost == day.date { hoveredCost = nil }
-                    }.accessibilityLabel(day.date.formatted(date: .abbreviated, time: .omitted) + ": " + money(day.estimatedCost))
-                    .anchorPreference(key: IslandChartHoverAnchor.self, value: .bounds) { hoveredCost == day.date ? $0 : nil }
-                }
-            }.zIndex(10)
-            }
-    }
-    private var activityCard: some View {
-        let grid = charts.activity(mode: activityMode)
-        return surface {
-            VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 4) {
-                heading(text("Token 活动", "Token activity"))
-                if let cell = grid.cells.first(where: { $0.date == selectedActivity }) {
-                    Text(cell.date.formatted(.dateTime.month().day()) + " · " + tokens(cell.tokens))
-                        .font(.system(size: 10)).foregroundStyle(secondary).lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                ForEach(IslandActivityHeatmap.Mode.allCases, id: \.self) { mode in
-                    Button { activityMode = mode; selectedActivity = nil; hoveredActivity = nil } label: {
-                        Text(activityLabel(mode)).font(.system(size: 10, weight: .medium))
-                            .padding(.horizontal, 8)
-                            .foregroundStyle(activityMode == mode ? .white : secondary)
-                            .padding(.vertical, 4)
-                            .islandGlass(Capsule(), tint: activityMode == mode ? .white.opacity(0.20) : .black.opacity(0.28))
-                    }.buttonStyle(.plain)
-                }
-            }
-            IslandRecentChartScroll(plotWidth: activityPlotWidth, viewportWidth: contentWidth - 28,
-                                    plotHeight: IslandActivityHeatmap.chartHeight(width: activityPlotWidth),
-                                    resetID: recentChartID + "-\(activityMode)") {
-                let size = IslandActivityHeatmap.cellSize(width: activityPlotWidth)
-                let gap = IslandActivityHeatmap.gap
-                let pitch = size + gap
-                VStack(alignment: .leading, spacing: 8) {
-                    if voiceOverEnabled || NSApp.isFullKeyboardAccessEnabled {
-                        activityButtons(grid, size: size)
-                    } else {
-                        activityCanvas(grid, size: size)
-                            .accessibilityRepresentation { activityButtons(grid, size: size) }
-                    }
-                    ZStack(alignment: .topLeading) {
-                        ForEach(grid.months, id: \.column) { month in
-                            Text(month.date.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: copy.language.localeIdentifier))))
-                                .font(.system(size: 9)).foregroundStyle(secondary)
-                                .fixedSize().offset(x: min(CGFloat(month.column) * pitch, max(0, activityPlotWidth - 25)))
-                        }
-                    }.frame(height: 13)
-                }
-            }
-            .overlayPreferenceValue(IslandChartHoverAnchor.self) { anchor in
-                if let index = hoveredActivity, grid.cells.indices.contains(index) {
-                    let cell = grid.cells[index]
-                    chartTooltip(anchor: anchor, height: 58) {
-                        Text(activityDate(cell.date))
-                        Text(activityTokens(cell.tokens))
-                    }
-                }
-            }.zIndex(10)
+
+    private func toggleCostDay(_ date: Date) { selectedDay = selectedDay == date ? nil : date }
+
+    private func costButtons(_ chart: EstimatedCostChartModel, plot: IslandCostPlotLayout, height: CGFloat) -> some View {
+        HStack(alignment: .bottom, spacing: IslandActivityHeatmap.gap) {
+            ForEach(chart.days) { day in
+                let highlighted = selectedDay == day.date || chartHover.cost == day.date
+                let shape = RoundedRectangle(cornerRadius: min(2, plot.barWidth / 4))
+                Button { toggleCostDay(day.date) } label: {
+                    shape.fill(highlighted ? Color.white : costBarColor(day.estimatedCost, maximum: chart.maximumCost))
+                        .overlay { if highlighted { shape.strokeBorder(.white, lineWidth: 1) } }
+                        .frame(width: plot.barWidth, height: plot.barHeight(cost: day.estimatedCost, maximum: chart.maximumCost, height: height))
+                        .frame(height: height, alignment: .bottom).contentShape(Rectangle())
+                }.buttonStyle(.plain).onHover { inside in
+                    if inside {
+                        if chartHover.cost != day.date { chartHover.cost = day.date }
+                    } else if chartHover.cost == day.date { chartHover.cost = nil }
+                }.accessibilityLabel(day.date.formatted(date: .abbreviated, time: .omitted) + ": " + money(day.estimatedCost))
+                .anchorPreference(key: IslandChartHoverAnchor.self, value: .bounds) { chartHover.cost == day.date ? $0 : nil }
             }
         }
     }
     private func activityCanvas(_ grid: IslandActivityHeatmap, size: CGFloat) -> some View {
         let pitch = size + IslandActivityHeatmap.gap
         let height = CGFloat(grid.rows) * pitch - IslandActivityHeatmap.gap
-        let hovered = hoveredActivity
+        let hovered = chartHover.activity
         let selected = selectedActivity
         return Canvas { context, _ in
             for column in 0..<53 {
@@ -715,13 +1815,13 @@ struct IslandUsageBento: View {
             case .active(let point): index = grid.cellIndex(at: point, size: size)
             case .ended: index = nil
             }
-            if index != hoveredActivity { hoveredActivity = index }
+            if index != chartHover.activity { chartHover.activity = index }
         }
         .onTapGesture { point in
             if let index = grid.cellIndex(at: point, size: size) { selectedActivity = grid.cells[index].date }
         }
         .overlay(alignment: .topLeading) {
-            if let index = hoveredActivity, grid.cells.indices.contains(index) {
+            if let index = chartHover.activity, grid.cells.indices.contains(index) {
                 let column = grid.mode == .daily ? index / grid.rows : index
                 let row = grid.mode == .daily ? index % grid.rows : 0
                 Color.clear.frame(width: size, height: size)
@@ -732,10 +1832,17 @@ struct IslandUsageBento: View {
         }
     }
 
+    private var usesTranslucentChartEmptyTone: Bool {
+        liquidGlassEnabled && !reduceTransparency
+    }
+
     private func activityColor(_ grid: IslandActivityHeatmap, column: Int, row: Int, highlighted: Bool) -> Color {
         if grid.mode == .daily { return heatColor(grid.cells[grid.cellIndex(column: column, row: row)].tokens, maximum: grid.maximum) }
-        guard grid.isFilled(column: column, row: row) else { return Color(white: 0.13) }
-        return highlighted ? Color(red: 0.39, green: 0.71, blue: 1) : Color(red: 0.02, green: 0.53, blue: 0.92)
+        guard grid.isFilled(column: column, row: row) else {
+            return usesTranslucentChartEmptyTone ? Color.white.opacity(0.06) : Color(white: 0.11)
+        }
+        if highlighted { return .white }
+        return usesTranslucentChartEmptyTone ? Color.white.opacity(0.66) : Color(white: 0.68)
     }
 
     private func activityButtons(_ grid: IslandActivityHeatmap, size: CGFloat) -> some View {
@@ -747,19 +1854,19 @@ struct IslandUsageBento: View {
                         let cell = grid.cells[index]
                         Button { selectedActivity = cell.date } label: {
                             RoundedRectangle(cornerRadius: min(2, size / 4))
-                                .fill(activityColor(grid, column: column, row: row, highlighted: hoveredActivity == index || cell.date == selectedActivity))
+                                .fill(activityColor(grid, column: column, row: row, highlighted: chartHover.activity == index || cell.date == selectedActivity))
                                 .frame(width: size, height: size)
-                                .overlay { if activityMode == .daily && (cell.date == selectedActivity || hoveredActivity == index) { RoundedRectangle(cornerRadius: 2).strokeBorder(.white, lineWidth: 1) } }
+                                .overlay { if activityMode == .daily && (cell.date == selectedActivity || chartHover.activity == index) { RoundedRectangle(cornerRadius: 2).strokeBorder(.white, lineWidth: 1) } }
                         }.buttonStyle(.plain).disabled(cell.future)
                             .onHover { inside in
                                 if inside && !cell.future {
-                                    if hoveredActivity != index { hoveredActivity = index }
-                                } else if hoveredActivity == index { hoveredActivity = nil }
+                                    if chartHover.activity != index { chartHover.activity = index }
+                                } else if chartHover.activity == index { chartHover.activity = nil }
                             }
                             .opacity(cell.future ? 0 : 1)
                             .accessibilityLabel(cell.date.formatted(date: .abbreviated, time: .omitted) + ": " + tokens(cell.tokens))
                             .anchorPreference(key: IslandChartHoverAnchor.self, value: .bounds) {
-                                hoveredActivity == index && (activityMode == .daily || row == 0) ? $0 : nil
+                                chartHover.activity == index && (activityMode == .daily || row == 0) ? $0 : nil
                             }
                     }
                 }
@@ -809,18 +1916,32 @@ struct IslandUsageBento: View {
         else { label = value.formatted() }
         return label + text(" 个 Token", " tokens")
     }
-    private func costBarColor(_ value: Double?, maximum: Double) -> Color {
-        guard let value, value > 0 else { return Color(white: 0.18) }
-        let level = value / max(0.001, maximum)
-        return Color(white: level < 0.25 ? 0.35 : level < 0.5 ? 0.48 : level < 0.75 ? 0.62 : 0.76)
+    private func monochromeChartTone(level: Double) -> Color {
+        if usesTranslucentChartEmptyTone {
+            if level < 0.25 { return Color.white.opacity(0.24) }
+            if level < 0.50 { return Color.white.opacity(0.44) }
+            if level < 0.75 { return Color.white.opacity(0.68) }
+            return Color.white.opacity(0.92)
+        } else {
+            if level < 0.25 { return Color(white: 0.28) }
+            if level < 0.50 { return Color(white: 0.48) }
+            if level < 0.75 { return Color(white: 0.70) }
+            return Color(white: 0.90)
+        }
     }
+
+    private func costBarColor(_ value: Double?, maximum: Double) -> Color {
+        guard let value, value > 0 else {
+            return usesTranslucentChartEmptyTone ? Color.white.opacity(0.09) : Color(white: 0.14)
+        }
+        return monochromeChartTone(level: value / max(0.001, maximum))
+    }
+
     private func heatColor(_ value: Int64?, maximum: Int64) -> Color {
-        guard let value, value > 0 else { return Color(white: 0.18) }
-        let level = Double(value) / Double(max(1, maximum))
-        if level < 0.25 { return Color(red: 0.02, green: 0.23, blue: 0.40) }
-        if level < 0.5 { return Color(red: 0.02, green: 0.35, blue: 0.61) }
-        if level < 0.75 { return Color(red: 0.02, green: 0.53, blue: 0.92) }
-        return Color(red: 0.39, green: 0.71, blue: 1)
+        guard let value, value > 0 else {
+            return usesTranslucentChartEmptyTone ? Color.white.opacity(0.09) : Color(white: 0.14)
+        }
+        return monochromeChartTone(level: Double(value) / Double(max(1, maximum)))
     }
     private func activityLabel(_ mode: IslandActivityHeatmap.Mode) -> String {
         switch mode {
@@ -831,13 +1952,79 @@ struct IslandUsageBento: View {
     }
 }
 
-private struct IslandResetTicketButtonStyle: ButtonStyle {
+/// Quota progress on the selected Agent’s detail page.
+private struct IslandQuotaProgressBar: View {
+    let percent: Int?
+
+    var body: some View {
+        GeometryReader { proxy in
+            let fraction = CGFloat(min(100, max(0, percent ?? 0))) / 100
+            HStack(spacing: fraction > 0 && fraction < 1 ? 1 : 0) {
+                if fraction > 0 {
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(Color(nsColor: CodexActivityQuotaRingContract.color(for: percent)))
+                        .frame(width: max(0, proxy.size.width * fraction - (fraction < 1 ? 0.5 : 0)))
+                }
+                if fraction < 1 {
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color(white: 0.32))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct IslandUsageTabButtonStyle: ButtonStyle {
+    let selected: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var hovered = false
+
     func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let fill: Color = if reduceTransparency {
+            if selected {
+                Color(white: pressed ? 0.18 : 0.22)
+            } else {
+                Color(white: pressed ? 0.20 : hovered ? 0.17 : 0.09)
+            }
+        } else if selected {
+            .white.opacity(pressed ? 0.18 : 0.22)
+        } else {
+            .white.opacity(pressed ? 0.20 : hovered ? 0.16 : 0.07)
+        }
+        let foreground: Color = (selected || hovered) ? .white : Color(white: 0.74)
+
         configuration.label
-            .contentShape(Rectangle())
-            .scaleEffect(reduceMotion || !configuration.isPressed ? 1 : 0.985)
-            .brightness(configuration.isPressed ? -0.06 : 0)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: configuration.isPressed)
+            .foregroundStyle(foreground)
+            .background(fill, in: Capsule())
+            .overlay {
+                if contrast == .increased {
+                    Capsule()
+                        .strokeBorder(.white.opacity(selected ? 0.50 : 0.26), lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Capsule())
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: pressed)
+            .onHover { hovered = $0 }
+            .onDisappear { hovered = false }
+    }
+}
+
+private struct IslandAccountResetButtonStyle: ButtonStyle {
+    let hovered: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        configuration.label
+            .scaleEffect(reduceMotion || !pressed ? 1 : 0.985)
+            .opacity(pressed ? 0.92 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: pressed)
     }
 }

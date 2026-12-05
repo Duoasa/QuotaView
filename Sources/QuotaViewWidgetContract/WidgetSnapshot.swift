@@ -36,10 +36,12 @@ public enum OpenAIPlanDisplayName {
             return "Go"
         case "plus":
             return "Plus"
-        case "prolite", "pro_lite", "pro_5x":
-            return "Pro 5x"
-        case "pro", "pro_20x":
-            return "Pro 20x"
+        case "prolite", "pro_lite", "pro_5x", "pro100", "pro_100":
+            return "Pro 100"
+        case "pro", "pro_20x", "pro200", "pro_200":
+            return "Pro 200"
+        case "pro500", "pro_500", "promax", "pro_max", "proplus", "pro_plus":
+            return "Pro 500"
         case "team", "self_serve_business_usage_based", "business":
             return "Business"
         case "enterprise_cbp_usage_based", "enterprise":
