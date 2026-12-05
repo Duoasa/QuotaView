@@ -6,7 +6,7 @@
 
 | 对象 | 当前状态 |
 |---|---|
-| 开源源码 | 0.9.9 Build 4（内部 296）为开发构建配置。已发布版本见[版本历史](VERSION_HISTORY.md#当前最新版本)。 |
+| 开源源码 | 0.9.9 Build 4（内部 296）已发布至 GitHub Latest 与 Sparkle。完整证据见[版本历史](VERSION_HISTORY.md#当前最新版本)。 |
 | Build 4 工作区 | `codex/0.9.9-build.4`，基于公开 `main` 的 `09d7dd8`，本次发布使用独立工作区 |
 | 当前开发运行包 | `~/Library/Developer/QuotaView/0.9.9-Build4/DevelopmentRuntime/QuotaView.app`，开发身份 `com.quotaview.development073` |
 | 历史开发工作区 | `/Users/sukduoasa/.codex/worktrees/quotaview-073/widget` |
@@ -18,7 +18,7 @@
 
 ## macOS 0.9.9 Build 4 / 灵动岛与 Agent 用量
 
-开源开发版已接入连续圆角液态玻璃、顶部黑色渐变和深色晕染控制，以及 Agent 用量详情和来源标签。App 和 Widget 的开发签名、版本及 App Group 已核对，已从上方 Build 4 开发包启动。29 项定向冒烟与本地化检查通过。版本公告已由用户定稿。展开灵动岛最多显示四张[任务卡片](docs/specs/task-card-settings.md#macos-开源版-099-build-4)。远程公告的构建筛选、有效期、回执和本地 HTTP 读取已验证，官网入口待发版时上线。发布候选为内部 296，已获准发布 GitHub 与 Sparkle 全量更新。[灵动岛规格](docs/specs/island-expanded-glass.md#099-build-4-开源开发版) · [公告规格](docs/specs/brand-announcement.md#099-build-4-版本公告)
+开源版已发布连续圆角液态玻璃、黑色渐变遮罩、按 Agent 查看额度和两种公告。展开灵动岛最多显示四张顶层任务卡，隐藏的会话继续跟踪。官网公告入口已上线。回滚至 `v0.9.9-build.3`（`7c54abd`）。[发布证据](VERSION_HISTORY.md#macos-099-build-4) · [任务卡片](docs/specs/task-card-settings.md#macos-开源版-099-build-4) · [公告](docs/specs/brand-announcement.md#099-build-4-版本公告)
 
 ## macOS 0.9.9 Build 3 / 正式发布
 
