@@ -2,42 +2,77 @@ import Combine
 import Foundation
 import QuotaViewCore
 
-/// Keep one generation per provider while the page is open. Only build a heatmap
-/// when its mode is displayed; hover and selection reuse the same model.
-final class IslandUsageChartCache: ObservableObject {
-    fileprivate struct Key: Equatable {
-        let activity: [DailyTokenActivity]
-        let lifetimeTokens: Int64?
-        let utcDay: Double
+/// Both charts use UTC days. Normalize to whole seconds before division so an
+/// instant just before midnight cannot round into the following day.
+enum UsageChartUTC {
+    private static let secondsPerDay: Double = 86_400
+
+    static func day(containing date: Date) -> Double {
+        floor(floor(date.timeIntervalSinceReferenceDate) / secondsPerDay)
     }
 
-    final class Models {
-        fileprivate let key: Key
-        private let endingAt: Date
-        private var heatmaps: [IslandActivityHeatmap.Mode: IslandActivityHeatmap] = [:]
-        lazy var cost = EstimatedCostChartModel(activity: key.activity, endingAt: endingAt)
+    static func date(for day: Double) -> Date {
+        Date(timeIntervalSinceReferenceDate: day * secondsPerDay)
+    }
+}
 
-        fileprivate init(key: Key, endingAt: Date) {
-            self.key = key
-            self.endingAt = endingAt
+@MainActor
+final class IslandUsageChartCache: ObservableObject {
+    @MainActor fileprivate final class History {
+        let activity: [DailyTokenActivity]
+        let utcDay: Double
+        let provider: IslandAgentProvider
+
+        init(provider: IslandAgentProvider, activity: [DailyTokenActivity], utcDay: Double) {
+            self.provider = provider
+            self.activity = activity
+            self.utcDay = utcDay
         }
 
+        private var endingAt: Date { UsageChartUTC.date(for: utcDay) }
+        lazy var cost = EstimatedCostChartModel(provider: provider, activity: activity, endingAt: endingAt)
+        lazy var series = IslandActivityHeatmap.Series(activity: activity, utcDay: utcDay)
+        lazy var daily = IslandActivityHeatmap(series: series, mode: .daily)
+        lazy var weekly = IslandActivityHeatmap(series: series, mode: .weekly)
+    }
+
+    @MainActor final class Models {
+        fileprivate let history: History
+        fileprivate let lifetimeTokens: Int64?
+
+        fileprivate init(history: History, lifetimeTokens: Int64?) {
+            self.history = history
+            self.lifetimeTokens = lifetimeTokens
+        }
+
+        var cost: EstimatedCostChartModel { history.cost }
+
+        private lazy var cumulative = IslandActivityHeatmap(
+            series: history.series, mode: .cumulative, lifetimeTokens: lifetimeTokens
+        )
+
         func activity(mode: IslandActivityHeatmap.Mode) -> IslandActivityHeatmap {
-            if let cached = heatmaps[mode] { return cached }
-            let model = IslandActivityHeatmap(activity: key.activity, endingAt: endingAt,
-                                             mode: mode, lifetimeTokens: key.lifetimeTokens)
-            heatmaps[mode] = model
-            return model
+            switch mode {
+            case .daily: history.daily
+            case .weekly: history.weekly
+            case .cumulative: cumulative
+            }
         }
     }
 
     private var generations: [IslandAgentProvider: Models] = [:]
 
     func models(provider: IslandAgentProvider, activity: [DailyTokenActivity], lifetimeTokens: Int64?, endingAt: Date) -> Models {
-        let key = Key(activity: activity, lifetimeTokens: lifetimeTokens,
-                      utcDay: floor(endingAt.timeIntervalSince1970 / 86_400))
-        if let cached = generations[provider], key == cached.key { return cached }
-        let models = Models(key: key, endingAt: endingAt)
+        let utcDay = UsageChartUTC.day(containing: endingAt)
+        let history: History
+        if let previous = generations[provider], previous.history.utcDay == utcDay,
+           previous.history.activity == activity {
+            if previous.lifetimeTokens == lifetimeTokens { return previous }
+            history = previous.history
+        } else {
+            history = History(provider: provider, activity: activity, utcDay: utcDay)
+        }
+        let models = Models(history: history, lifetimeTokens: lifetimeTokens)
         generations[provider] = models
         return models
     }
@@ -69,53 +104,108 @@ struct IslandActivityHeatmap {
         let count = max(1, min(7, Int(ceil(Double(value) / Double(maximum) * 7))))
         return row >= 7 - count
     }
-    init(activity: [DailyTokenActivity], endingAt: Date, mode: Mode, lifetimeTokens: Int64? = nil) {
-        self.mode = mode
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-        let today = calendar.startOfDay(for: endingAt)
-        let weekStart = calendar.date(byAdding: .day, value: -(calendar.component(.weekday, from: today) - 1), to: today)!
-        let start = calendar.date(byAdding: .day, value: -52 * 7, to: weekStart)!
-        var values: [Date: Int64] = [:]
-        for item in activity where item.tokens >= 0 { values[calendar.startOfDay(for: item.date)] = item.tokens }
-        func sum(_ values: [Int64]) -> Int64 {
-            values.reduce(0) { result, value in
-                let added = result.addingReportingOverflow(value)
-                return added.overflow ? Int64.max : added.partialValue
+    /// Shared by the three views of the same year. Weekly totals and monthly
+    /// labels are built only if a chart needs them.
+    fileprivate final class Series {
+        let today: Double
+        let start: Double
+        let values: [Int64?]
+        let hasEarlier: Bool
+        private let activity: [DailyTokenActivity]
+        private let calendar: Calendar
+
+        init(activity: [DailyTokenActivity], utcDay: Double) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+            self.calendar = calendar
+            today = utcDay
+            let weekday = calendar.component(.weekday, from: UsageChartUTC.date(for: utcDay))
+            start = utcDay - Double(weekday - 1 + 52 * 7)
+            var values = [Int64?](repeating: nil, count: 371)
+            var hasEarlier = false
+            for item in activity where item.tokens >= 0 {
+                let day = UsageChartUTC.day(containing: item.date)
+                if day >= start, day <= utcDay {
+                    values[Int(day - start)] = item.tokens
+                } else if day < start {
+                    hasEarlier = true
+                }
             }
+            self.values = values
+            self.hasEarlier = hasEarlier
+            self.activity = activity
         }
-        var daily: [Cell] = []
-        for index in 0..<371 {
-            let date = calendar.date(byAdding: .day, value: index, to: start)!
-            daily.append(.init(date: date, tokens: date > today ? nil : values[date], future: date > today))
+
+        lazy var earlierTotal: Int64 = {
+            guard hasEarlier else { return 0 }
+            var totals: [Double: Int64] = [:]
+            for item in activity where item.tokens >= 0 {
+                let day = UsageChartUTC.day(containing: item.date)
+                if day < start { totals[day] = item.tokens }
+            }
+            return totals.values.reduce(0, addTokens)
+        }()
+
+        lazy var months: [Month] = {
+            var labels: [Month] = []
+            var previousMonth: Int?
+            for column in 0..<53 {
+                let date = UsageChartUTC.date(for: start + Double(column * 7))
+                let month = calendar.component(.month, from: date)
+                if month != previousMonth {
+                    if let last = labels.last, column - last.column < 3 { labels.removeLast() }
+                    labels.append(.init(column: column, date: date))
+                }
+                previousMonth = month
+            }
+            return labels
+        }()
+
+        lazy var weeks: [Cell] = (0..<53).map { column in
+            let first = column * 7
+            var total: Int64?
+            for case let value? in values[first..<(first + 7)] {
+                total = addTokens(total ?? 0, value)
+            }
+            return Cell(date: UsageChartUTC.date(for: start + Double(first)), tokens: total, future: false)
         }
-        if mode == .daily { cells = daily }
-        else {
-            // Carry pre-window usage into the cumulative series; never add daily cumulative values together.
-            let windowTotal = sum(daily.compactMap(\.tokens))
-            let earlier = values.filter { $0.key < start }.map(\.value)
-            var running = lifetimeTokens.map { max(0, $0 - windowTotal) } ?? sum(earlier)
-            var hasData = running > 0 || !earlier.isEmpty
-            cells = (0..<53).map { column in
-                let week = Array(daily[(column * 7)..<(column * 7 + 7)])
-                let known = week.compactMap(\.tokens)
-                let total = sum(known)
-                if !known.isEmpty { hasData = true }
-                running = sum([running, total])
-                return .init(date: week[0].date,
-                    tokens: mode == .weekly ? (known.isEmpty ? nil : total) : (hasData ? running : nil),
-                    future: false)
+
+        lazy var windowTotal = weeks.compactMap(\.tokens).reduce(0, addTokens)
+    }
+
+    init(activity: [DailyTokenActivity], endingAt: Date, mode: Mode, lifetimeTokens: Int64? = nil) {
+        self.init(series: Series(activity: activity, utcDay: UsageChartUTC.day(containing: endingAt)),
+                  mode: mode, lifetimeTokens: lifetimeTokens)
+    }
+
+    fileprivate init(series: Series, mode: Mode, lifetimeTokens: Int64? = nil) {
+        self.mode = mode
+        switch mode {
+        case .daily:
+            cells = series.values.enumerated().map { index, tokens in
+                let day = series.start + Double(index)
+                return Cell(date: UsageChartUTC.date(for: day), tokens: tokens, future: day > series.today)
+            }
+        case .weekly:
+            cells = series.weeks
+        case .cumulative:
+            var running = lifetimeTokens.map { $0 > series.windowTotal ? $0 - series.windowTotal : 0 }
+                ?? series.earlierTotal
+            var known = running > 0 || series.hasEarlier
+            cells = series.weeks.map { week in
+                if let total = week.tokens {
+                    running = Self.addTokens(running, total)
+                    known = true
+                }
+                return Cell(date: week.date, tokens: known ? running : nil, future: false)
             }
         }
         maximum = cells.compactMap(\.tokens).max() ?? 0
-        var labels: [Month] = []
-        for column in 0..<53 {
-            let date = daily[column * 7].date
-            if column == 0 || calendar.component(.month, from: date) != calendar.component(.month, from: daily[(column - 1) * 7].date) {
-                if let last = labels.last, column - last.column < 3 { labels.removeLast() }
-                labels.append(.init(column: column, date: date))
-            }
-        }
-        months = labels
+        months = series.months
+    }
+
+    private static func addTokens(_ left: Int64, _ right: Int64) -> Int64 {
+        let result = left.addingReportingOverflow(right)
+        return result.overflow ? .max : result.partialValue
     }
 }

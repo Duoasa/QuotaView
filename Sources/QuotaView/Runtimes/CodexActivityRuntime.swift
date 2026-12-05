@@ -1383,6 +1383,7 @@ final class CodexActivityRuntime: ObservableObject {
             islandMaterial: preferences.islandMaterial,
             islandGlassAppearance: preferences.islandGlassAppearance,
             islandGlassDegree: preferences.islandGlassDegree,
+            islandGlassTint: preferences.islandGlassTint,
             islandFloatingUsageEnabled: preferences.islandFloatingUsageEnabled,
             backgroundMemorySnapshots: store.backgroundMemorySnapshots,
             followsFocus: preferences.islandFollowsFocus, followsPointer: preferences.islandFollowsPointer, fixedScreenID: preferences.islandFixedScreenID, language: preferences.resolvedLanguage)

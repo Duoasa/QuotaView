@@ -438,6 +438,7 @@ struct CodexMultitaskDisplay: Equatable {
     var expandedWidth = AppPreferences.IslandExpandedWidth.defaultValue
     var islandFloatingUsageEnabled = false
     var islandGlassDegree: Double = AppPreferences.IslandGlassDegree.defaultValue
+    var islandGlassTint: Double = AppPreferences.IslandGlassTint.defaultValue
     var islandMaterial: AppPreferences.IslandMaterial = .liquidGlass
     var islandGlassAppearance: AppPreferences.IslandGlassAppearance = .dark
     var sessionMetadata: [Int: IslandSessionMetadata] = [:]

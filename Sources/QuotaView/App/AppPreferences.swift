@@ -51,19 +51,35 @@ final class AppPreferences: ObservableObject {
             let location: Double
             let opacity: Double
         }
-        static func shadeStops(_ value: Double) -> [ShadeStop] {
-            let blackEnd = 1 - normalized(value)
-            // Leave the lower 30% of the glass region free of black shading.
-            // Keep the eased endpoints so the shorter fade has no hard band.
-            let fadeEnd = blackEnd + (1 - blackEnd) * 0.7
-            return [.init(location: 0, opacity: 1)] + (0...16).map { index in
-                let t = Double(index) / 16
-                let eased = t * t * t * (t * (t * 6 - 15) + 10)
-                return .init(location: blackEnd + (fadeEnd - blackEnd) * t, opacity: 1 - eased)
-            } + [.init(location: 1, opacity: 0)]
+        static func shadeStops(_ value: Double, floorOpacity: Double = 0) -> [ShadeStop] {
+            let d = normalized(value)
+            let floor = IslandGlassTint.normalized(floorOpacity)
+            // u = 0 at max glass (0.8), u = 1 at max black (0.2).
+            let u = (0.8 - d) / 0.6
+            // Span from a tight 6% notch anchor at max glass up to 70% deep black at max black,
+            // always preserving at least a 28% feathered transition band into `floor`.
+            let blackEnd = 0.06 + pow(u, 1.35) * 0.64
+            let fadeEnd = 0.68 + u * 0.30
+            let exponent = 2.0 - u * 0.6
+            let steps = 24
+            return [.init(location: 0, opacity: 1)] + (0...steps).map { index in
+                let t = Double(index) / Double(steps)
+                let smooth = t * t * (3 - 2 * t)
+                let weight = pow(1 - smooth, exponent)
+                let opacity = floor + (1 - floor) * weight
+                return .init(location: blackEnd + (fadeEnd - blackEnd) * t, opacity: opacity)
+            } + [.init(location: 1, opacity: floor)]
         }
-        static func gradientStops(_ value: Double) -> [Gradient.Stop] {
-            shadeStops(value).map { .init(color: .black.opacity($0.opacity), location: $0.location) }
+        static func gradientStops(_ value: Double, floorOpacity: Double = 0) -> [Gradient.Stop] {
+            shadeStops(value, floorOpacity: floorOpacity).map { .init(color: .black.opacity($0.opacity), location: $0.location) }
+        }
+    }
+
+    enum IslandGlassTint {
+        static let range: ClosedRange<Double> = 0.0...0.55
+        static let defaultValue = 0.18
+        static func normalized(_ value: Double) -> Double {
+            value.isFinite ? min(range.upperBound, max(range.lowerBound, value)) : defaultValue
         }
     }
 
@@ -362,6 +378,9 @@ final class AppPreferences: ObservableObject {
 
     @Published var islandGlassDegree: Double {
         didSet { defaults.set(IslandGlassDegree.normalized(islandGlassDegree), forKey: "island.glassDegree") }
+    }
+    @Published var islandGlassTint: Double {
+        didSet { defaults.set(IslandGlassTint.normalized(islandGlassTint), forKey: "island.glassTint") }
     }
     @Published var islandMaterial: IslandMaterial {
         didSet { defaults.set(islandMaterial.rawValue, forKey: "island.material") }
@@ -715,6 +734,7 @@ final class AppPreferences: ObservableObject {
         codexIslandPrivacy = defaults.bool(forKey: "island.privacyMode")
         islandFloatingUsageEnabled = defaults.object(forKey: "island.floatingUsageEnabled") as? Bool ?? true
         islandGlassDegree = IslandGlassDegree.normalized((defaults.object(forKey: "island.glassDegree") as? Double) ?? IslandGlassDegree.defaultValue)
+        islandGlassTint = IslandGlassTint.normalized((defaults.object(forKey: "island.glassTint") as? Double) ?? IslandGlassTint.defaultValue)
         islandMaterial = IslandMaterial(rawValue: defaults.string(forKey: "island.material") ?? "") ?? .liquidGlass
         islandGlassAppearance = IslandGlassAppearance(rawValue: defaults.string(forKey: "island.glassAppearance") ?? "") ?? .dark
         codexIslandExpandedWidth = IslandExpandedWidth.normalized(

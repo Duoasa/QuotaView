@@ -67,15 +67,25 @@ extension SettingsView {
                 if preferences.islandMaterial == .liquidGlass {
                     NativeSettingsDivider()
                     NativeSettingsRow(title: copy.text("玻璃程度", "Glass amount"), symbol: "slider.horizontal.3") {
-                        HStack(spacing: 8) {
-                            Text(copy.text("黑色", "Black"))
-                            Slider(value: $preferences.islandGlassDegree, in: 0.2...0.8)
-                                .accessibilityLabel(copy.text("玻璃程度", "Glass amount"))
-                                .accessibilityValue(copy.text("黑色区域 \(Int(((1 - preferences.islandGlassDegree) * 100).rounded()))%", "Black area \(Int(((1 - preferences.islandGlassDegree) * 100).rounded()))%"))
-                            Text(copy.text("玻璃", "Glass"))
-                        }
-                        .font(.caption).foregroundStyle(.secondary)
-                        .frame(width: SettingsLayoutMetrics.choiceWidth)
+                        SettingsReferenceTickSlider(
+                            value: $preferences.islandGlassDegree,
+                            range: 0.2...0.8,
+                            leadingLabel: copy.text("黑色", "Black"),
+                            trailingLabel: copy.text("玻璃", "Glass"),
+                            accessibilityLabel: copy.text("玻璃程度", "Glass amount"),
+                            accessibilityValue: copy.text("黑色区域 \(Int(((1 - preferences.islandGlassDegree) * 100).rounded()))%", "Black area \(Int(((1 - preferences.islandGlassDegree) * 100).rounded()))%")
+                        )
+                    }
+                    NativeSettingsDivider()
+                    NativeSettingsRow(title: copy.text("深色晕染", "Dark tint"), symbol: "circle.bottomhalf.filled") {
+                        SettingsReferenceTickSlider(
+                            value: $preferences.islandGlassTint,
+                            range: AppPreferences.IslandGlassTint.range,
+                            leadingLabel: copy.text("较浅", "Subtle"),
+                            trailingLabel: copy.text("较深", "Deep"),
+                            accessibilityLabel: copy.text("深色晕染", "Dark tint"),
+                            accessibilityValue: "\(Int((preferences.islandGlassTint / AppPreferences.IslandGlassTint.range.upperBound * 100).rounded()))%"
+                        )
                     }
                 }
                 NativeSettingsDivider()

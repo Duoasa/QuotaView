@@ -366,7 +366,7 @@ enum AntigravityCLI {
                       let period = bucket["window"] as? String, !period.isEmpty else { continue }
                 let reset = (bucket["reset_time"] as? String).flatMap {
                     clock.date(from: $0) ?? (try? Date($0, strategy: .iso8601.time(includingFractionalSeconds: true)))
-                }
+                }.flatMap { $0.timeIntervalSince1970 > 0 ? $0 : nil }
                 let title = family + " " + (period == "5h" ? "5-hour" : period)
                 windows.append(.init(title: title, remaining: Int((fraction.doubleValue * 100).rounded()), resetsAt: reset))
             }

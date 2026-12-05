@@ -99,10 +99,14 @@ final class AppBehaviorTests: XCTestCase {
     }
 
     @MainActor
-    func testIslandGlassShadeLeavesClearFooterAcrossSliderRange() {
+    func testIslandGlassShadeLeavesClearFooterAcrossSliderRange() throws {
         for level in [0.2, 0.45, 0.8] {
+            let u = (0.8 - level) / 0.6
+            let expectedBlackEnd = 0.06 + pow(u, 1.35) * 0.64
+            let expectedFadeEnd = 0.68 + u * 0.30
+            let expectedMid = pow(0.5, 2.0 - u * 0.6)
             let stops = AppPreferences.IslandGlassDegree.shadeStops(level)
-            XCTAssertEqual(stops[1].location, 1 - level, accuracy: 0.00001)
+            XCTAssertEqual(stops[1].location, expectedBlackEnd, accuracy: 0.00001)
             XCTAssertEqual(stops.first?.opacity, 1)
             XCTAssertEqual(stops.last?.location, 1)
             XCTAssertEqual(stops.last?.opacity, 0)
@@ -110,15 +114,24 @@ final class AppBehaviorTests: XCTestCase {
                 XCTAssertLessThan(left.location, right.location)
                 XCTAssertGreaterThanOrEqual(left.opacity, right.opacity)
             }
-            XCTAssertGreaterThan(stops[2].opacity, 0.99)
+            XCTAssertGreaterThan(stops[2].opacity, 0.98)
             XCTAssertEqual(stops[stops.count - 2].opacity, 0)
-            XCTAssertEqual(stops[stops.count - 2].location, 1 - level * 0.3, accuracy: 0.00001)
-            XCTAssertLessThan(stops[stops.count - 3].opacity, 0.01)
-            XCTAssertEqual(stops[9].opacity, 0.5, accuracy: 0.00001)
+            XCTAssertEqual(stops[stops.count - 2].location, expectedFadeEnd, accuracy: 0.00001)
+            XCTAssertLessThan(stops[stops.count - 3].opacity, 0.02)
+            XCTAssertEqual(stops[13].opacity, expectedMid, accuracy: 0.00001)
+
+            let tinted = AppPreferences.IslandGlassDegree.shadeStops(level, floorOpacity: 0.2)
+            XCTAssertEqual(tinted.first?.opacity, 1)
+            let footer = try XCTUnwrap(tinted.last)
+            XCTAssertEqual(footer.opacity, 0.2, accuracy: 0.00001)
+            XCTAssertEqual(tinted[13].opacity, 0.2 + 0.8 * expectedMid, accuracy: 0.00001)
         }
         XCTAssertEqual(AppPreferences.IslandGlassDegree.normalized(-1), 0.2)
         XCTAssertEqual(AppPreferences.IslandGlassDegree.normalized(2), 0.8)
         XCTAssertEqual(AppPreferences.IslandGlassDegree.normalized(.nan), 0.45)
+        XCTAssertEqual(AppPreferences.IslandGlassTint.normalized(-1), 0.0)
+        XCTAssertEqual(AppPreferences.IslandGlassTint.normalized(2), 0.55)
+        XCTAssertEqual(AppPreferences.IslandGlassTint.normalized(.nan), 0.18)
     }
 
     func testFloatingQuotaPeriodsUseDurationInsteadOfPrimaryPosition() {

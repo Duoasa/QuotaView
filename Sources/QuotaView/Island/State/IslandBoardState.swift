@@ -100,7 +100,7 @@ final class IslandBoardState: ObservableObject {
     var onOpenSettings: (() -> Void)?
     @Published private(set) var isRefreshingUsage = false
     func refreshUsage() async {
-        guard !isRefreshingUsage, let onRefreshUsage else { return }
+        guard !isRefreshingUsage, let onRefreshUsage, !showsUsage || usageProvider != nil else { return }
         isRefreshingUsage = true
         defer { isRefreshingUsage = false }
         await onRefreshUsage()
@@ -108,12 +108,14 @@ final class IslandBoardState: ObservableObject {
     @Published private(set) var showsUsage = false
     @Published private(set) var usageHeight: CGFloat = 500
     @Published private(set) var showsReset = false
-    /// Usage page source; Claude Code applies only while its usage exists.
-    @Published var usageProvider: IslandAgentProvider = .codex
-    var effectiveUsageProvider: IslandAgentProvider {
-        if display?.agentQuotas[usageProvider] != nil { return usageProvider }
-        if usageProvider == .antigravity, display?.antigravityUsage != nil { return .antigravity }
-        return usageProvider == .claudeCode && display?.claudeUsage != nil ? .claudeCode : .codex
+    @Published var usageProvider: IslandAgentProvider?
+    var needsResetPage: Bool {
+        showsReset || resetTransitionInFlight || usageProvider == .codex || usageProvider == .claudeCode
+    }
+    var effectiveUsageProvider: IslandAgentProvider { usageProvider ?? .codex }
+    private var availableUsageProviders: [IslandAgentProvider] {
+        guard let display else { return [.codex] }
+        return display.usageOptions.providers(claude: display.claudeUsage, antigravity: display.antigravityUsage, external: display.agentQuotas)
     }
     @Published private(set) var resetHeight: CGFloat = 434
     @Published private(set) var resetTransitionInFlight = false
@@ -137,7 +139,8 @@ final class IslandBoardState: ObservableObject {
         if showsReset { onChange?() }
     }
     func openReset() {
-        guard showsUsage, !showsReset, [.codex, .claudeCode].contains(effectiveUsageProvider) else { return }
+        guard showsUsage, !showsReset, display?.privacyMode != true,
+              usageProvider == .codex || usageProvider == .claudeCode else { return }
         cancelAutomaticPreview(); showsReset = true; beginResetTransition()
     }
     func closeReset() {
@@ -179,6 +182,7 @@ final class IslandBoardState: ObservableObject {
         if showsUsage { onChange?() }
     }
     func openUsage() {
+        if !showsUsage { usageProvider = availableUsageProviders.first }
         claimManualPresentation(); showsUsage = true
         if compact { presentation = .preview }
         onChange?()
@@ -209,7 +213,23 @@ final class IslandBoardState: ObservableObject {
             return (visualState, first.renderState.statusTitle, matching.count)
         }
     }
-    var visibleTasks: [CodexMultitaskRenderTask] { attentionOnly ? tasks.filter(Self.needsAttention) : tasks }
+    private static let maximumTaskCards = 4
+    var visibleTasks: [CodexMultitaskRenderTask] {
+        let candidates = attentionOnly ? tasks.filter(Self.needsAttention) : tasks
+        guard candidates.count > Self.maximumTaskCards else { return candidates }
+
+        // Keep the open detail and actionable requests reachable even under load.
+        // Break ties in the existing board order and keep that order on screen.
+        var ids = Set<Int>()
+        if let detailID, candidates.contains(where: { $0.id == detailID }) { ids.insert(detailID) }
+        for priority in [Self.needsAttention, Self.isRunning, { _ in true }] {
+            for task in candidates {
+                if ids.count == Self.maximumTaskCards { break }
+                if priority(task) { ids.insert(task.id) }
+            }
+        }
+        return candidates.filter { ids.contains($0.id) }
+    }
     var detail: CodexMultitaskRenderTask? { guard let detailID else { return nil }; return visibleTasks.first { $0.id == detailID } }
     var approval: (task: CodexMultitaskRenderTask, request: IslandConfirmation)? {
         guard !showsUsage, let detail, let request = detailData(for: detail).confirmation else { return nil }
@@ -247,7 +267,7 @@ final class IslandBoardState: ObservableObject {
     func rowHeight(_ task: CodexMultitaskRenderTask) -> CGFloat { measuredCardHeight(display?.sessionMetadata[task.id], width: rowWidth) }
     var rowHeights: [Int: CGFloat] { Dictionary(uniqueKeysWithValues: visibleTasks.map { ($0.id, rowHeight($0)) }) }
     var listHeight: CGFloat {
-        let rows = visibleTasks.isEmpty ? IslandBoardLayout.rowPitch : visibleTasks.prefix(4).reduce(0) { $0 + rowHeight($1) + IslandBoardLayout.rowSpacing }
+        let rows = visibleTasks.isEmpty ? IslandBoardLayout.rowPitch : visibleTasks.reduce(0) { $0 + rowHeight($1) + IslandBoardLayout.rowSpacing }
         let detail = inlineDetail == nil ? 0 : detailHeight + IslandBoardLayout.rowSpacing
         return min(rows + detail + IslandBoardLayout.listVerticalInset * 2 - IslandBoardLayout.rowSpacing, max(60, availableIslandHeight - headerHeight - IslandBoardLayout.footerHeight))
     }
@@ -262,7 +282,6 @@ final class IslandBoardState: ObservableObject {
     }
     var showsScrollRail: Bool {
         guard approval == nil else { return false }
-        if visibleTasks.count > 4 { return true }
         let width = expandedWidth - IslandBoardLayout.listInset * 2
         let rows = visibleTasks.reduce(CGFloat(0)) { $0 + measuredCardHeight(display?.sessionMetadata[$1.id], width: width) + IslandBoardLayout.rowSpacing }
         let detail = inlineDetail == nil ? 0 : unrailedDetailHeight + IslandBoardLayout.rowSpacing
@@ -484,7 +503,17 @@ final class IslandBoardState: ObservableObject {
             previous?.taskDetails.values.compactMap { $0.confirmation?.id } ?? [])
         var automaticSelection: Int?
         // Repeated source/clock snapshots must not invalidate both hosting trees.
-        if display != value { display = value }
+        if display != value {
+            display = value
+            if showsUsage {
+                let sources = availableUsageProviders
+                if usageProvider.map(sources.contains) != true {
+                    if showsReset || resetTransitionInFlight { clearResetPresentation() }
+                    if usageProvider != sources.first { usageProvider = sources.first }
+                }
+                if value.privacyMode && (showsReset || resetTransitionInFlight) { clearResetPresentation() }
+            }
+        }
         // Changing this preference only dismisses content opened by an automatic event.
         // A manually opened request, usage page or pinned island keeps its presentation.
         if !value.automaticPopupEnabled && automaticallyPresented {

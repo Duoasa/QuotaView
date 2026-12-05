@@ -4653,5 +4653,210 @@
     "ja": "状態不明 · 再試行",
     "ko": "상태 확인 불가 · 재시도",
     "es": "Estado no disponible · Reintentar"
+  },
+  "A new look for the island": {
+    "ja": "アイランドのデザインを刷新",
+    "ko": "아일랜드 디자인 개편",
+    "es": "Nuevo diseño de la isla"
+  },
+  "The island’s Liquid Glass panel now renders light and shadow more smoothly. The redesigned quota view makes it easier to see how much quota is left and when it resets.": {
+    "ja": "Liquid Glass パネルの描画方式を刷新し、光と影の移り変わりがより自然になりました。利用枠の画面も一新し、残りの利用枠とリセット時刻がひと目で分かります。",
+    "ko": "Liquid Glass 패널에 새로운 렌더링 방식을 적용해 빛과 그림자가 더 자연스럽게 이어집니다. 할당량 화면도 새로 디자인해 남은 할당량과 초기화 시간을 한눈에 확인할 수 있습니다.",
+    "es": "El panel Liquid Glass de la isla ahora muestra transiciones más suaves entre luces y sombras. La nueva vista de cuotas permite ver de un vistazo cuánto queda y cuándo se restablece."
+  },
+  "Agent usage details": {
+    "ja": "エージェント別の使用状況",
+    "ko": "에이전트별 사용량",
+    "es": "Detalles de uso por agente"
+  },
+  "Click the island’s quota summary to open the first source. Use the tabs to view each agent’s quotas, balance, or usage charts.": {
+    "ja": "アイランドの残り枠をクリックすると最初のデータソースが開きます。上部のタブでエージェントを切り替え、利用枠、残高、使用状況のグラフを確認できます。",
+    "ko": "아일랜드의 할당량 요약을 클릭하면 첫 번째 소스가 열립니다. 탭을 전환하여 각 에이전트의 할당량, 잔액 또는 사용량 차트를 확인하세요.",
+    "es": "Haz clic en el resumen de cuota de la isla para abrir la primera fuente. Usa las pestañas para ver las cuotas, el saldo o los gráficos de uso de cada agente."
+  },
+  "In-app announcements": {
+    "ja": "アプリ内のお知らせ",
+    "ko": "앱 내 공지",
+    "es": "Avisos en la aplicación"
+  },
+  "QuotaView checks for announcements while running. Revisit active messages in Settings → About → Updates & announcements.": {
+    "ja": "QuotaView は起動中に公式サイトのお知らせを確認します。有効なお知らせは「設定 → このアプリについて → 更新とお知らせ」から再度確認できます。",
+    "ko": "QuotaView가 실행 중에 공지를 확인합니다. 설정 → 정보 → 업데이트 및 공지에서 유효한 메시지를 다시 볼 수 있습니다.",
+    "es": "QuotaView comprueba si hay avisos mientras está en ejecución. Consulta los mensajes vigentes en Ajustes → Acerca de → Actualizaciones y avisos."
+  },
+  "Gemini 5h": {
+    "ja": "Gemini 5時間",
+    "ko": "Gemini 5시간",
+    "es": "Gemini 5h"
+  },
+  "Gemini Weekly": {
+    "ja": "Gemini 週間",
+    "ko": "Gemini 주간",
+    "es": "Gemini semanal"
+  },
+  "Claude/GPT 5h": {
+    "ja": "Claude/GPT 5時間",
+    "ko": "Claude/GPT 5시간",
+    "es": "Claude/GPT 5h"
+  },
+  "Claude/GPT Weekly": {
+    "ja": "Claude/GPT 週間",
+    "ko": "Claude/GPT 주간",
+    "es": "Claude/GPT semanal"
+  },
+  "Monthly": {
+    "ja": "月間",
+    "ko": "월간",
+    "es": "Mensual"
+  },
+  "Requests": {
+    "ja": "リクエスト枠",
+    "ko": "요청 한도",
+    "es": "Solicitudes"
+  },
+  "Plan": {
+    "ja": "プラン枠",
+    "ko": "플랜 한도",
+    "es": "Plan"
+  },
+  "Personal": {
+    "ja": "個人",
+    "ko": "개인",
+    "es": "Personal"
+  },
+  "Gemini 5-hour": {
+    "ja": "Gemini 5時間枠",
+    "ko": "Gemini 5시간 한도",
+    "es": "Gemini 5 horas"
+  },
+  "Claude/GPT 5-hour": {
+    "ja": "Claude/GPT 5時間枠",
+    "ko": "Claude/GPT 5시간 한도",
+    "es": "Claude/GPT 5 horas"
+  },
+  "Daily quota": {
+    "ja": "1日の使用枠",
+    "ko": "일간 한도",
+    "es": "Cuota diaria"
+  },
+  "Monthly quota": {
+    "ja": "月間の使用枠",
+    "ko": "월간 한도",
+    "es": "Cuota mensual"
+  },
+  "Personal limit": {
+    "ja": "個人上限",
+    "ko": "개인 한도",
+    "es": "Límite personal"
+  },
+  "Resets {{0}}": {
+    "ja": "{{0}} にリセット",
+    "ko": "{{0}}에 재설정",
+    "es": "Se restablece {{0}}"
+  },
+  "Resets {{0}}m": {
+    "ja": "{{0}}分後にリセット",
+    "ko": "{{0}}분 후 초기화",
+    "es": "Reinicia en {{0}}m"
+  },
+  "Resets {{0}}d {{1}}h": {
+    "ja": "{{0}}日{{1}}時間後にリセット",
+    "ko": "{{0}}일 {{1}}시간 후 초기화",
+    "es": "Reinicia en {{0}}d {{1}}h"
+  },
+  "Resets {{0}}d": {
+    "ja": "{{0}}日後にリセット",
+    "ko": "{{0}}일 후 초기화",
+    "es": "Reinicia en {{0}}d"
+  },
+  "Resets {{0}}h": {
+    "ja": "{{0}}時間後にリセット",
+    "ko": "{{0}}시간 후 초기화",
+    "es": "Reinicia en {{0}}h"
+  },
+  "No quota sources": {
+    "ja": "利用枠ソースがありません",
+    "ko": "할당량 소스 없음",
+    "es": "Sin fuentes de cuota"
+  },
+  "Turn off in Settings.": {
+    "ja": "設定からオフにできます。",
+    "ko": "설정에서 끌 수 있습니다.",
+    "es": "Desactívalo en Ajustes."
+  },
+  "Refresh to retry.": {
+    "ja": "更新して再試行してください。",
+    "ko": "새로고침하여 다시 시도하세요.",
+    "es": "Actualiza para reintentar."
+  },
+  "Quota unavailable": {
+    "ja": "枠情報を取得できません",
+    "ko": "할당량 사용 불가",
+    "es": "Cuota no disponible"
+  },
+  "Check Agent integration settings.": {
+    "ja": "Agent 連携の設定を確認してください。",
+    "ko": "Agent 연동 설정을 확인하세요.",
+    "es": "Revisa los ajustes de integración de Agent."
+  },
+  "Previous data": {
+    "ja": "前回のデータ",
+    "ko": "이전 데이터",
+    "es": "Datos anteriores"
+  },
+  "Spark Weekly": {
+    "ja": "Spark 週間",
+    "ko": "Spark 주간",
+    "es": "Spark semanal"
+  },
+  "Credits": {
+    "ja": "クレジット",
+    "ko": "크레딧",
+    "es": "Créditos"
+  },
+  "Copy": {
+    "ja": "コピー",
+    "ko": "복사",
+    "es": "Copiar"
+  },
+  "30 days": {
+    "ja": "30日間",
+    "ko": "30일",
+    "es": "30 días"
+  },
+  "Latest": {
+    "ja": "直近",
+    "ko": "최근",
+    "es": "Último"
+  },
+  "Estimated": {
+    "ja": "推定値",
+    "ko": "추정치",
+    "es": "Estimado"
+  },
+  "Estimated using the average Gemini 4 Neon input and output price of {{0}} per million tokens.": {
+    "ja": "Gemini 4 Neon の入力と出力の平均単価（100 万トークンあたり {{0}}）による推定です。",
+    "ko": "Gemini 4 Neon의 입력과 출력 평균 단가인 100만 토큰당 {{0}}로 추정합니다.",
+    "es": "Estimación basada en el precio medio de entrada y salida de Gemini 4 Neon de {{0}} por millón de tokens."
+  },
+  "Latest tokens": {
+    "ja": "直近トークン",
+    "ko": "최근 토큰",
+    "es": "Tokens recientes"
+  },
+  "Dark tint": {
+    "ja": "ダークティント",
+    "ko": "어두운 틴트",
+    "es": "Tinte oscuro"
+  },
+  "Subtle": {
+    "ja": "弱",
+    "ko": "연하게",
+    "es": "Suave"
+  },
+  "Deep": {
+    "ja": "強",
+    "ko": "진하게",
+    "es": "Intenso"
   }
 }

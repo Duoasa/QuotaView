@@ -202,13 +202,16 @@ public struct ClaudeCodeAccountProfile: Equatable, Sendable {
                      cachedRateLimits: limits, extraUsagePercent: extraPercent)
     }
 
-    /// Mirrors Claude Code's own subscription names.
+    /// Mirrors Claude Code's current public subscription names.
     public static func planName(organizationType: String?, rateLimitTier: String?) -> String? {
-        switch organizationType {
+        let tier = rateLimitTier?.lowercased()
+        switch organizationType?.lowercased() {
+        case "claude_free", "free": return "Claude Free"
         case "claude_pro": return "Claude Pro"
+        case "claude_ultra": return "Claude Ultra"
         case "claude_max":
-            if rateLimitTier?.contains("20x") == true { return "Claude Max 20x" }
-            if rateLimitTier?.contains("5x") == true { return "Claude Max 5x" }
+            // Anthropic renamed Max 20x → Ultra and simplified Max 5x → Max.
+            if tier?.contains("20x") == true || tier?.contains("ultra") == true { return "Claude Ultra" }
             return "Claude Max"
         case "claude_team": return "Claude Team"
         case "claude_enterprise": return "Claude Enterprise"

@@ -26,4 +26,50 @@ final class BrandAnnouncementTests: XCTestCase {
         XCTAssertNotEqual(BrandAnnouncementCampaign(id: "first", releaseBuilds: []).storageKey,
                           BrandAnnouncementCampaign(id: "second", releaseBuilds: []).storageKey)
     }
+
+    func testBuild4KeepsVersionNoticeFirstAndProvidesAgentDetails() throws {
+        let content = AnnouncementContent.current(copy: AppCopy(language: .simplifiedChinese))
+        let first = try XCTUnwrap(content.sections.first?.items.first)
+        XCTAssertEqual(first.id, "open-source-and-website")
+        XCTAssertEqual(first.body, "0.9.9 是 QuotaView 的最后一个开源版本，项目官网即将上线。")
+        XCTAssertEqual(content.sections.dropFirst().flatMap { $0.items.map(\.id) },
+                       ["island-glass", "agent-usage", "remote-announcements"])
+        XCTAssertTrue(BrandAnnouncementCampaign.current.shouldPresent(build: "296", acknowledged: ["295"]))
+    }
+
+    func testRemoteDeliveryChecksVersionTimeLanguageAndReceipts() throws {
+        let data = Data(#"""
+        {"schemaVersion":1,"announcements":[
+          {"id":"first","minBuild":296,"maxBuild":296,"startsAt":"2026-12-06T00:00:00Z","expiresAt":"2026-12-07T00:00:00Z",
+           "translations":{"zh-Hans":{"title":"通知","body":"正文"},"en":{"title":"Notice","body":"Body"}}},
+          {"id":"second","translations":{"en":{"title":"Second","body":"Body"}}}
+        ]}
+        """#.utf8)
+        let feed = try RemoteAnnouncementFeed.decode(data)
+        let start = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-06T00:00:00Z"))
+        func next(_ build: Int, _ date: Date, _ seen: Set<String> = []) -> RemoteAnnouncementFeed.Message? {
+            feed.nextUnread(build: build, now: date, language: "zh-Hans", seen: seen)
+        }
+        XCTAssertEqual(next(296, start)?.localized("zh-Hans")?.title, "通知")
+        XCTAssertEqual(next(296, start)?.localized("ja")?.title, "Notice")
+        XCTAssertEqual(next(296, start, ["first"])?.id, "second")
+        XCTAssertNil(next(296, start, ["first", "second"]))
+        XCTAssertEqual(next(295, start)?.id, "second")
+        XCTAssertEqual(next(297, start)?.id, "second")
+        XCTAssertEqual(next(296, start.addingTimeInterval(-1))?.id, "second")
+        XCTAssertEqual(next(296, start.addingTimeInterval(86400))?.id, "second")
+        XCTAssertEqual(feed.active(build: 296, now: start, language: "en").count, 2)
+    }
+
+    func testEmptyWithdrawnAndMalformedFeeds() throws {
+        let empty = try RemoteAnnouncementFeed.decode(Data(#"{"schemaVersion":1,"announcements":[]}"#.utf8))
+        XCTAssertNil(empty.nextUnread(build: 296, now: Date(), language: "en", seen: []))
+        let message = #"{"id":"repeat","translations":{}}"#
+        for json in [
+            #"{"schemaVersion":2,"announcements":[]}"#,
+            "{\"schemaVersion\":1,\"announcements\":[\(message),\(message)]}",
+            "<html>not a feed</html>"
+        ] { XCTAssertThrowsError(try RemoteAnnouncementFeed.decode(Data(json.utf8))) }
+        XCTAssertThrowsError(try RemoteAnnouncementFeed.decode(Data(repeating: 0, count: RemoteAnnouncementFeed.byteLimit + 1)))
+    }
 }

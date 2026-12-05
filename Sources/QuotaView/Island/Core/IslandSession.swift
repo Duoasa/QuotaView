@@ -91,6 +91,7 @@ final class IslandSession {
     private var expandedWidth = AppPreferences.IslandExpandedWidth.defaultValue
     private var islandFloatingUsageEnabled = true
     private var islandGlassDegree = AppPreferences.IslandGlassDegree.defaultValue
+    private var islandGlassTint = AppPreferences.IslandGlassTint.defaultValue
     private var islandMaterial: AppPreferences.IslandMaterial = .liquidGlass
     private var islandGlassAppearance: AppPreferences.IslandGlassAppearance = .dark
     private var progressEffect: AppPreferences.CodexActivityProgressEffect = .dropField
@@ -144,7 +145,7 @@ final class IslandSession {
             })
         }
     }
-    func update(english: Bool, remaining: Int?, enabled: Bool, privacy: Bool, weeklyRemaining: Int? = nil, quotaResetsAt: Date? = nil, usageSnapshot: CurrentCodexPresentation? = nil, usageState: IslandUsagePresentation.State = .loading, usageOptions: IslandUsageOptions = .init(), cardOptions: IslandTaskCardOptions = .init(), progressEffect: AppPreferences.CodexActivityProgressEffect = .dropField, automaticPopupEnabled: Bool = true, automaticPopupDuration: Int = AppPreferences.CodexActivityAutomaticPopupTiming.defaultDuration, expandedWidth: Double = AppPreferences.IslandExpandedWidth.defaultValue, islandMaterial: AppPreferences.IslandMaterial = .liquidGlass, islandGlassAppearance: AppPreferences.IslandGlassAppearance = .dark, islandGlassDegree: Double = AppPreferences.IslandGlassDegree.defaultValue, islandFloatingUsageEnabled: Bool = true, backgroundMemorySnapshots: [CodexActivitySnapshot] = [], followsFocus: Bool = false, followsPointer: Bool = false, fixedScreenID: String = "", language: AppPreferences.Language? = nil) {
+    func update(english: Bool, remaining: Int?, enabled: Bool, privacy: Bool, weeklyRemaining: Int? = nil, quotaResetsAt: Date? = nil, usageSnapshot: CurrentCodexPresentation? = nil, usageState: IslandUsagePresentation.State = .loading, usageOptions: IslandUsageOptions = .init(), cardOptions: IslandTaskCardOptions = .init(), progressEffect: AppPreferences.CodexActivityProgressEffect = .dropField, automaticPopupEnabled: Bool = true, automaticPopupDuration: Int = AppPreferences.CodexActivityAutomaticPopupTiming.defaultDuration, expandedWidth: Double = AppPreferences.IslandExpandedWidth.defaultValue, islandMaterial: AppPreferences.IslandMaterial = .liquidGlass, islandGlassAppearance: AppPreferences.IslandGlassAppearance = .dark, islandGlassDegree: Double = AppPreferences.IslandGlassDegree.defaultValue, islandGlassTint: Double = AppPreferences.IslandGlassTint.defaultValue, islandFloatingUsageEnabled: Bool = true, backgroundMemorySnapshots: [CodexActivitySnapshot] = [], followsFocus: Bool = false, followsPointer: Bool = false, fixedScreenID: String = "", language: AppPreferences.Language? = nil) {
         self.followsFocus = followsFocus
         if self.followsPointer != followsPointer { pointerDwell.reset() }
         self.followsPointer = followsPointer
@@ -157,6 +158,7 @@ final class IslandSession {
         self.expandedWidth = AppPreferences.IslandExpandedWidth.normalized(expandedWidth)
         self.islandFloatingUsageEnabled = islandFloatingUsageEnabled
         self.islandGlassDegree = islandGlassDegree
+        self.islandGlassTint = AppPreferences.IslandGlassTint.normalized(islandGlassTint)
         self.islandMaterial = islandMaterial
         self.islandGlassAppearance = islandGlassAppearance
         self.progressEffect = progressEffect
@@ -243,6 +245,7 @@ final class IslandSession {
         display.expandedWidth = expandedWidth
         display.islandFloatingUsageEnabled = islandFloatingUsageEnabled
         display.islandGlassDegree = islandGlassDegree
+        display.islandGlassTint = islandGlassTint
         display.islandMaterial = islandMaterial
         display.islandGlassAppearance = islandGlassAppearance
         display.effect = progressEffect
