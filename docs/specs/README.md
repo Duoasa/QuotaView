@@ -2,7 +2,7 @@
 
 ## 0.9.9 Build 4 / 灵动岛、用量与公告
 
-[玻璃外壳与 Agent 用量页](island-expanded-glass.md#099-build-4-开源开发版)已接入本地开发版，视觉与交互待用户验收。[首次启动与远程公告](brand-announcement.md#099-build-4-版本公告)采用用户定稿。展开灵动岛最多显示四张[任务卡片](task-card-settings.md#macos-开源版-099-build-4)。
+[玻璃外壳与 Agent 额度页](island-expanded-glass.md#099-build-4-开源开发版)、[四张任务卡](task-card-settings.md#macos-开源版-099-build-4)及[首次启动与远程公告](brand-announcement.md#099-build-4-版本公告)已随 macOS 开源版发布。[渠道验证与回滚](../../VERSION_HISTORY.md#macos-099-build-4)
 
 ## macOS 0.9.9 Build 3 / 正式发布
 

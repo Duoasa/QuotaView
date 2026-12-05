@@ -6,8 +6,23 @@
 
 | 平台 | 稳定版 | 回滚入口 |
 |---|---|---|
-| macOS | [0.9.9 Build 3](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.3)，内部 295，2026-11-29 发布（UTC） | [0.9.9 Build 2](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.2)，内部 284 |
+| macOS | [0.9.9 Build 4](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.4)，内部 296，2026-12-05 发布（UTC） | [0.9.9 Build 3](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.3)，内部 295 |
 | Windows | [0.8.3-win.13](https://github.com/Duoasa/QuotaView/releases/tag/v0.8.3-win.13)，使用独立签名 appcast | [Windows 首个正式版与回滚记录](docs/archive/2026-11-26/VERSION_HISTORY.md#windows-083-win首个正式版--windows-回滚基线) |
+
+### macOS 0.9.9 Build 4
+
+| 项目 | 发布证据 |
+|---|---|
+| 版本 | [0.9.9 Build 4](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.4)，内部 296，2026-12-05 发布（UTC） |
+| 源码 | 标签 `v0.9.9-build.4` 指向 `3026498ddfc404f344706ac4a9536c4482397349`。[发布 PR #170](https://github.com/Duoasa/QuotaView/pull/170) 合并至 `b1d0a4c1c953f4f2168a4cebeb41b24ffe01784a`。已核对 321 个冻结构建输入 |
+| 资产 | [QuotaView-v0.9.9-build.4.zip](https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.4/QuotaView-v0.9.9-build.4.zip)，34,940,564 字节，SHA-256 `73b51dd92a698eb4a7747f3b6fe4247a4cc3fb416de1fa6a568e5abba9385fdf`。公开回下载逐字节一致 |
+| 测试 | 隔离 XCTest 915 项，11 项按条件跳过，0 项失败。44 项原生问答契约通过。[PR CI](https://github.com/Duoasa/QuotaView/actions/runs/47518341830) · [main CI](https://github.com/Duoasa/QuotaView/actions/runs/47518911007) |
+| 兼容性 | macOS 14+。App、Widget、Core、Hook 与 Sparkle 均含 arm64 和 x86_64。解压包隔离启动 15 秒并核对动态库加载路径 |
+| 签名与公证 | Developer ID 团队 `BUUH229D5Q`，Apple 公证 `2e4c981f-f13a-49f8-947d-8bbedae6b168` 已接受。公开包通过签名、Staple、Gatekeeper 和 EdDSA 检查 |
+| 更新渠道 | GitHub Latest 与 [Sparkle 全量更新](https://duoasa.github.io/QuotaView/appcast.xml) 已发布。线上序列为 296 / 295 / 284。使用正式 Build 3 实测选中 296，Build 4 查询返回已是最新版 |
+| 更新源 | Build 3 和 Build 4 的内置公钥均已核验线上 Feed 和 ZIP。Feed SHA-256 `d51adc5d45c0750f70d354e3abea873b73ba5e7849c184209b853c858e6c347f`。[Pages 部署](https://github.com/Duoasa/QuotaView/actions/runs/47519574441)，提交 `b010beada5191e50209ce188c85686fcba2e56be` |
+| ZIP EdDSA | `wod5Dk8Qev39sqLirt/yLm3L+qHsUll+EMJvk1Dzste8d46woJQNes+4b2ni1rU3cgt53mw0kOKCggEyGzjmBg==` |
+| 回滚 | [0.9.9 Build 3](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.3)，内部 295，提交 `7c54abd0ed511dd7f39c1738db631b3c760ad303`。已回下载核对原 ZIP |
 
 ### macOS 0.9.9 Build 3
 
