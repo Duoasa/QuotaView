@@ -173,7 +173,7 @@
 <li>Build 4 更新灵动岛的液态玻璃渲染，重新设计各 Agent 的额度页，并支持应用内公告。</li>
 <li>Build 3 修复旧偏好下的 DSH 审批，支持从灵动岛确认并发送 Codex 前台单题。审批和问答面板跟随灵动岛的展开宽度。</li>
 <li>Build 2 将 Antigravity 子任务归入父卡，并在 Claude Code 后续工具事件中保留子任务的角色名。</li>
-<li>0.9.9 是 QuotaView 的最后一个开源版本。</li>
+<li>macOS 开源版继续独立维护，官网目前默认下载 0.9.9 Build 4。</li>
 <li>卡片同步 Antigravity 当前步骤，Antigravity 与 Claude Code 的多步骤计划可映射到进度条。</li>
 <li>在灵动岛处理支持的单题和审批，也可返回对应的终端会话。</li>
 <li>直接查询七个平台的额度或余额，并在设置中管理 11 个 Agent 的连接。</li>
