@@ -62,6 +62,10 @@ if [[ ! -f "${release_archive}" ]]; then
     exit 2
 fi
 
+if [[ -f "${appcast_path}" ]]; then
+    python3 "${script_dir}/validate-appcast-channel.py" open-source "${appcast_path}"
+fi
+
 # Check the actual archive before accessing the signing key. A development
 # bundle with the right version number must never become a stable update.
 verification_dir="$(mktemp -d "/tmp/quotaview-appcast-check.XXXXXX")"
@@ -167,6 +171,8 @@ mkdir -p "${generation_dir}"
     --maximum-deltas 0 \
     -o "${appcast_path}" \
     "${generation_dir}"
+
+python3 "${script_dir}/validate-appcast-channel.py" open-source "${appcast_path}"
 
 "${sign_update_tool}" \
     --account "${sparkle_key_account}" \

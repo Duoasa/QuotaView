@@ -9,6 +9,20 @@
 开发最新版及待验收项：[Handoff](../../HANDOFF.md)。
 产物检查：[验证规则](VALIDATION.md#发布与产物)。
 
+## 同仓分发渠道
+
+公开仓托管开源版源码和各渠道的 GitHub Release 资产。macOS 正式版从私有源码构建，发布时在公开仓的提交上创建渠道 tag，只上传已验收的安装包和发布说明。
+
+| 渠道 | GitHub Release tag | 客户端更新源 | 应用内公告 |
+| --- | --- | --- | --- |
+| macOS 开源版 | `vX.Y.Z-build.N`（兼容历史 tag） | [原 Sparkle feed](https://duoasa.github.io/QuotaView/appcast.xml) | [官网 macOS 公告](https://quotaview.app/announcements/macos.json) |
+| macOS 正式版 | `macos-official-vX.Y.Z-build.N` | [正式版 Sparkle feed](https://duoasa.github.io/QuotaView/updates/macos-official/appcast.xml) | [正式版公告](https://duoasa.github.io/QuotaView/updates/macos-official/announcements.json) |
+| Windows | `vX.Y.Z-win.N` | [Windows appcast](../../Windows/updates/appcast.xml) | 由 Windows 线维护 |
+
+正式版的两个文件位于 `gh-pages:updates/macos-official/`。更新期内客户端只读取所属渠道。正式版公告格式使用 `schemaVersion: 1`、`channel: "macos-official"` 和 `announcements` 数组。空数组表示当前没有公告。首发前，已签名的正式版 appcast 含零个更新条目。
+
+正式版安装包命名为 `QuotaView-macos-official-vX.Y.Z-build.N.zip`，仅存放在相应 Release 的 Assets。维护渠道时从该渠道现有的 feed 生成下一版，保留不可变签名资产。回滚时恢复此前已验签的本渠道 feed，或单独撤回本渠道的公告。以精确 tag 和资产 URL 验证官网跳转。1.0 验收前官网默认下载开源版，正式版发包时显式使用 `--latest=false`，官网切换另行确认。
+
 ## 开发与发布边界
 
 2026-10-05 用户最新要求：后续常规开发复用既有开发版，以源码迭代、代码
