@@ -9,6 +9,7 @@
 | 开源源码 | 0.9.9 Build 4（内部 296）已发布至 GitHub Latest 与 Sparkle。完整证据见[版本历史](VERSION_HISTORY.md#当前最新版本)。 |
 | Build 4 工作区 | `codex/0.9.9-build.4`，基于公开 `main` 的 `09d7dd8`，本次发布使用独立工作区 |
 | 当前开发运行包 | `~/Library/Developer/QuotaView/0.9.9-Build4/DevelopmentRuntime/QuotaView.app`，开发身份 `com.quotaview.development073` |
+| 当前开源源码 | 0.9.9 Build 5（内部 297）。合并源码与发布安装包分别进行。 |
 | 历史开发工作区 | `/Users/sukduoasa/.codex/worktrees/quotaview-073/widget` |
 | 历史重构分支 | `codex/macos-architecture`，Build 33/34 源码基线 `e49e139` |
 | 当时的开发版 | 0.9.9 Build 13（内部 294），`com.quotaview.development073` |

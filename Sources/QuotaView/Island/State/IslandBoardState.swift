@@ -122,9 +122,10 @@ final class IslandBoardState: ObservableObject {
     @Published private(set) var resetTransitionSerial: UInt64 = 0
     private var resetTransitionStartTimeout: DispatchWorkItem?
     var resetWidth: CGFloat { min(max(378, geometry.cameraWidth + 200), maximumExpandedWidth) }
+    private(set) var leadingQuota: IslandLeadingQuota?
     let floatingUsageClock = IslandFloatingUsageClock()
     var showsFloatingUsage: Bool {
-        display?.islandFloatingUsageEnabled == true && display?.privacyMode != true
+        display?.islandFloatingUsageEnabled == true && leadingQuota != nil
     }
     var availableIslandHeight: CGFloat { max(0, geometry.maximumExpandedHeight - (showsFloatingUsage ? 44 : 0)) }
     var maximumPageHeight: CGFloat { max(IslandChromeMetrics.footerHeight + 10, availableIslandHeight - headerHeight) }
@@ -482,12 +483,15 @@ final class IslandBoardState: ObservableObject {
         guard let tokens = display?.totalTokens else { return "Token —" }
         return text("会话累计 ", "Session total ") + CodexActivityTokenUsageFormatter.string(for: tokens) + " tokens"
     }
-    var quotaPercent: String {
-        display?.remainingPercent.map { "\(min(100, max(0, $0)))%" } ?? "—"
-    }
-    var quota: String {
-        let countdown = AppCopy(language: language).quotaCountdown(until: display?.quotaResetsAt, now: Date())
-        return quotaPercent + " · " + countdown
+    func quotaSummary(includesReset: Bool) -> String {
+        if let balance = leadingQuota?.balance { return balance }
+        guard let period = leadingQuota?.summary else { return "—" }
+        let percent = period.remaining.map { "\($0)%" }
+        if let reset = period.resetsAt, includesReset || percent == nil {
+            let countdown = AppCopy(language: language).quotaCountdown(until: reset, now: Date())
+            return percent.map { "\($0) · \(countdown)" } ?? countdown
+        }
+        return percent ?? "—"
     }
 
     func update(_ incoming: CodexMultitaskDisplay, reduceMotion: Bool, now: Date = Date()) {
@@ -505,6 +509,7 @@ final class IslandBoardState: ObservableObject {
         // Repeated source/clock snapshots must not invalidate both hosting trees.
         if display != value {
             display = value
+            leadingQuota = IslandLeadingQuota(display: value, copy: AppCopy(language: language))
             if showsUsage {
                 let sources = availableUsageProviders
                 if usageProvider.map(sources.contains) != true {

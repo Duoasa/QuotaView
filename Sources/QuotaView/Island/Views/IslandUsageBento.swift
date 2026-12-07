@@ -1512,8 +1512,8 @@ struct IslandUsageBento: View {
             }
         } else if showsClaude, let claude = claudeUsage {
             quotaRow(spacing: 20) {
-                claudeQuotaCard(claude.fiveHour, title: IslandUsageQuotaLabels.title(minutes: 300, copy: copy, compact: true), state: claude.quotaState, heroSize: 24, showsUsed: true)
-                claudeQuotaCard(claude.sevenDay, title: IslandUsageQuotaLabels.title(minutes: 10_080, copy: copy, compact: true), state: claude.quotaState, heroSize: 24, showsUsed: true)
+                claudeQuotaCard(claude.fiveHour, sampledAt: claude.fiveHourSampledAt, title: IslandUsageQuotaLabels.title(minutes: 300, copy: copy, compact: true), state: claude.quotaState, heroSize: 24, showsUsed: true)
+                claudeQuotaCard(claude.sevenDay, sampledAt: claude.sevenDaySampledAt, title: IslandUsageQuotaLabels.title(minutes: 10_080, copy: copy, compact: true), state: claude.quotaState, heroSize: 24, showsUsed: true)
             }
         } else if let windows = current?.quotaWindows, !windows.isEmpty {
             let multi = windows.count > 1
@@ -1604,18 +1604,23 @@ struct IslandUsageBento: View {
                             heroSize: heroSize, showsUsed: compact)
     }
     /// Unknown Claude windows keep the block and say why the value is missing.
-    private func claudeQuotaCard(_ window: CodexQuotaWindowPresentation?, title: String,
+    private func claudeQuotaCard(_ window: CodexQuotaWindowPresentation?, sampledAt: Date?, title: String,
                                  state: IslandClaudeUsage.QuotaState, heroSize: CGFloat = 24, showsUsed: Bool = false) -> some View {
         let status: String
         let help: String?
         switch (window, state) {
-        case (.some(let window), _): status = quotaCountdown(window.resetsAt); help = nil
+        case (.some(let window), _):
+            if let reset = window.resetsAt { status = quotaCountdown(reset) }
+            else if let sampledAt { status = text("更新于 ", "Updated ") + sampledAt.formatted(date: .omitted, time: .shortened) }
+            else { status = "—" }
+            help = nil
         case (nil, .off):
             status = text("未开启", "Off")
             help = text("在设置 › 连接 › Claude Code 中开启“读取官方用量窗口”。", "Turn on “Read official usage windows” in Settings › Connections › Claude Code.")
         case (nil, _):
-            status = text("等待刷新", "Waiting")
-            help = text("Claude Code 刷新状态栏后显示。", "Appears after Claude Code refreshes its status line.")
+            status = sampledAt.map { text("上次记录 ", "Last sample ") + $0.formatted(date: .abbreviated, time: .shortened) }
+                ?? text("等待额度数据", "Awaiting quota data")
+            help = text("打开 Claude Desktop 的用量面板，或在 Claude Code 终端会话中查看用量。", "Open usage in Claude Desktop or check usage in a Claude Code terminal session.")
         }
         return quotaContent(title: title, percent: window?.remainingPercent, status: status, heroSize: heroSize, showsUsed: showsUsed)
             .help(help ?? "")

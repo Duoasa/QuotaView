@@ -123,7 +123,7 @@ enum IslandUsageQuotaLabels {
         }
     }
 
-    private static func familyKey(for title: String) -> String {
+    static func familyKey(for title: String) -> String {
         for suffix in [" 5-hour", " weekly", " monthly"] where title.lowercased().hasSuffix(suffix) {
             return String(title.dropLast(suffix.count))
         }
@@ -142,6 +142,76 @@ enum IslandUsageQuotaLabels {
         usage?.didCheckAccount == true
             ? copy.text("实时额度暂不可用", "Live quota unavailable")
             : copy.text("等待数据", "Waiting for data")
+    }
+}
+
+/// The header and floating capsule share the first enabled quota source in Agent settings.
+struct IslandLeadingQuota: Equatable {
+    struct Period: Equatable {
+        let title: String
+        let remaining: Int?
+        let resetsAt: Date?
+
+        init(_ title: String, _ remaining: Int?, _ resetsAt: Date?) {
+            self.title = title
+            self.remaining = remaining.map { min(100, max(0, $0)) }
+            self.resetsAt = resetsAt.flatMap { $0.timeIntervalSince1970 > 0 ? $0 : nil }
+        }
+    }
+
+    let provider: IslandAgentProvider
+    var periods: [Period] = []
+    var balance: String?
+    var summary: Period? { periods.first { $0.remaining != nil } ?? periods.first { $0.resetsAt != nil } }
+    var showsRing: Bool { provider != .dsh && balance == nil }
+
+    init?(display: CodexMultitaskDisplay, copy: AppCopy) {
+        guard !display.privacyMode, let provider = display.usageOptions.providers(claude: display.claudeUsage,
+            antigravity: display.antigravityUsage, external: display.agentQuotas).first else { return nil }
+        self.provider = provider
+        func title(_ minutes: Int?) -> String { IslandUsageQuotaLabels.title(minutes: minutes, copy: copy, compact: true) }
+        switch provider {
+        case .codex:
+            guard let snapshot = display.usageSnapshot else {
+                if display.usageState.isCurrent || display.usageState == .loading {
+                    periods = [Period(title(nil), display.remainingPercent, display.quotaResetsAt)]
+                }
+                return
+            }
+            guard display.usageState.isCurrent else { return }
+            if snapshot.quotaWindows.isEmpty {
+                periods = [Period(title(snapshot.windowDurationMinutes), snapshot.remainingPercent, snapshot.resetsAt)]
+            } else {
+                let standard = IslandFloatingQuotaPeriods.windows(snapshot.quotaWindows)
+                if standard.contains(where: { $0 != nil }) {
+                    periods = standard.map { Period(title($0?.windowDurationMinutes ?? 10_080), $0?.remainingPercent, $0?.resetsAt) }
+                } else {
+                    periods = snapshot.quotaWindows.prefix(2).map { Period(title($0.windowDurationMinutes), $0.remainingPercent, $0.resetsAt) }
+                }
+            }
+        case .claudeCode:
+            let claude = display.claudeUsage
+            periods = [Period(title(300), claude?.fiveHour?.remainingPercent, claude?.fiveHour?.resetsAt),
+                       Period(title(10_080), claude?.sevenDay?.remainingPercent, claude?.sevenDay?.resetsAt)]
+        case .antigravity:
+            let gemini = (display.antigravityUsage?.account?.windows ?? []).filter {
+                $0.title.split(whereSeparator: { $0.isWhitespace || $0 == "-" }).first?.lowercased() == "gemini"
+            }
+            let ordered = IslandUsageQuotaLabels.orderedAccountWindows(gemini)
+            guard let first = ordered.first else { return }
+            let family = IslandUsageQuotaLabels.familyKey(for: first.title)
+            periods = ordered.prefix { IslandUsageQuotaLabels.familyKey(for: $0.title) == family }.prefix(2).map {
+                let cadence = $0.title.dropFirst(family.count).trimmingCharacters(in: .whitespaces)
+                let label = cadence.isEmpty ? title(nil) : IslandUsageQuotaLabels.accountTitle(cadence, copy: copy, compact: true)
+                return Period(label, $0.remaining, $0.resetsAt)
+            }
+        default:
+            guard let report = display.agentQuotas[provider]?.report else { return }
+            if let value = report.balance?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty { balance = value }
+            periods = report.windows.prefix(2).map {
+                Period(IslandUsageQuotaLabels.accountTitle($0.title, copy: copy, compact: true), $0.remaining, $0.resetsAt)
+            }
+        }
     }
 }
 

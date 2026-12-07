@@ -139,7 +139,7 @@ final class ClaudeCodeSupportTests: XCTestCase {
     func testRateLimitSnapshotDecodesWindowsAndResetTimes() throws {
         let data = line(["capturedAt": 1_791_000_000, "rate_limits": [
             "five_hour": ["used_percentage": 12.4, "resets_at": 1_791_003_600],
-            "seven_day": ["used_percentage": 140, "resets_at": "2026-10-10T00:00:00Z"]
+            "seven_day": ["used_percentage": 100, "resets_at": "2026-10-10T00:00:00Z"]
         ]])
         let limits = try XCTUnwrap(ClaudeCodeRateLimits.decode(snapshot: data))
         XCTAssertEqual(limits.fiveHour?.remainingPercent, 88)
@@ -155,6 +155,99 @@ final class ClaudeCodeSupportTests: XCTestCase {
         XCTAssertNil(presentation.presentation.sparkQuota)
         XCTAssertNil(presentation.presentation.availableResetCredits)
         XCTAssertNil(ClaudeCodeRuntime.presentation(rateLimits: nil, usage: nil))
+    }
+
+    func testDesktopSelectsEachWindowForTheMatchingOrganization() throws {
+        let now = Date(timeIntervalSince1970: 100)
+        let data = line(["version": 2, "samples": [
+            ["org": "A", "t": 99_000, "u": ["fh": 0, "sd": NSNull()]],
+            ["org": "B", "t": 100_000, "u": ["fh": 86, "sd": 99]],
+            ["org": "A", "t": 98_000, "u": ["fh": 15, "sd": 100]],
+            ["org": "A", "t": 100_000, "u": ["fh": true, "sd": -1]],
+            ["org": "A", "t": 101_000, "u": ["fh": 99]]
+        ]])
+        let reports = ClaudeDesktopQuotaHistory.decode(data, organizationID: "a", now: now)
+        let view = try XCTUnwrap(ClaudeCodeRuntime.presentation(rateLimits: nil, usage: nil, desktop: reports, now: now))
+        XCTAssertEqual(view.fiveHour?.remainingPercent, 100)
+        XCTAssertEqual(view.sevenDay?.remainingPercent, 0)
+        XCTAssertEqual(view.fiveHourSampledAt, Date(timeIntervalSince1970: 99))
+        XCTAssertEqual(view.sevenDaySampledAt, Date(timeIntervalSince1970: 98))
+        XCTAssertNil(view.sevenDay?.resetsAt)
+        XCTAssertTrue(ClaudeDesktopQuotaHistory.decode(data, organizationID: nil, now: now).isEmpty)
+        XCTAssertTrue(ClaudeDesktopQuotaHistory.decode(data, organizationID: "C", now: now).isEmpty)
+        XCTAssertTrue(ClaudeDesktopQuotaHistory.decode(Data("{".utf8), organizationID: nil, now: now).isEmpty)
+    }
+
+    func testDesktopSkipsAnotherSignedInAccountEvenInTheSameOrg() throws {
+        let url = temporary.appendingPathComponent("plan-usage-history.json")
+        let config = temporary.appendingPathComponent("config.json")
+        try line(["lastKnownAccountUuid": "ACCOUNT-A"]).write(to: config)
+        try line(["samples": [["org": "team", "t": 10_000, "u": ["fh": 0]]]]).write(to: url)
+        XCTAssertTrue(ClaudeDesktopQuotaHistory.read(from: url, organizationID: "team", accountID: "account-b").isEmpty)
+        XCTAssertEqual(ClaudeDesktopQuotaHistory.read(from: url, organizationID: "team", accountID: "account-a").first?.fiveHour?.remainingPercent, 100)
+    }
+
+    func testDesktopPercentAndConfirmedResetMergeWithinTheSameWindow() throws {
+        let now = Date(timeIntervalSince1970: 10_000)
+        let profile = try XCTUnwrap(ClaudeCodeAccountProfile.decode(line([
+            "oauthAccount": ["organizationUuid": "org-a", "accountUuid": "user-a"],
+            "cachedUsageUtilization": ["accountUuid": "user-a", "fetchedAtMs": 9_910_000, "utilization": [
+                "five_hour": ["utilization": 12, "resets_at": 10_500], "seven_day": ["utilization": 56]
+            ]]
+        ])))
+        let official = ClaudeCodeRateLimits(fiveHour: .init(usedPercent: 12, resetsAt: now.addingTimeInterval(500)),
+                                            sevenDay: .init(usedPercent: 56, resetsAt: nil), capturedAt: now.addingTimeInterval(-90))
+        let history = ClaudeDesktopQuotaHistory.decode(line(["samples": [
+            ["org": "org-a", "t": 9_950_000, "u": ["fh": 23]]
+        ]]), organizationID: profile.organizationID, now: now)
+        let view = try XCTUnwrap(ClaudeCodeRuntime.presentation(rateLimits: official, usage: nil, profile: profile, desktop: history, now: now))
+        XCTAssertEqual(view.fiveHour?.remainingPercent, 77)
+        XCTAssertEqual(view.fiveHour?.resetsAt, now.addingTimeInterval(500))
+        XCTAssertEqual(view.sevenDay?.remainingPercent, 44)
+        let later = try XCTUnwrap(ClaudeCodeRuntime.presentation(rateLimits: official, usage: nil, profile: profile, desktop: history,
+                                                                  now: now.addingTimeInterval(501)))
+        XCTAssertNil(later.fiveHour)
+        XCTAssertEqual(later.sevenDay?.remainingPercent, 44)
+        let unscoped = try XCTUnwrap(ClaudeCodeRuntime.presentation(rateLimits: official, usage: nil, desktop: history, now: now))
+        XCTAssertNil(unscoped.fiveHour?.resetsAt)
+        XCTAssertNil(unscoped.sevenDay)
+    }
+
+    func testInvalidCLIValuesFallBackPerWindowAndNeverTurnIntoAQuota() throws {
+        let now = Date(timeIntervalSince1970: 20_000)
+        for invalid: Any in [true as Any, 120, -1] {
+            let windows = ["five_hour": ["utilization": invalid], "seven_day": ["utilization": 0]]
+            let snapshot = try XCTUnwrap(ClaudeCodeRateLimits.decode(snapshot: line(["capturedAt": 19_999, "rate_limits": windows])))
+            XCTAssertNil(snapshot.fiveHour)
+            XCTAssertEqual(snapshot.sevenDay?.remainingPercent, 100)
+            let profile = try XCTUnwrap(ClaudeCodeAccountProfile.decode(line([
+                "oauthAccount": ["organizationUuid": "a", "accountUuid": "user-a"],
+                "cachedUsageUtilization": ["accountUuid": "user-a", "fetchedAtMs": 19_999_000, "utilization": windows]
+            ])))
+            XCTAssertNil(profile.cachedRateLimits?.fiveHour)
+            let history = ClaudeDesktopQuotaHistory.decode(line(["samples": [["org": "a", "t": 19_995_000, "u": ["fh": 23]]]]),
+                                                          organizationID: "a", now: now)
+            let view = try XCTUnwrap(ClaudeCodeRuntime.presentation(rateLimits: snapshot, usage: nil, profile: profile, desktop: history, now: now))
+            XCTAssertEqual(view.fiveHour?.remainingPercent, 77)
+            XCTAssertEqual(view.sevenDay?.remainingPercent, 100)
+        }
+    }
+
+    func testStaleDesktopSampleKeepsItsDateAndAllowsAFreshOfficialWindow() throws {
+        let now = Date(timeIntervalSince1970: 20_000)
+        let observed = now.addingTimeInterval(-ClaudeDesktopQuotaHistory.freshness)
+        let history = ClaudeDesktopQuotaHistory.decode(line(["samples": [
+            ["org": "A", "t": observed.timeIntervalSince1970 * 1000, "u": ["fh": 23, "sd": 40]]
+        ]]), organizationID: nil, now: now)
+        let view = try XCTUnwrap(ClaudeCodeRuntime.presentation(rateLimits: nil, usage: nil, desktop: history, now: now))
+        XCTAssertEqual(view.quotaState, .waiting)
+        XCTAssertTrue(view.presentation.quotaWindows.isEmpty)
+        XCTAssertEqual(view.fiveHourSampledAt, observed)
+        XCTAssertEqual(view.presentation.lastUpdatedAt, observed)
+        let official = ClaudeCodeRateLimits(fiveHour: .init(usedPercent: 50, resetsAt: now.addingTimeInterval(30)),
+                                            sevenDay: nil, capturedAt: observed.addingTimeInterval(-30))
+        let fallback = try XCTUnwrap(ClaudeCodeRuntime.presentation(rateLimits: official, usage: nil, desktop: history, now: now))
+        XCTAssertEqual(fallback.fiveHour?.remainingPercent, 50)
     }
 
     func testModelPricedDailyCostIsNotReplacedByGenericEstimate() {
@@ -435,6 +528,7 @@ final class ClaudeCodeSupportTests: XCTestCase {
 extension ClaudeCodeSupportTests {
     @MainActor
     private func runtimeFixture(
+        usageRefreshInterval: TimeInterval = 120,
         transcriptReader: @escaping @Sendable (ClaudeCodeTranscriptTail, Bool) -> ClaudeCodeTranscriptBatch = {
             ClaudeCodeTranscriptBatch.read($0, backfilling: $1)
         }
@@ -453,6 +547,7 @@ extension ClaudeCodeSupportTests {
             supportDirectory: temporary.appendingPathComponent("support"), helperURL: helper, environment: [:])
         let island = IslandSession()
         let runtime = ClaudeCodeRuntime(preferences: preferences, island: island, defaults: defaults, installer: installer,
+            desktopHistoryURL: temporary.appendingPathComponent("plan-usage-history.json"), usageRefreshInterval: usageRefreshInterval,
             transcriptReader: transcriptReader)
         addTeardownBlock {
             await MainActor.run { runtime.stop(); island.stop() }
@@ -469,6 +564,107 @@ extension ClaudeCodeSupportTests {
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         XCTAssertTrue(condition(), "Claude runtime did not reach the expected state")
+    }
+
+    @MainActor
+    func testDesktopOnlyRuntimeRefreshesWithoutCLIOrStatusLine() async throws {
+        let (prefs, runtime, installer, _, island) = try runtimeFixture()
+        prefs.claudeCodeStatusLineEnabled = true
+        let url = temporary.appendingPathComponent("plan-usage-history.json")
+        func saveSample(_ usage: [String: Int]) throws {
+            try line(["version": 2, "samples": [
+                ["t": Int(Date().timeIntervalSince1970 * 1000) - 1, "org": "desktop-only", "u": usage]
+            ]]).write(to: url, options: .atomic)
+        }
+        try saveSample(["fh": 23, "sd": 0])
+        runtime.start()
+        try await waitForRuntime { island.claudeUsage?.fiveHour?.remainingPercent == 77 }
+        XCTAssertEqual(island.claudeUsage?.sevenDay?.remainingPercent, 100)
+        XCTAssertEqual(island.claudeUsage?.quotaState, .available)
+        XCTAssertNil(island.claudeUsage?.fiveHour?.resetsAt)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installer.statusLineSnapshotURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installer.globalConfigURL.path))
+        try saveSample(["sd": 85])
+        runtime.refreshUsage()
+        try await waitForRuntime { island.claudeUsage?.sevenDay?.remainingPercent == 15 }
+        XCTAssertNil(island.claudeUsage?.fiveHour)
+        try Data("{".utf8).write(to: url, options: .atomic)
+        runtime.refreshUsage()
+        try await waitForRuntime { island.claudeUsage?.quotaState == .waiting }
+        try saveSample(["fh": 100])
+        runtime.refreshUsage()
+        try await waitForRuntime { island.claudeUsage?.fiveHour?.remainingPercent == 0 }
+        prefs.claudeCodeStatusLineEnabled = false
+        try await waitForRuntime { island.claudeUsage?.quotaState == .off }
+        XCTAssertNil(island.claudeUsage?.fiveHour)
+    }
+
+    @MainActor
+    func testColdRestartAfterAccountSwitchCannotBorrowOldWindowsOrReset() async throws {
+        let (prefs, runtime, installer, _, island) = try runtimeFixture()
+        prefs.claudeCodeStatusLineEnabled = true
+        let fm = FileManager.default
+        try fm.createDirectory(at: installer.configurationDirectory, withIntermediateDirectories: true)
+        try fm.createDirectory(at: installer.statusLineSnapshotURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        func login(_ id: String) throws {
+            try line(["oauthAccount": ["accountUuid": id, "organizationUuid": "org-" + id]]).write(to: installer.globalConfigURL, options: .atomic)
+        }
+        try login("a")
+        runtime.start()
+        try await waitForRuntime { runtime.profile?.accountID == "a" && runtime.status == .awaitingEvent }
+        let stamp = Date().timeIntervalSince1970
+        let snapshot = line(["capturedAt": stamp, "rate_limits": [
+            "five_hour": ["used_percentage": 7, "resets_at": stamp + 3600],
+            "seven_day": ["used_percentage": 64, "resets_at": stamp + 7200]
+        ]])
+        try snapshot.write(to: installer.statusLineSnapshotURL, options: .atomic)
+        runtime.refreshUsage()
+        try await waitForRuntime { island.claudeUsage?.sevenDay?.remainingPercent == 36 }
+        runtime.stop()
+        try login("b")
+        let desktop = temporary.appendingPathComponent("plan-usage-history.json")
+        try line(["samples": [["org": "org-b", "t": stamp * 1000, "u": ["fh": 23]]]]).write(to: desktop)
+        runtime.start()
+        try await waitForRuntime { runtime.profile?.accountID == "b" && island.claudeUsage?.fiveHour?.remainingPercent == 77 }
+        XCTAssertNil(runtime.rateLimits)
+        XCTAssertNil(island.claudeUsage?.sevenDay)
+        XCTAssertNil(island.claudeUsage?.fiveHour?.resetsAt)
+
+        // Even a late, unidentified terminal report cannot supplement B's Desktop samples.
+        let late = Date().timeIntervalSince1970
+        try line(["capturedAt": late, "rate_limits": ["seven_day": ["used_percentage": 64]]])
+            .write(to: installer.statusLineSnapshotURL, options: .atomic)
+        runtime.refreshUsage()
+        try await waitForRuntime { runtime.rateLimits?.sevenDay?.remainingPercent == 36 }
+        XCTAssertEqual(island.claudeUsage?.fiveHour?.remainingPercent, 77)
+        XCTAssertNil(island.claudeUsage?.sevenDay)
+    }
+
+    @MainActor
+    func testDesktopRefreshWorksWhileTaskBridgeCannotListen() async throws {
+        let (prefs, runtime, _, socket, island) = try runtimeFixture(usageRefreshInterval: 0.2)
+        prefs.claudeCodeStatusLineEnabled = true
+        let blocker = ClaudeCodeBridge(socketURL: socket, authenticationToken: "fixture")
+        try blocker.start(onMessage: { _ in }, onDisconnect: { _ in })
+        defer { blocker.stop() }
+        let desktop = temporary.appendingPathComponent("plan-usage-history.json")
+        func write(_ used: Int) throws {
+            try line(["samples": [["org": "a", "t": Date().timeIntervalSince1970 * 1000, "u": ["fh": used]]]])
+                .write(to: desktop, options: .atomic)
+        }
+        try write(23)
+        runtime.start()
+        try await waitForRuntime { island.claudeUsage?.fiveHour?.remainingPercent == 77 }
+        guard case .failed = runtime.status else { return XCTFail("Expected the task bridge to be unavailable") }
+        try write(50)
+        try await waitForRuntime { island.claudeUsage?.fiveHour?.remainingPercent == 50 }
+        try write(60)
+        runtime.retry()
+        try await waitForRuntime { island.claudeUsage?.fiveHour?.remainingPercent == 40 }
+        prefs.claudeCodeStatusLineEnabled = false
+        try await waitForRuntime { island.claudeUsage?.quotaState == .off }
+        prefs.claudeCodeStatusLineEnabled = true
+        try await waitForRuntime { island.claudeUsage?.fiveHour?.remainingPercent == 40 }
     }
 
     @MainActor
@@ -770,7 +966,8 @@ extension ClaudeCodeSupportTests {
             configurationDirectory: temporary.appendingPathComponent("claude"), supportDirectory: temporary.appendingPathComponent("support"),
             helperURL: helper, environment: [:])
         let island = IslandSession()
-        let runtime = ClaudeCodeRuntime(preferences: preferences, island: island, defaults: defaults, installer: installer)
+        let runtime = ClaudeCodeRuntime(preferences: preferences, island: island, defaults: defaults, installer: installer,
+            desktopHistoryURL: temporary.appendingPathComponent("plan-usage-history.json"))
         runtime.start()
         defer { runtime.stop(); island.stop(); unlink(socket.path + ".lock") }
 

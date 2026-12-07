@@ -358,7 +358,7 @@ struct AgentIntegrationSettings<Details: View>: View {
         NativeSettingsDivider()
         NativeSettingsRow(title: copy.text("任务", "Tasks"), subtitle: taskConnection(provider).label(copy)) { EmptyView() }
         NativeSettingsDivider()
-        NativeSettingsRow(title: copy.text("额度", "Quota"), subtitle: quotaConnectionText(quotaConnection(provider), copy: copy)) { EmptyView() }
+        NativeSettingsRow(title: copy.text("额度", "Quota"), subtitle: quotaStatusText(provider)) { EmptyView() }
     }
 
     private func interactionBinding(_ provider: IslandAgentProvider) -> Binding<Bool>? {
@@ -524,6 +524,17 @@ struct AgentIntegrationSettings<Details: View>: View {
         }
     }
 
+    private func quotaStatusText(_ provider: IslandAgentProvider) -> String {
+        let state = quotaConnection(provider)
+        if provider == .claudeCode, state == .unavailable, let usage = codex.liveIsland.claudeUsage {
+            if let date = [usage.fiveHourSampledAt, usage.sevenDaySampledAt].compactMap({ $0 }).max() {
+                return copy.text("上次记录 ", "Last sample ") + date.formatted(date: .abbreviated, time: .shortened)
+            }
+            return copy.text("尚未收到 Claude 额度数据", "No Claude quota data received yet")
+        }
+        return quotaConnectionText(state, copy: copy)
+    }
+
     private func quotaConnection(_ provider: IslandAgentProvider) -> AgentQuotaStore.ConnectionState {
         guard !preferences.codexIslandPrivacy else { return .disabled }
         switch provider {
@@ -537,7 +548,8 @@ struct AgentIntegrationSettings<Details: View>: View {
             switch codex.liveIsland.claudeUsage?.quotaState {
             case .available: return .ready
             case .off: return .disabled
-            default: return .checking
+            case .waiting: return .unavailable
+            case nil: return .checking
             }
         case .antigravity:
             guard let usage = codex.liveIsland.antigravityUsage, usage.didCheckAccount else { return .checking }
@@ -589,7 +601,7 @@ struct AgentIntegrationSettings<Details: View>: View {
         }
         let quota = quotaConnection(provider)
         var description = task.label(copy)
-        if quota != .disabled { description += " · " + quotaConnectionText(quota, copy: copy) }
+        if quota != .disabled { description += " · " + quotaStatusText(provider) }
         if provider == .codex && codex.canConfigureSharedAnswers && !codex.desktopIgnoresDaemonPreference
             && codex.answerLaunchState == .failed && codex.nativeConnectionState != .connected {
             description += " · " + copy.text("共享启动未完成。请检查 Codex 桌面版后重试。", "Shared launch did not finish. Check the Codex desktop app and retry.")

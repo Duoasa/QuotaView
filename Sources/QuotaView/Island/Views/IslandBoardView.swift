@@ -242,14 +242,16 @@ struct IslandBoardView: View {
     }
     private var quotaSummary: some View {
         HStack(spacing: 6) {
-            IslandQuotaRing(remainingPercent: state.display?.remainingPercent).fixedSize()
-            Text(state.quota).font(IslandChromeMetrics.font).monospacedDigit().foregroundStyle(.white)
+            if state.leadingQuota?.showsRing == true {
+                IslandQuotaRing(remainingPercent: state.leadingQuota?.summary?.remaining).fixedSize()
+            }
+            Text(state.quotaSummary(includesReset: true)).font(IslandChromeMetrics.font).monospacedDigit().foregroundStyle(.white)
                 .lineLimit(1).truncationMode(.tail)
-        }.help(state.quota)
+        }.help(state.quotaSummary(includesReset: true))
     }
     private var compactQuotaPercent: some View {
-        Text(state.quotaPercent).font(IslandChromeMetrics.font).monospacedDigit().foregroundStyle(.white)
-            .lineLimit(1).help(state.quotaPercent)
+        Text(state.quotaSummary(includesReset: false)).font(IslandChromeMetrics.font).monospacedDigit().foregroundStyle(.white)
+            .lineLimit(1).help(state.quotaSummary(includesReset: false))
     }
     @ViewBuilder private var compactLeading: some View {
         if state.showsCompactQuota { compactQuotaPercent }
@@ -317,7 +319,7 @@ struct IslandBoardView: View {
                 .contentShape(Rectangle())
         }.buttonStyle(.plain)
             .accessibilityHint(state.text("悬停或点击展开会话详情", "Hover or click to expand session details"))
-            .accessibilityLabel("\(state.summary), \(state.showsCompactQuota ? state.quotaPercent : state.quota)")
+            .accessibilityLabel("\(state.summary), \(state.quotaSummary(includesReset: !state.showsCompactQuota))")
             .accessibilityValue(state.attentionCount > 0
                 ? state.text("待确认", "Awaiting confirmation") : "")
     }

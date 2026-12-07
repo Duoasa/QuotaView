@@ -1,4 +1,29 @@
 {
+  "Last sample ": {
+    "ja": "最終記録 ",
+    "ko": "마지막 기록 ",
+    "es": "Última muestra "
+  },
+  "Awaiting quota data": {
+    "ja": "使用量データ待ち",
+    "ko": "한도 데이터 대기 중",
+    "es": "Esperando datos de cuota"
+  },
+  "Open usage in Claude Desktop or check usage in a Claude Code terminal session.": {
+    "ja": "Claude Desktop の使用状況画面を開くか、Claude Code のターミナルで使用状況を確認してください。",
+    "ko": "Claude Desktop의 사용량 패널을 열거나 Claude Code 터미널에서 사용량을 확인하세요.",
+    "es": "Abre el panel de uso de Claude Desktop o consulta el uso en una sesión de terminal de Claude Code."
+  },
+  "No Claude quota data received yet": {
+    "ja": "Claude の使用量データはまだ届いていません",
+    "ko": "아직 Claude 한도 데이터가 없습니다",
+    "es": "Aún no se han recibido datos de cuota de Claude"
+  },
+  "Reads 5-hour and weekly usage from Claude Desktop or Claude Code.": {
+    "ja": "Claude Desktop または Claude Code から5時間と週間の使用量を読み取ります。",
+    "ko": "Claude Desktop 또는 Claude Code에서 5시간 및 주간 사용량을 읽습니다.",
+    "es": "Lee el uso de 5 horas y semanal de Claude Desktop o Claude Code."
+  },
   "The original Send button is unavailable. Your answer is saved.": {
     "ja": "元の質問の送信ボタンは現在使えません。回答は保持されています。",
     "ko": "원래 질문의 전송 버튼을 사용할 수 없습니다. 답변은 보관되었습니다.",

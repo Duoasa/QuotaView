@@ -5,6 +5,18 @@
 来源：用户要求按 `PLAN-claude-code-support.md`（2026-10-07 草案）为 QuotaView 加入
 Claude Code 全功能支持。本规格记录目标、边界与证据；实现位于本节列出的文件。
 
+## 0.9.9 Build 5 / Claude Desktop 额度
+
+开启「读取官方用量窗口」后，应用在启动、定时刷新和「检查连接」时读取 Claude Desktop 的 `~/Library/Application Support/Claude/plan-usage-history.json`。历史 Token 仍取自会话记录。Desktop 的 `samples[].t` 是 Unix 毫秒，`u.fh` 和 `u.sd` 分别是 5 小时和每周的已用百分比，两个窗口各有自己的采样时间。
+
+在已知组织内逐个窗口选最新有效读数。Desktop 与 Claude Code 的已知账号不同时跳过 Desktop；缺少组织信息时仅采用单组织历史，来源身份无法对应时独立选择一组数据。Desktop 样本在一小时内可展示剩余百分比，达到一小时后保留上次记录时间。有可信的同周期重置时间时才显示倒计时。损坏或暂缺的文件可在下一次刷新恢复。[问题反馈](https://github.com/Duoasa/QuotaView/issues/172)
+
+### 账号隔离与刷新
+
+状态栏快照缺少账号标识。每次启动或重新启用 Claude 接入时只接受此后生成的状态栏快照。Desktop 仍有有效读数时，只有与当前账号标识、Desktop 组织均匹配的 CLI 账号缓存可以补另一个窗口或重置时间。无账号标识的回报独立展示，适用于缺少有效 Desktop 读数的情况。
+
+Desktop、状态栏、CLI 账号缓存只接受 0 至 100 的有限数值。布尔值和越界值按窗口忽略，有效的已用 0% 显示剩余 100%。启动、120 秒轮询、设置重试、重新开启额度读取均能在任务通信监听失败时读取 Desktop；关闭读取会清除 Desktop 数值。
+
 ## 0.9.9 Build 3 / 并行子 Agent 名称
 
 同一 CC 会话以 `session_id` 确定父卡，按 `agent_id` 区分并行子行。子行沿用最近一次非空的 `agent_type`；后续 Hook 省略该字段或只传空白时保留名称，显式传入新名称时仅更新对应子行。`SubagentStop` 结束对应子任务，父卡继续当前轮次。

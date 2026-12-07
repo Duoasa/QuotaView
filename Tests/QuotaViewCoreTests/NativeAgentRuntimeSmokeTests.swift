@@ -104,7 +104,8 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
         let installer = ClaudeCodeInstaller(socketURL: root.appendingPathComponent("hook.sock"), authenticationToken: "fixture",
             configurationDirectory: root.appendingPathComponent("config"), supportDirectory: root.appendingPathComponent("support"),
             helperURL: helper, environment: [:])
-        let runtime = ClaudeCodeRuntime(preferences: prefs, island: island, defaults: defaults, installer: installer)
+        let runtime = ClaudeCodeRuntime(preferences: prefs, island: island, defaults: defaults, installer: installer,
+            desktopHistoryURL: root.appendingPathComponent("plan-usage-history.json"))
         runtime.start()
         defer { runtime.stop(); island.stop() }
         try await waitFor { runtime.status == .awaitingEvent }

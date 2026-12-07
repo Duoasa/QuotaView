@@ -1,5 +1,9 @@
 # QuotaView SDD 注册表
 
+## macOS 开源 0.9.9 Build 5
+
+[Claude Desktop 额度](claude-code-support.md#099-build-5--claude-desktop-额度)与[首位 Agent 胶囊](island-floating-usage.md#099-build-5--首位额度来源)。
+
 ## 0.9.9 Build 4 / 灵动岛、用量与公告
 
 [玻璃外壳与 Agent 额度页](island-expanded-glass.md#099-build-4-开源开发版)、[四张任务卡](task-card-settings.md#macos-开源版-099-build-4)及[首次启动与远程公告](brand-announcement.md#099-build-4-版本公告)已随 macOS 开源版发布。[渠道验证与回滚](../../VERSION_HISTORY.md#macos-099-build-4)
