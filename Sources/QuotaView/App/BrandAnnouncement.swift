@@ -9,12 +9,13 @@ struct AnnouncementContent {
     }
 
     enum Category {
-        case highlight, feature, improvement, announcement, reminder
+        case highlight, feature, improvement, fix, announcement, reminder
 
         func title(copy: AppCopy) -> String {
             switch self {
             case .highlight: return copy.text("亮点", "Highlights")
-            case .feature: return copy.text("新功能", "What's new")
+            case .feature: return copy.text("功能更新", "Feature updates")
+            case .fix: return copy.text("问题修复", "Bug fixes")
             case .improvement: return copy.text("改进", "Improvements")
             case .announcement: return copy.text("公告", "Announcements")
             case .reminder: return copy.text("提醒", "Reminders")
@@ -25,6 +26,7 @@ struct AnnouncementContent {
             switch self {
             case .highlight: return "star.fill"
             case .feature: return "sparkles"
+            case .fix: return "wrench.and.screwdriver.fill"
             case .improvement: return "bolt.fill"
             case .announcement: return "megaphone.fill"
             case .reminder: return "bell.fill"
@@ -35,7 +37,7 @@ struct AnnouncementContent {
             switch self {
             case .highlight: return .orange
             case .feature: return .purple
-            case .improvement: return .blue
+            case .fix, .improvement: return .blue
             case .announcement: return .indigo
             case .reminder: return .teal
             }
@@ -66,16 +68,22 @@ struct AnnouncementContent {
         }
         return Self(title: copy.text("更新与公告", "Updates & announcements"), version: version, sections: [
             Section(id: "announcements", category: .announcement, items: [
-                Item(id: "open-source-and-website", title: copy.text("版本与官网说明", "Version and website"),
-                     body: copy.text("0.9.9 是 QuotaView 的最后一个开源版本，项目官网即将上线。", "0.9.9 is the last open-source version of QuotaView. The project’s official website is coming soon."))
+                Item(id: "open-source-maintenance", title: copy.text("开源版维护", "Open-source edition"),
+                     body: copy.text("macOS 开源版将继续维护，更新频率会降低。后续版本可通过应用内更新或 QuotaView 官网获取。", "We’ll continue to maintain the open-source macOS edition, with less frequent updates. Future versions will be available through in-app updates and the QuotaView website."))
             ]),
-            Section(id: "build4-changes", category: .feature, items: [
-                Item(id: "island-glass", title: copy.text("灵动岛视觉更新", "A new look for the island"),
-                     body: copy.text("液态玻璃面板采用全新的渲染方式，光影过渡更自然。额度界面也经过重新设计，剩余额度和重置时间一目了然。", "The island’s Liquid Glass panel now renders light and shadow more smoothly. The redesigned quota view makes it easier to see how much quota is left and when it resets.")),
-                Item(id: "agent-usage", title: copy.text("Agent 用量详情", "Agent usage details"),
-                     body: copy.text("点灵动岛上的额度摘要即可查看首个来源，通过顶部标签切换 Agent，查看各自的额度、余额或用量图表。", "Click the island’s quota summary to open the first source. Use the tabs to view each agent’s quotas, balance, or usage charts.")),
-                Item(id: "remote-announcements", title: copy.text("应用内公告", "In-app announcements"),
-                     body: copy.text("QuotaView 运行时会接收官网公告。关闭后也可以在「设置 → 关于 → 更新与公告」查看有效消息。", "QuotaView checks for announcements while running. Revisit active messages in Settings → About → Updates & announcements."))
+            Section(id: "build5-features", category: .feature, items: [
+                Item(id: "claude-desktop-quota", title: copy.text("支持 Claude Desktop 额度", "Claude Desktop quota support"),
+                     body: copy.text("仅安装 Claude Desktop 的用户，在「设置 → Agent 接入 → Claude Code」开启「读取官方用量窗口」后，即可查看 Desktop 最近记录的 5 小时和每周剩余额度。若只记录了其中一项，另一项保留为空。", "If you only have Claude Desktop installed, enable official usage windows in Settings → Agent integration → Claude Code to see the five-hour and weekly quotas last recorded by Desktop. A window stays blank until Desktop records it.")),
+                Item(id: "primary-agent-capsules", title: copy.text("两个额度胶囊跟随同一 Agent", "Both quota capsules follow the same agent"),
+                     body: copy.text("左上角胶囊和灵动岛悬浮胶囊现在都显示「Agent 接入」中排在首位、已启用且支持额度的 Agent。调整排序后，两处会一起更新。", "The upper-left and floating island capsules both show the first enabled agent with quota support in Agent integration. Reordering the agents updates both capsules."))
+            ]),
+            Section(id: "build5-fixes", category: .fix, items: [
+                Item(id: "claude-account-switch", title: copy.text("切换 Claude 账号", "Switching Claude accounts"),
+                     body: copy.text("修复退出 QuotaView 期间切换 Claude 账号后，旧账号的每周额度和重置倒计时可能出现在新账号上的问题。", "Switching Claude accounts while QuotaView was closed could show the previous account’s weekly quota and reset countdowns on the new account. This has been fixed.")),
+                Item(id: "invalid-quota-values", title: copy.text("异常额度读数", "Invalid quota readings"),
+                     body: copy.text("修复异常用量数据可能将正确的剩余额度覆盖为 99% 或 0% 的问题。", "Invalid usage data can no longer overwrite a valid remaining quota with 99% or 0%.")),
+                Item(id: "quota-refresh-without-cli", title: copy.text("CLI 连接失败时的额度刷新", "Quota refresh when the CLI connection fails"),
+                     body: copy.text("修复 Claude Code 任务连接失败时，Claude Desktop 额度也停止刷新的问题。现在启动应用、定时刷新或在设置中点「检查连接」，都能重新读取本地额度。", "Claude Desktop quotas now refresh even when the Claude Code task connection fails. Local quotas are read on launch, during scheduled refreshes, and when you choose Check connection in Settings."))
             ])
         ])
     }
@@ -87,7 +95,7 @@ struct BrandAnnouncementCampaign {
     let releaseBuilds: Set<String>
 
     // Each approved stable release has an independent acknowledgement.
-    static let current = Self(id: "brand-refresh-2026", releaseBuilds: ["102", "149", "158", "189", "238", "281", "296"])
+    static let current = Self(id: "brand-refresh-2026", releaseBuilds: ["102", "149", "158", "189", "238", "281", "296", "297"])
     var storageKey: String { "announcement.\(id).acknowledgedBuilds" }
 
     func shouldPresent(build: String, acknowledged: Set<String>) -> Bool {

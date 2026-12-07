@@ -1,5 +1,9 @@
 # QuotaView SDD 注册表
 
+## macOS 开源 0.9.9 Build 5 随包公告
+
+[更新说明与首次启动提醒](brand-announcement.md#099-build-5-公告)。
+
 ## macOS 开源 0.9.9 Build 5
 
 [Claude Desktop 额度](claude-code-support.md#099-build-5--claude-desktop-额度)与[首位 Agent 胶囊](island-floating-usage.md#099-build-5--首位额度来源)。
@@ -68,7 +72,7 @@ Build 9 实机已核实原题收到草稿「飞机」。调用发送动作后原
 
 [发布规格](release-0.9.9.md)记录 macOS 稳定版与 Sparkle 更新准入。[版本历史](../../VERSION_HISTORY.md#当前最新版本)列出公开交付证据。
 
-[0.9.9 公告定稿](brand-announcement.md#099-公告定稿)记录最后一个开源版本与官网预告，以及自 0.9.7 以来的十条更新和改进。
+[0.9.9 公告定稿](brand-announcement.md#099-公告定稿)记录当时的版本与官网预告，以及自 0.9.7 以来的十条更新和改进。
 
 ## 0.9.7 Build 42–43 / 步骤标题与计划进度
 

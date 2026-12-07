@@ -1,4 +1,74 @@
 {
+  "Feature updates": {
+    "ja": "機能の更新",
+    "ko": "기능 업데이트",
+    "es": "Novedades"
+  },
+  "Bug fixes": {
+    "ja": "不具合の修正",
+    "ko": "버그 수정",
+    "es": "Correcciones"
+  },
+  "Open-source edition": {
+    "ja": "オープンソース版",
+    "ko": "오픈 소스 버전",
+    "es": "Edición de código abierto"
+  },
+  "Claude Desktop quota support": {
+    "ja": "Claude Desktop の使用枠に対応",
+    "ko": "Claude Desktop 한도 지원",
+    "es": "Cuotas de Claude Desktop"
+  },
+  "Both quota capsules follow the same agent": {
+    "ja": "2 つのカプセルに同じエージェントの使用枠を表示",
+    "ko": "두 한도 캡슐에 같은 에이전트 표시",
+    "es": "Las dos cápsulas muestran la cuota del mismo agente"
+  },
+  "Switching Claude accounts": {
+    "ja": "Claude アカウントの切り替え",
+    "ko": "Claude 계정 전환",
+    "es": "Cambio de cuenta de Claude"
+  },
+  "Invalid quota readings": {
+    "ja": "無効な使用率",
+    "ko": "잘못된 한도 값",
+    "es": "Lecturas de cuota no válidas"
+  },
+  "Quota refresh when the CLI connection fails": {
+    "ja": "CLI に接続できないときの使用枠更新",
+    "ko": "CLI 연결 실패 시 한도 새로 고침",
+    "es": "Actualización de cuotas cuando falla la conexión con la CLI"
+  },
+  "We’ll continue to maintain the open-source macOS edition, with less frequent updates. Future versions will be available through in-app updates and the QuotaView website.": {
+    "ja": "macOS のオープンソース版は、更新頻度を下げてメンテナンスを継続します。今後のバージョンはアプリ内のアップデートと QuotaView 公式サイトから入手できます。",
+    "ko": "macOS 오픈 소스 버전은 계속 유지 관리하며 업데이트 주기는 길어집니다. 이후 버전은 앱 내 업데이트 또는 QuotaView 공식 웹사이트에서 받을 수 있습니다.",
+    "es": "Seguiremos manteniendo la edición de código abierto para macOS, con actualizaciones menos frecuentes. Las próximas versiones estarán disponibles desde la app y en el sitio web de QuotaView."
+  },
+  "If you only have Claude Desktop installed, enable official usage windows in Settings → Agent integration → Claude Code to see the five-hour and weekly quotas last recorded by Desktop. A window stays blank until Desktop records it.": {
+    "ja": "Claude Desktop のみをインストールしている場合も、「設定 → エージェント連携 → Claude Code」で公式の使用枠の読み取りを有効にすると、Desktop が最後に記録した 5 時間枠と週間枠の残量を確認できます。記録されていない枠は空欄になります。",
+    "ko": "Claude Desktop만 설치한 경우에도 설정 → 에이전트 연동 → Claude Code에서 공식 사용량 구간 읽기를 켜면 Desktop이 최근 기록한 5시간 및 주간 잔여 한도를 볼 수 있습니다. 기록이 없는 구간은 빈칸으로 표시됩니다.",
+    "es": "Si solo tienes instalado Claude Desktop, activa la lectura de los periodos de uso oficiales en Ajustes → Integración de agentes → Claude Code para ver las cuotas restantes de cinco horas y semanal que Desktop haya registrado. Los periodos sin datos quedan en blanco."
+  },
+  "The upper-left and floating island capsules both show the first enabled agent with quota support in Agent integration. Reordering the agents updates both capsules.": {
+    "ja": "左上のカプセルとアイランドのフローティングカプセルには、「エージェント連携」で有効になっている使用枠対応エージェントのうち、先頭のものが表示されます。並べ替えると両方に反映されます。",
+    "ko": "왼쪽 상단 캡슐과 아일랜드 플로팅 캡슐 모두 에이전트 연동 목록에서 한도를 지원하는 활성 에이전트 중 첫 번째를 표시합니다. 순서를 바꾸면 두 곳 모두 반영됩니다.",
+    "es": "La cápsula superior izquierda y la cápsula flotante de la isla muestran el primer agente habilitado que admite cuotas en Integración de agentes. Al cambiar el orden, ambas se actualizan."
+  },
+  "Switching Claude accounts while QuotaView was closed could show the previous account’s weekly quota and reset countdowns on the new account. This has been fixed.": {
+    "ja": "QuotaView の終了中に Claude アカウントを切り替えると、以前のアカウントの週間枠やリセットまでの時間が新しいアカウントに表示される問題を修正しました。",
+    "ko": "QuotaView가 종료된 동안 Claude 계정을 전환하면 이전 계정의 주간 한도와 초기화 카운트다운이 새 계정에 표시되던 문제를 수정했습니다.",
+    "es": "Se corrigió un problema por el que, al cambiar de cuenta de Claude con QuotaView cerrado, la cuenta nueva podía mostrar la cuota semanal y las cuentas atrás de la anterior."
+  },
+  "Invalid usage data can no longer overwrite a valid remaining quota with 99% or 0%.": {
+    "ja": "無効な使用量データによって正しい残量が 99% または 0% に上書きされる問題を修正しました。",
+    "ko": "잘못된 사용량 데이터가 올바른 잔여 한도를 99% 또는 0%로 덮어쓰던 문제를 수정했습니다.",
+    "es": "Se corrigió un problema por el que los datos de uso no válidos podían sustituir la cuota restante correcta por un 99 % o un 0 %."
+  },
+  "Claude Desktop quotas now refresh even when the Claude Code task connection fails. Local quotas are read on launch, during scheduled refreshes, and when you choose Check connection in Settings.": {
+    "ja": "Claude Code のタスク接続に失敗しても、Claude Desktop の使用枠を更新できるようになりました。起動時、定期更新時、設定で接続を確認したときにローカルの使用枠を読み取ります。",
+    "ko": "Claude Code 작업 연결에 실패해도 Claude Desktop 한도를 새로 고칩니다. 앱을 시작하거나 자동으로 새로 고침할 때, 또는 설정에서 연결 확인을 누르면 로컬 한도를 다시 읽습니다.",
+    "es": "Las cuotas de Claude Desktop vuelven a actualizarse aunque falle la conexión de tareas de Claude Code. Se leen al abrir la app, en las actualizaciones periódicas y al comprobar la conexión en Ajustes."
+  },
   "Last sample ": {
     "ja": "最終記録 ",
     "ko": "마지막 기록 ",
@@ -238,11 +308,6 @@
     "ja": "バージョンと公式サイト",
     "ko": "버전 및 공식 웹사이트",
     "es": "Versión y sitio web"
-  },
-  "0.9.9 is the last open-source version of QuotaView. The project’s official website is coming soon.": {
-    "ja": "0.9.9 は QuotaView の最後のオープンソース版です。プロジェクトの公式サイトは近日公開予定です。",
-    "ko": "0.9.9는 QuotaView의 마지막 오픈 소스 버전입니다. 프로젝트 공식 웹사이트가 곧 공개됩니다.",
-    "es": "La 0.9.9 es la última versión de código abierto de QuotaView. El sitio web oficial del proyecto estará disponible próximamente."
   },
   "Current step and plan progress": {
     "ja": "現在のステップと計画の進捗",
