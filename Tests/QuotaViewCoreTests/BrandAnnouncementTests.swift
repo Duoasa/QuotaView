@@ -27,14 +27,17 @@ final class BrandAnnouncementTests: XCTestCase {
                           BrandAnnouncementCampaign(id: "second", releaseBuilds: []).storageKey)
     }
 
-    func testBuild4KeepsVersionNoticeFirstAndProvidesAgentDetails() throws {
+    func testBuild5IntroducesMaintenancePolicyFeaturesAndFixes() throws {
         let content = AnnouncementContent.current(copy: AppCopy(language: .simplifiedChinese))
         let first = try XCTUnwrap(content.sections.first?.items.first)
-        XCTAssertEqual(first.id, "open-source-and-website")
-        XCTAssertEqual(first.body, "0.9.9 是 QuotaView 的最后一个开源版本，项目官网即将上线。")
-        XCTAssertEqual(content.sections.dropFirst().flatMap { $0.items.map(\.id) },
-                       ["island-glass", "agent-usage", "remote-announcements"])
-        XCTAssertTrue(BrandAnnouncementCampaign.current.shouldPresent(build: "296", acknowledged: ["295"]))
+        XCTAssertEqual(first.id, "open-source-maintenance")
+        XCTAssertEqual(first.body, "macOS 开源版将继续维护，更新频率会降低。后续版本可通过应用内更新或 QuotaView 官网获取。")
+        XCTAssertEqual(content.sections.map { $0.items.map(\.id) }, [
+            ["open-source-maintenance"], ["claude-desktop-quota", "primary-agent-capsules"],
+            ["claude-account-switch", "invalid-quota-values", "quota-refresh-without-cli"]
+        ])
+        XCTAssertTrue(BrandAnnouncementCampaign.current.shouldPresent(build: "297", acknowledged: ["296"]))
+        XCTAssertFalse(BrandAnnouncementCampaign.current.shouldPresent(build: "297", acknowledged: ["297"]))
     }
 
     func testRemoteDeliveryChecksVersionTimeLanguageAndReceipts() throws {
