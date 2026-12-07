@@ -340,9 +340,8 @@ private struct IslandFloatingUsageCapsule: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
-            if state.showsFloatingUsage {
-                IslandUsageCapsuleContent(windows: state.display?.usageSnapshot?.quotaWindows ?? [],
-                    current: state.display?.usageState.isCurrent == true,
+            if state.showsFloatingUsage, let quota = state.leadingQuota {
+                IslandUsageCapsuleContent(periods: quota.periods, balance: quota.balance, showsRing: quota.showsRing,
                     english: state.english, now: state.floatingUsageClock.now,
                     glassTint: state.display?.islandGlassTint ?? AppPreferences.IslandGlassTint.defaultValue)
                     .environment(\.appLanguage, state.language)
@@ -361,8 +360,9 @@ private struct IslandFloatingUsageCapsule: View {
 /// Shared artwork; callers supply either live usage or isolated settings illustration data.
 struct IslandUsageCapsuleContent: View {
     @Environment(\.appLanguage) private var appLanguage
-    let windows: [CodexQuotaWindowPresentation]
-    let current: Bool
+    let periods: [IslandLeadingQuota.Period]
+    var balance: String? = nil
+    var showsRing = true
     let english: Bool
     let now: Date
     var glassTint = AppPreferences.IslandGlassTint.defaultValue
@@ -372,11 +372,16 @@ struct IslandUsageCapsuleContent: View {
     @Environment(\.islandLiquidGlassEnabled) private var liquidGlassEnabled
 
     var body: some View {
-        let periods = IslandFloatingQuotaPeriods.windows(windows)
         HStack(spacing: 12) {
-            ForEach(periods.indices, id: \.self) { index in
-                if index > 0 { Capsule().fill(ink.opacity(0.22)).frame(width: 1, height: 12) }
-                period(periods[index], short: periods.count == 2 && index == 0)
+            if let balance { Text(balance).monospacedDigit() }
+            else if periods.allSatisfy({ $0.remaining == nil && $0.resetsAt == nil }) {
+                if showsRing { IslandQuotaRing(remainingPercent: nil) }
+                Text(showsRing ? "— · —" : "—")
+            } else {
+                ForEach(periods.indices, id: \.self) { index in
+                    if index > 0 { Capsule().fill(ink.opacity(0.22)).frame(width: 1, height: 12) }
+                    period(periods[index])
+                }
             }
         }
         .font(.system(size: 12, weight: .medium)).foregroundStyle(ink)
@@ -390,17 +395,17 @@ struct IslandUsageCapsuleContent: View {
         }
     }
 
-    private func period(_ window: CodexQuotaWindowPresentation?, short: Bool) -> some View {
-        let percent = current ? window?.remainingPercent : nil
+    private func period(_ window: IslandLeadingQuota.Period) -> some View {
+        let percent = window.remaining
         let copy = AppCopy(language: appLanguage ?? (english ? .english : .simplifiedChinese))
-        let countdown = copy.quotaCountdown(until: current ? window?.resetsAt : nil, now: now)
-        let title = (short ? copy.text("5小时", "5h") : copy.text("周额度", "Weekly"))
+        let countdown = copy.quotaCountdown(until: window.resetsAt, now: now)
+        let title = window.title
         let value = percent.map { "\(min(100, max(0, $0)))%" } ?? "—"
         return HStack(spacing: 6) {
             IslandQuotaRing(remainingPercent: percent)
             Text(title)
             Text(value).monospacedDigit()
-            Text(window?.resetsAt != nil && current ? copy.text("\(countdown)重置", "Resets in \(countdown)") : copy.text("重置时间 —", "Reset —"))
+            Text(window.resetsAt != nil ? copy.text("\(countdown)重置", "Resets in \(countdown)") : copy.text("重置时间 —", "Reset —"))
                 .foregroundStyle(ink.opacity(0.78)).monospacedDigit()
         }
         .accessibilityElement(children: .ignore)

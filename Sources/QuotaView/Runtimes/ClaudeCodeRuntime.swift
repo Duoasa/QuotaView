@@ -98,10 +98,10 @@ private struct ClaudeCodeTurnPlan {
 }
 
 /// Claude Code usage for the island usage page, from local sources only:
-/// status-line windows, Claude Code's cached usage, its profile and transcripts.
+/// status-line windows, Desktop history, Claude Code's cached usage, profile and transcripts.
 struct IslandClaudeUsage: Equatable {
     enum QuotaState: Equatable {
-        /// No local source can supply windows until the status line is enabled.
+        /// Optional quota collection is off and no cached window is available.
         case off
         /// A source is enabled but has not reported current windows yet.
         case waiting
@@ -110,6 +110,8 @@ struct IslandClaudeUsage: Equatable {
     var presentation: CurrentCodexPresentation
     var fiveHour: CodexQuotaWindowPresentation?
     var sevenDay: CodexQuotaWindowPresentation?
+    var fiveHourSampledAt: Date?
+    var sevenDaySampledAt: Date?
     var quotaState: QuotaState
     var planName: String?
     var extraUsageEnabled: Bool?
@@ -172,6 +174,11 @@ final class ClaudeCodeRuntime: ObservableObject {
     private let island: IslandSession
     private let installer: ClaudeCodeInstaller
     private let bridge: ClaudeCodeBridge
+    private let desktopHistoryURL: URL
+    private let usageRefreshInterval: TimeInterval
+    private var statusLineValidFrom = Date()
+    private var desktopReports: [ClaudeCodeRateLimits] = []
+    private var usageRefreshPending = false
     private let scanner: ClaudeCodeUsageScanner
     private let transcriptReader: @Sendable (ClaudeCodeTranscriptTail, Bool) -> ClaudeCodeTranscriptBatch
     private var sessions: [String: Session] = [:]
@@ -195,12 +202,16 @@ final class ClaudeCodeRuntime: ObservableObject {
     init(preferences: AppPreferences, island: IslandSession,
          defaults: UserDefaults = .standard,
          installer: ClaudeCodeInstaller? = nil,
+         desktopHistoryURL: URL = ClaudeDesktopQuotaHistory.fileURL,
+         usageRefreshInterval: TimeInterval = 120,
          transcriptReader: @escaping @Sendable (ClaudeCodeTranscriptTail, Bool) -> ClaudeCodeTranscriptBatch = {
              ClaudeCodeTranscriptBatch.read($0, backfilling: $1)
          }) {
         self.preferences = preferences
         self.island = island
         self.transcriptReader = transcriptReader
+        self.desktopHistoryURL = desktopHistoryURL
+        self.usageRefreshInterval = usageRefreshInterval
         let tokenKey = "claudeCode.bridge.authenticationToken"
         let token: String
         if let existing = defaults.string(forKey: tokenKey), !existing.isEmpty { token = existing }
@@ -257,6 +268,14 @@ final class ClaudeCodeRuntime: ObservableObject {
         configurationRevision = revision
         let installer = installer
         if enabled {
+            if usageTimer == nil {
+                // Legacy status-line files carry no account identity across launches.
+                statusLineValidFrom = Date()
+                usageTimer = Timer.scheduledTimer(withTimeInterval: usageRefreshInterval, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.refreshUsage() }
+                }
+            }
+            refreshUsage()
             startBridge()
             guard bridgeRunning else { appliedConfiguration = nil; return }
         } else {
@@ -293,7 +312,6 @@ final class ClaudeCodeRuntime: ObservableObject {
                 installerState = installer.state()
                 status = .failed(error.localizedDescription)
             }
-            if enabled { refreshUsage(); loadRateLimitSnapshot() }
         }
         if !enabled { installerState = installer.state() }
     }
@@ -318,9 +336,6 @@ final class ClaudeCodeRuntime: ObservableObject {
                 }
             })
             bridgeRunning = true
-            usageTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refreshUsage() }
-            }
         } catch {
             status = .failed(error.localizedDescription)
         }
@@ -342,6 +357,7 @@ final class ClaudeCodeRuntime: ObservableObject {
         ClaudeTerminalNavigation.removeClaudeBindings()
         sessions.removeAll()
         connectedThisRun = false
+        desktopReports = []; usageRefreshPending = false
         rateLimits = nil; usage = nil; profile = nil
         island.claudeUsage = nil
     }
@@ -368,7 +384,9 @@ final class ClaudeCodeRuntime: ObservableObject {
         lastEventAt = Date()
         if !connectedThisRun { connectedThisRun = true; status = .connected }
         if message.kind == "statusLine" {
-            if let limits = ClaudeCodeRateLimits.decode(snapshot: message.payload) { rateLimits = limits; publishUsage() }
+            if preferences.claudeCodeStatusLineEnabled, let limits = ClaudeCodeRateLimits.decode(snapshot: message.payload),
+               limits.capturedAt >= statusLineValidFrom, limits.capturedAt <= Date(),
+               rateLimits.map({ limits.capturedAt >= $0.capturedAt }) ?? true { rateLimits = limits; publishUsage() }
             return
         }
         guard let event = payload["hook_event_name"] as? String,
@@ -789,49 +807,103 @@ final class ClaudeCodeRuntime: ObservableObject {
     }
 
     func refreshUsage() {
-        guard bridgeRunning, usageTask == nil else { return }
+        guard isRunning, preferences.claudeCodeEnabled else { return }
+        guard usageTask == nil else { usageRefreshPending = true; return }
         let scanner = scanner
         let profileURL = installer.globalConfigURL
+        let checkedAt = Date()
+        let snapshotURL = installer.statusLineSnapshotURL
+        let desktopURL = desktopHistoryURL
+        let readsWindows = preferences.claudeCodeStatusLineEnabled
         usageTask = Task { [weak self] in
             let summary = await scanner.scan()
             guard !Task.isCancelled else { return }
-            let profile = await Task.detached(priority: .utility) { ClaudeCodeAccountProfile.read(from: profileURL) }.value
-            guard let self, !Task.isCancelled else { return }
+            let (profile, snapshot, desktop) = await Task.detached(priority: .utility) {
+                let profile = ClaudeCodeAccountProfile.read(from: profileURL)
+                let snapshot = readsWindows ? (try? Data(contentsOf: snapshotURL)).flatMap(ClaudeCodeRateLimits.decode(snapshot:)) : nil
+                let desktop = readsWindows ? ClaudeDesktopQuotaHistory.read(from: desktopURL, organizationID: profile?.organizationID, accountID: profile?.accountID) : []
+                return (profile, snapshot, desktop)
+            }.value
+            guard let self, !Task.isCancelled, isRunning, preferences.claudeCodeEnabled else { return }
             usageTask = nil
-            guard bridgeRunning else { return }
+            if readsWindows != preferences.claudeCodeStatusLineEnabled {
+                usageRefreshPending = false
+                refreshUsage()
+                return
+            }
+            if usage != nil, self.profile?.accountID != profile?.accountID || self.profile?.organizationID != profile?.organizationID {
+                // Status-line payloads have no account ID. Require a new one after an account change.
+                statusLineValidFrom = checkedAt
+                if let last = rateLimits, last.capturedAt < checkedAt { rateLimits = nil }
+            }
             usage = summary
             self.profile = profile
+            desktopReports = desktop
+            if let snapshot, snapshot.capturedAt >= statusLineValidFrom, snapshot.capturedAt <= Date(),
+               rateLimits.map({ snapshot.capturedAt > $0.capturedAt }) ?? true { rateLimits = snapshot }
             publishUsage()
+            if usageRefreshPending {
+                usageRefreshPending = false
+                refreshUsage()
+            }
         }
     }
 
-    private func loadRateLimitSnapshot() {
-        guard let data = try? Data(contentsOf: installer.statusLineSnapshotURL),
-              let limits = ClaudeCodeRateLimits.decode(snapshot: data) else { return }
-        if rateLimits.map({ $0.capturedAt < limits.capturedAt }) ?? true { rateLimits = limits; publishUsage() }
-    }
-
     var usagePresentation: IslandClaudeUsage? {
-        let statusLine = preferences.claudeCodeStatusLineEnabled
-        return Self.presentation(rateLimits: statusLine ? rateLimits : nil, usage: usage, profile: profile, statusLineEnabled: statusLine)
+        Self.presentation(rateLimits: rateLimits, usage: usage, profile: profile, desktop: desktopReports,
+                          statusLineEnabled: preferences.claudeCodeStatusLineEnabled)
     }
 
     private func publishUsage() { island.claudeUsage = usagePresentation }
 
     nonisolated static func presentation(rateLimits: ClaudeCodeRateLimits?, usage: ClaudeCodeUsageSummary?,
-                                         profile: ClaudeCodeAccountProfile? = nil, statusLineEnabled: Bool = true,
+                                         profile: ClaudeCodeAccountProfile? = nil, desktop: [ClaudeCodeRateLimits] = [],
+                                         statusLineEnabled: Bool = true,
                                          now: Date = Date()) -> IslandClaudeUsage? {
-        guard rateLimits != nil || usage != nil || profile != nil else { return nil }
-        // The newest local report wins; a window past its reset time is no longer current.
-        let limits = [rateLimits, profile?.cachedRateLimits].compactMap { $0 }.max { $0.capturedAt < $1.capturedAt }
-        func window(_ value: ClaudeCodeRateLimits.Window?, minutes: Int, id: String) -> CodexQuotaWindowPresentation? {
-            guard let value, value.resetsAt.map({ $0 > now }) ?? true else { return nil }
-            let remaining = value.remainingPercent
-            return .init(id: EntityID(rawValue: "claude-code." + id), usedPercent: 100 - remaining, remainingPercent: remaining,
-                         windowDurationMinutes: minutes, resetsAt: value.resetsAt)
+        let cache = profile?.cachedRateLimits.flatMap { $0.capturedAt <= now ? $0 : nil }
+        let live = statusLineEnabled ? rateLimits.flatMap { $0.capturedAt <= now ? $0 : nil } : nil
+        let history = statusLineEnabled ? desktop.filter { $0.capturedAt <= now } : []
+        guard cache != nil || live != nil || !history.isEmpty || usage != nil || profile != nil else { return nil }
+
+        // Only account-bound CLI cache entries can supply missing Desktop windows or reset times.
+        // A status-line event identifies a session, not the signed-in account.
+        let sharedAccount = profile?.organizationID?.isEmpty == false && profile?.cacheMatchesAccount == true
+        typealias Report = (limits: ClaudeCodeRateLimits, desktop: Bool)
+        func window(_ reports: [Report], _ key: KeyPath<ClaudeCodeRateLimits, ClaudeCodeRateLimits.Window?>, minutes: Int, id: String)
+            -> (CodexQuotaWindowPresentation?, Date?) {
+            let reports = reports.filter { $0.limits[keyPath: key] != nil }.sorted { $0.limits.capturedAt > $1.limits.capturedAt }
+            let lastReset = reports.compactMap { $0.limits[keyPath: key]?.resetsAt }.filter { $0 <= now }.max() ?? .distantPast
+            let thisCycle = reports.filter { $0.limits.capturedAt >= lastReset }
+            let nextReset = thisCycle.lazy.compactMap { $0.limits[keyPath: key]?.resetsAt }.first { $0 > now }
+            for report in thisCycle {
+                guard let reading = report.limits[keyPath: key] else { continue }
+                let ageLimit = report.desktop ? ClaudeDesktopQuotaHistory.freshness : Double(minutes * 60)
+                guard reading.resetsAt.map({ $0 > now }) ?? (now.timeIntervalSince(report.limits.capturedAt) < ageLimit) else { continue }
+                let remaining = reading.remainingPercent
+                return (.init(id: EntityID(rawValue: "claude-code." + id), usedPercent: 100 - remaining,
+                              remainingPercent: remaining, windowDurationMinutes: minutes, resetsAt: nextReset), report.limits.capturedAt)
+            }
+            return (nil, reports.first?.limits.capturedAt)
         }
-        let fiveHour = window(limits?.fiveHour, minutes: 300, id: "five-hour")
-        let sevenDay = window(limits?.sevenDay, minutes: 10_080, id: "seven-day")
+
+        var desktopGroup: [Report] = history.map { ($0, true) }
+        if !history.isEmpty, sharedAccount, let cache { desktopGroup.append((cache, false)) }
+        var groups = [desktopGroup]
+        if history.isEmpty || !sharedAccount, let cache { groups.append([(cache, false)]) }
+        if let live { groups.append([(live, false)]) }
+        // Keep a fresh Desktop result even if an unidentifiable CLI session reports later.
+        // When Desktop is stale or absent, fall back to the freshest usable CLI source as a unit.
+        let selected = groups.map { reports in
+            let five = window(reports, \.fiveHour, minutes: 300, id: "five-hour")
+            let week = window(reports, \.sevenDay, minutes: 10_080, id: "seven-day")
+            let current = [five, week].compactMap { reading, date in reading == nil ? nil : date }.max()
+            let last = [five.1, week.1].compactMap { $0 }.max()
+            let desktopSource = reports.contains { $0.desktop }
+            let priority = (desktopSource && current != nil ? 1 : 0, current ?? .distantPast, last ?? .distantPast)
+            return (five: five, week: week, current: current, last: last, desktop: desktopSource, priority: priority)
+        }.max { $0.priority < $1.priority }
+        let (fiveHour, fiveHourDate) = selected?.five ?? (nil, nil)
+        let (sevenDay, sevenDayDate) = selected?.week ?? (nil, nil)
         let windows = [fiveHour, sevenDay].compactMap { $0 }
         let primary = windows.first
         let lowest = windows.map(\.remainingPercent).min()
@@ -843,17 +915,18 @@ final class ClaudeCodeRuntime: ObservableObject {
         formatter.calendar = Calendar(identifier: .gregorian); formatter.timeZone = TimeZone(secondsFromGMT: 0)
         formatter.dateFormat = "yyyy-MM-dd"
         // The footer time describes the quota when one is shown, else the token scan.
-        let updated = windows.isEmpty ? (usage?.updatedAt ?? now) : (limits?.capturedAt ?? now)
+        let updated = selected?.current ?? selected?.last ?? usage?.updatedAt ?? now
+        let displayProfile = selected?.desktop == true && profile?.organizationID == nil ? nil : profile
         return .init(presentation: .init(availability: availability, planType: "Claude Code",
                 usedPercent: primary?.usedPercent ?? 0, remainingPercent: primary?.remainingPercent ?? 0,
                 windowDurationMinutes: primary?.windowDurationMinutes, resetsAt: primary?.resetsAt,
                 quotaWindows: windows, sparkQuota: nil, creditBalance: nil, hasCredits: false, unlimitedCredits: false,
                 availableResetCredits: nil, lifetimeTokens: usage?.lifetimeTokens, recentDailyTokens: latest?.tokens,
                 recentDailyDate: latest.map { formatter.string(from: $0.date) }, tokenActivity: activity, lastUpdatedAt: updated),
-            fiveHour: fiveHour, sevenDay: sevenDay,
-            quotaState: !windows.isEmpty ? .available : (statusLineEnabled || limits != nil ? .waiting : .off),
-            planName: profile?.planName, extraUsageEnabled: profile?.extraUsageEnabled,
-            extraUsagePercent: profile?.extraUsagePercent.map { Int(min(100, max(0, $0)).rounded()) })
+            fiveHour: fiveHour, sevenDay: sevenDay, fiveHourSampledAt: fiveHourDate, sevenDaySampledAt: sevenDayDate,
+            quotaState: !windows.isEmpty ? .available : (statusLineEnabled || cache != nil ? .waiting : .off),
+            planName: displayProfile?.planName, extraUsageEnabled: displayProfile?.extraUsageEnabled,
+            extraUsagePercent: displayProfile?.extraUsagePercent.map { Int(min(100, max(0, $0)).rounded()) })
     }
 
     // MARK: Helpers

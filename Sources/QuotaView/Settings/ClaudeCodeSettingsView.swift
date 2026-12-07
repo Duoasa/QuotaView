@@ -28,8 +28,8 @@ struct ClaudeCodeConnectionSettings: View {
             NativeSettingsDivider()
             NativeSettingsRow(
                 title: copy.text("读取官方用量窗口", "Read official usage windows"),
-                subtitle: copy.text("5 小时与每周用量；保留原状态栏输出。",
-                                    "5-hour and weekly usage; keeps your status line output.")
+                subtitle: copy.text("读取 Claude Desktop 或 Claude Code 的 5 小时与每周用量。",
+                                    "Reads 5-hour and weekly usage from Claude Desktop or Claude Code.")
             ) {
                 Toggle(copy.text("读取官方用量窗口", "Read official usage windows"), isOn: $preferences.claudeCodeStatusLineEnabled)
                     .labelsHidden().toggleStyle(.switch).controlSize(.small)

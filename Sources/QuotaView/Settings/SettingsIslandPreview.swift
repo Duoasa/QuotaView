@@ -178,12 +178,10 @@ struct SettingsIslandPreview: View {
                 if preferences.islandFloatingUsageEnabled && !preferences.codexIslandPrivacy {
                     // Fixed dual-period illustration; weekly sample matches the preview header.
                     // Never reads account data and never injects into the live island.
-                    IslandUsageCapsuleContent(windows: [
-                        .init(id: CodexDomainCatalog.primaryRateWindowID, usedPercent: 28, remainingPercent: 72,
-                              windowDurationMinutes: 300, resetsAt: Date(timeIntervalSince1970: 3 * 3600 + 20 * 60)),
-                        .init(id: CodexDomainCatalog.secondaryRateWindowID, usedPercent: 54, remainingPercent: 46,
-                              windowDurationMinutes: 10080, resetsAt: Date(timeIntervalSince1970: 4 * 86400))
-                    ], current: true, english: preferences.resolvedLanguage.usesLatinLayout,
+                    IslandUsageCapsuleContent(periods: [
+                        .init(copy.text("5小时", "5h"), 72, Date(timeIntervalSince1970: 3 * 3600 + 20 * 60)),
+                        .init(copy.text("周额度", "Weekly"), 46, Date(timeIntervalSince1970: 4 * 86400))
+                    ], english: preferences.resolvedLanguage.usesLatinLayout,
                        now: Date(timeIntervalSince1970: 0), glassTint: preferences.islandGlassTint)
                     .modifier(IslandGlassColorScheme())
                     .padding(.top, previewHeight + 8)
