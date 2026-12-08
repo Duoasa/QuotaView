@@ -2,7 +2,7 @@
 
 ## macOS 开源 0.9.9 Build 5 随包公告
 
-[更新说明与首次启动提醒](brand-announcement.md#099-build-5-公告)。
+[更新说明与首次启动提醒](brand-announcement.md#099-build-5-公告)已随开源 Build 5 发布。[发布与回滚](release-0.9.9.md#build-5)
 
 ## macOS 开源 0.9.9 Build 5
 
