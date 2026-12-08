@@ -1,5 +1,9 @@
 # QuotaView 0.9.9 macOS 发布
 
+## Build 5
+
+开源 macOS Build 5（内部 297）已发布至 GitHub Release 和签名 Sparkle 更新源。回滚基线为 Build 4。[公开发布记录](../../VERSION_HISTORY.md#macos-099-build-5)
+
 ## Build 4
 
 macOS 0.9.9 Build 4（内部 296）已发布至 GitHub Latest 与 Sparkle 全量更新，标签为 `v0.9.9-build.4`，资产为 `QuotaView-v0.9.9-build.4.zip`。回滚基线为 Build 3。官网提供远程公告清单，版本公告随包提供。[版本历史](../../VERSION_HISTORY.md#当前最新版本)

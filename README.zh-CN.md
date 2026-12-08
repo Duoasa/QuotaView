@@ -4,9 +4,9 @@
 
 <p align="center"><strong>多 Agent 状态与用量灵动岛。</strong><br>任务、审批与用量，都在桌面顶部。</p>
 
-<p align="center"><a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.4"><img src="https://img.shields.io/badge/macOS-v0.9.9_Build_4-blue" alt="0.9.9 Build 4"></a> <img src="https://img.shields.io/badge/macOS-14%2B-111111" alt="macOS 14+"> <a href="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml"><img src="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--only-blue.svg" alt="GPL-3.0-only"></a></p>
+<p align="center"><a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5"><img src="https://img.shields.io/badge/macOS-v0.9.9_Build_5-blue" alt="0.9.9 Build 5"></a> <img src="https://img.shields.io/badge/macOS-14%2B-111111" alt="macOS 14+"> <a href="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml"><img src="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--only-blue.svg" alt="GPL-3.0-only"></a></p>
 
-<p align="center"><a href="https://quotaview.app/">QuotaView 官网</a> · <a href="https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.4/QuotaView-v0.9.9-build.4.zip"><strong>下载 macOS 版</strong></a> · <a href="#highlights">Highlights</a> · <a href="#supported-agents">支持的 Agent</a> · <a href="#installation">安装</a> · <a href="#windows">Windows 备注</a></p>
+<p align="center"><a href="https://quotaview.app/">QuotaView 官网</a> · <a href="https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.5/QuotaView-v0.9.9-build.5.zip"><strong>下载 macOS 版</strong></a> · <a href="#highlights">Highlights</a> · <a href="#supported-agents">支持的 Agent</a> · <a href="#installation">安装</a> · <a href="#windows">Windows 备注</a></p>
 
 <p align="center"><strong>简体中文</strong> · <a href="README.md">English</a></p>
 
@@ -163,22 +163,23 @@
 
 <p><strong>macOS 14+</strong> · Apple silicon + Intel 通用包 · Developer ID 签名 · Apple 公证</p>
 
-<ol><li>下载 <a href="https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.4/QuotaView-v0.9.9-build.4.zip">QuotaView 0.9.9 Build 4</a>，解压后打开 <code>QuotaView.app</code>。</li><li>进入「设置 → Agent 接入」，启用已在本机安装和配置的 Agent。</li><li>Codex 可自动发现本地任务；配置 Hook 或插件后，按提示开启新会话或重启对应客户端。</li></ol>
+<ol><li>下载 <a href="https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.5/QuotaView-v0.9.9-build.5.zip">QuotaView 0.9.9 Build 5</a>，解压后打开 <code>QuotaView.app</code>。</li><li>进入「设置 → Agent 接入」，启用已在本机安装和配置的 Agent。</li><li>Codex 可自动发现本地任务；配置 Hook 或插件后，按提示开启新会话或重启对应客户端。</li></ol>
 
 <p><strong>默认开启自动检查更新</strong>，已有用户偏好保留，可随时在设置中关闭；下载与安装仍需确认。</p>
 
 <details>
 <summary><strong>0.9.9 本次更新</strong></summary>
 <ul>
+<li>Build 5 支持仅安装 Claude Desktop 的用户读取额度，让两个胶囊跟随同一 Agent，并修复跨账号、异常读数和任务连接失败后的额度刷新。</li>
 <li>Build 4 更新灵动岛的液态玻璃渲染，重新设计各 Agent 的额度页，并支持应用内公告。</li>
 <li>Build 3 修复旧偏好下的 DSH 审批，支持从灵动岛确认并发送 Codex 前台单题。审批和问答面板跟随灵动岛的展开宽度。</li>
 <li>Build 2 将 Antigravity 子任务归入父卡，并在 Claude Code 后续工具事件中保留子任务的角色名。</li>
-<li>macOS 开源版继续独立维护，官网目前默认下载 0.9.9 Build 4。</li>
+<li>macOS 开源版继续独立维护，可通过应用内更新或官网下载。</li>
 <li>卡片同步 Antigravity 当前步骤，Antigravity 与 Claude Code 的多步骤计划可映射到进度条。</li>
 <li>在灵动岛处理支持的单题和审批，也可返回对应的终端会话。</li>
 <li>直接查询七个平台的额度或余额，并在设置中管理 11 个 Agent 的连接。</li>
 </ul>
-<p><a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.4">完整发布说明</a> · <a href="VERSION_HISTORY.md">版本历史</a></p>
+<p><a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5">完整发布说明</a> · <a href="VERSION_HISTORY.md">版本历史</a></p>
 </details>
 
 
