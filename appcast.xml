@@ -7,6 +7,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>QuotaView</title>
         <item>
             <title>0.9.9</title>
+            <pubDate>Tue, 08 Dec 2026 09:42:18 +0800</pubDate>
+            <link>https://github.com/Duoasa/QuotaView</link>
+            <sparkle:fullReleaseNotesLink>https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5</sparkle:fullReleaseNotesLink>
+            <sparkle:version>297</sparkle:version>
+            <sparkle:shortVersionString>0.9.9</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.5/QuotaView-v0.9.9-build.5.zip" length="35030902" type="application/octet-stream" sparkle:edSignature="OuUQFSbZvZjYGf191TR0jC91NpKa/AlcsNo5Es1c4I5YLaq7kOaGUFj/FZ4rtsEnqzr6F9M636jMVY4oMHBXDA=="/>
+        </item>
+        <item>
+            <title>0.9.9</title>
             <pubDate>Sat, 05 Dec 2026 20:11:25 +0800</pubDate>
             <link>https://github.com/Duoasa/QuotaView</link>
             <sparkle:fullReleaseNotesLink>https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.4</sparkle:fullReleaseNotesLink>
@@ -25,19 +35,9 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <enclosure url="https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.3/QuotaView-v0.9.9-build.3.zip" length="34634523" type="application/octet-stream" sparkle:edSignature="i+VPQDj9lp/MVDpBn8HCeVGD5xuttc8BVGE8Z/zsocSiYhWIHNqtTFh/D7fokTFSqYjEGMIC2Y4y3bWdMB/VCQ=="/>
         </item>
-        <item>
-            <title>0.9.9</title>
-            <pubDate>Sat, 28 Nov 2026 16:12:16 +0800</pubDate>
-            <link>https://github.com/Duoasa/QuotaView</link>
-            <sparkle:fullReleaseNotesLink>https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.2</sparkle:fullReleaseNotesLink>
-            <sparkle:version>284</sparkle:version>
-            <sparkle:shortVersionString>0.9.9</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.2/QuotaView-v0.9.9-build.2.zip" length="34538949" type="application/octet-stream" sparkle:edSignature="BSZnhcganMEhJByY3j+j8l7jACmcavTOAnnz+uGtU0lT5bIQR5GBrQBWW5G0xIDEpZArCX34wCAWfvwH993RDw=="/>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: 6hRC2DzRhdfviWYEFp7OkUXTVda2gKa/TzeXqpcy4OVIDRPnCYLmulBU58Nze/nzDzY0SvI6bawOG96yi5apDw==
+edSignature: 2O8XQ2GDJWdd1ip1Rikd3gAATi9CrXKEuFcmVawGnEP/RFJLozRbmuwh4W+q+w06m5SH1iw8hM5DoEoSyQkJAg==
 length: 2890
 -->
