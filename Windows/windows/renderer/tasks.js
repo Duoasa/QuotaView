@@ -20,6 +20,7 @@ import {
   useApp,
 } from "./common.js";
 import { QuotaCapsule, UsageView } from "./usage.js";
+import { CatPawIcon } from "./cat-pet.js";
 const { needsAttention, attentionKey } = window.QVTaskState;
 function StatusOrb({ status: t = "unknown", small: e = !1, task: a }) {
   let { snapshot: l } = useApp();
@@ -112,7 +113,15 @@ function TaskCard({
       React.createElement(
         "span",
         { className: "task-main" },
-        !focused && React.createElement(StatusOrb, { status: f, task: t }),
+        !focused &&
+          (["thinking", "working", "compacting", "waiting"].includes(f)
+            ? React.createElement(StatusOrb, { status: f, task: t })
+            : React.createElement(
+                "span",
+                { className: `task-done-badge status-${f}` },
+                React.createElement(ProviderIcon, { provider: t.provider, size: 16 }),
+                React.createElement("i", { className: "task-done-dot" }),
+              )),
         React.createElement(
           "span",
           { className: "task-copy" },
@@ -861,11 +870,15 @@ function IslandView() {
     [u, o] = React.useState("tasks"),
     [c, r] = React.useState(null),
     [focusedTaskId, setFocusedTaskId] = React.useState(null),
+    [taskFilter, setTaskFilter] = React.useState("all"),
+    [showAllTasks, setShowAllTasks] = React.useState(false),
     f = React.useRef(null),
     [p, w] = React.useState(!!t.ui?.pinned),
     N = React.useRef(null),
     hoverOpen = React.useRef(null),
     pointerInside = React.useRef(false),
+    dragRef = React.useRef(null),
+    draggedRecently = React.useRef(false),
     seenAttention = React.useRef(new Set()),
     suppressHover = React.useRef(false),
     interactionState = React.useRef(null),
@@ -882,7 +895,23 @@ function IslandView() {
     ),
     T = d.filter(needsAttention),
     M = h[0],
-    focusedId = h.find((task) => task.id === focusedTaskId)?.id ?? M?.id;
+    taskProviders = [...new Set(h.map((O) => O.provider))],
+    filteredTasks =
+      taskFilter === "active"
+        ? h.filter(
+            (O) =>
+              needsAttention(O) ||
+              ["thinking", "working", "compacting"].includes(
+                window.QVEffects.displayState(O),
+              ),
+          )
+        : taskFilter === "all"
+          ? h
+          : h.filter((O) => O.provider === taskFilter),
+    maxVisibleTasks = showAllTasks ? 12 : 4,
+    visibleTasks = filteredTasks.slice(0, maxVisibleTasks),
+    hiddenTaskCount = Math.max(0, filteredTasks.length - visibleTasks.length),
+    focusedId = filteredTasks.find((task) => task.id === focusedTaskId)?.id ?? visibleTasks[0]?.id;
   interactionState.current = { pinned: p, pending: T.length };
   (React.useEffect(() => {
     t.ui?.expanded !== void 0 &&
@@ -933,11 +962,12 @@ function IslandView() {
   (React.useLayoutEffect(() => {
     if (!f.current) return;
     let O = () => {
+        const shellEl = f.current.querySelector(".island-shell");
         let rt = n
             ? Math.ceil(
-                f.current.querySelector(".island-shell")?.scrollHeight || 172,
-              ) + 8
-            : 46,
+                shellEl?.getBoundingClientRect().height || shellEl?.offsetHeight || 172,
+              ) + 14
+            : 52,
           ue = `${n}:${rt}`;
         D.current !== ue &&
           ((D.current = ue), a("resize", { expanded: n, height: rt }));
@@ -965,6 +995,65 @@ function IslandView() {
           C(false);
       }, 450));
   }
+  const startDrag = (event) => {
+    if (event.button !== 0 || event.target.closest("button:not(.collapsed-content),input,select,a")) {
+      return;
+    }
+    const startX = event.screenX;
+    const startY = event.screenY;
+    dragRef.current = { lastX: startX, lastY: startY, moved: false, pendingDx: 0, pendingDy: 0, raf: 0 };
+    const flushDrag = () => {
+      if (!dragRef.current) return;
+      dragRef.current.raf = 0;
+      const { pendingDx, pendingDy } = dragRef.current;
+      dragRef.current.pendingDx = 0;
+      dragRef.current.pendingDy = 0;
+      if (pendingDx !== 0 || pendingDy !== 0) {
+        a("resize", { expanded: n, dragDelta: { dx: pendingDx, dy: pendingDy } });
+      }
+    };
+    const onMove = (ev) => {
+      if (!dragRef.current) return;
+      const dx = ev.screenX - dragRef.current.lastX;
+      const dy = ev.screenY - dragRef.current.lastY;
+      if (!dragRef.current.moved && Math.hypot(ev.screenX - startX, ev.screenY - startY) < 5) {
+        return;
+      }
+      if (!dragRef.current.moved) {
+        dragRef.current.moved = true;
+        draggedRecently.current = true;
+        clearTimeout(hoverOpen.current);
+      }
+      dragRef.current.lastX = ev.screenX;
+      dragRef.current.lastY = ev.screenY;
+      if (dx !== 0 || dy !== 0) {
+        dragRef.current.pendingDx += dx;
+        dragRef.current.pendingDy += dy;
+        if (!dragRef.current.raf) {
+          dragRef.current.raf = requestAnimationFrame(flushDrag);
+        }
+      }
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (dragRef.current?.raf) {
+        cancelAnimationFrame(dragRef.current.raf);
+        flushDrag();
+      }
+      const moved = dragRef.current?.moved;
+      dragRef.current = null;
+      if (moved) {
+        setTimeout(() => {
+          draggedRecently.current = false;
+        }, 120);
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  };
   let A = T.length
     ? e(`${T.length} \u5F85\u786E\u8BA4`, `${T.length} need confirmation`)
     : x.length
@@ -987,10 +1076,10 @@ function IslandView() {
           Math.max(0, Math.min(650, (t.ui?.maxHeight ??
             (window.screen.availHeight - (t.settings.showCapsule !== false ? 112 : 16))) - 112)) + "px",
       },
-      onMouseEnter: () => {
+      onMouseEnter: (event) => {
         pointerInside.current = true;
         (clearTimeout(N.current), a("resize", { expanded: n, hovered: !0 }));
-        if (!n && !suppressHover.current) {
+        if (!n && !suppressHover.current && !event.target?.closest?.(".cat-puller-hit")) {
           clearTimeout(hoverOpen.current);
           hoverOpen.current = setTimeout(() => {
             if (pointerInside.current && !suppressHover.current) C(true);
@@ -1012,17 +1101,31 @@ function IslandView() {
       "div",
       { ref: f, className: "island-measure" },
       React.createElement(
-        "section",
+        "div",
         {
-          className: `island-shell ${T.length ? "has-approval" : ""}`,
+          className: `island-stage ${(t.ui?.cat?.dir ?? 1) < 0 ? "dir-left" : "dir-right"}`,
         },
+        React.createElement(
+          "section",
+          {
+            className: `island-shell ${T.length ? "has-approval" : ""}`,
+          },
         n
           ? React.createElement(
               React.Fragment,
               null,
               React.createElement(
                 "header",
-                { className: "island-header" },
+                {
+                  className: "island-header island-draggable",
+                  onPointerDown: startDrag,
+                  onDoubleClick: (ev) => {
+                    if (!ev.target.closest("button")) {
+                      a("resize", { expanded: n, resetPosition: true });
+                    }
+                  },
+                  title: e("拖动可移动位置，双击回到顶部居中", "Drag to move, double-click to reset"),
+                },
                 u === "tasks"
                   ? React.createElement(QuotaCapsule, {
                       compact: !0,
@@ -1079,14 +1182,59 @@ function IslandView() {
                     ? React.createElement(
                         "div",
                         { className: "task-list" },
-                        h.map((O) =>
+                        React.createElement(
+                          "div",
+                          { className: "task-filter-bar" },
+                          React.createElement(
+                            "button",
+                            {
+                              type: "button",
+                              className: `task-filter-pill ${taskFilter === "all" ? "selected" : ""}`,
+                              onClick: () => {
+                                setTaskFilter("all");
+                                setShowAllTasks(false);
+                              },
+                            },
+                            e(`全部 (${h.length})`, `All (${h.length})`),
+                          ),
+                          x.length > 0 &&
+                            React.createElement(
+                              "button",
+                              {
+                                type: "button",
+                                className: `task-filter-pill ${taskFilter === "active" ? "selected" : ""}`,
+                                onClick: () => setTaskFilter("active"),
+                              },
+                              e(`进行中 (${x.length})`, `Active (${x.length})`),
+                            ),
+                          ...taskProviders.map((prov) =>
+                            React.createElement(
+                              "button",
+                              {
+                                key: prov,
+                                type: "button",
+                                className: `task-filter-pill ${taskFilter === prov ? "selected" : ""}`,
+                                onClick: () => {
+                                  setTaskFilter(prov);
+                                  setShowAllTasks(false);
+                                },
+                              },
+                              React.createElement(ProviderIcon, {
+                                provider: prov,
+                                size: 12,
+                              }),
+                              PROVIDER_LABELS[prov] || prov,
+                            ),
+                          ),
+                        ),
+                        visibleTasks.map((O) =>
                           React.createElement(
                             "div",
                             { key: O.id, className: "task-stack" },
                             React.createElement(TaskCard, {
                               task: O,
                               selected: c === O.id,
-                              focused: focusedId === O.id,
+                              focused: focusedId === O.id && ["thinking", "working", "compacting", "waiting"].includes(window.QVEffects.displayState(O)),
                               onSelect: () => E(O.id),
                             }),
                             c === O.id &&
@@ -1098,6 +1246,22 @@ function IslandView() {
                               }),
                           ),
                         ),
+                        (hiddenTaskCount > 0 || showAllTasks) &&
+                          filteredTasks.length > 4 &&
+                          React.createElement(
+                            "button",
+                            {
+                              type: "button",
+                              className: "task-more-toggle",
+                              onClick: () => setShowAllTasks((v) => !v),
+                            },
+                            showAllTasks
+                              ? e("收起多余会话", "Show fewer")
+                              : e(
+                                  `展开更多历史会话（还有 ${hiddenTaskCount} 个）`,
+                                  `Show ${hiddenTaskCount} more`,
+                                ),
+                          ),
                       )
                     : React.createElement(
                         EmptyState,
@@ -1191,11 +1355,14 @@ function IslandView() {
           : React.createElement(
               "button",
               {
-                className: "collapsed-content",
-                onClick: () => C(!0),
+                className: "collapsed-content island-draggable",
+                onPointerDown: startDrag,
+                onClick: () => {
+                  if (!draggedRecently.current) C(!0);
+                },
                 "aria-label": e(
-                  "\u5C55\u5F00 QuotaView \u7075\u52A8\u5C9B",
-                  "Expand QuotaView Island",
+                  "\u5C55\u5F00 \u55B5\u575E",
+                  "Expand 喵坞",
                 ),
                 "aria-expanded": "false",
               },
@@ -1208,6 +1375,10 @@ function IslandView() {
               React.createElement(
                 "span",
                 { className: "compact-title" },
+                React.createElement(CatPawIcon, {
+                  size: 12,
+                  className: "cat-brand-paw",
+                }),
                 T.length
                   ? e(
                       `${T.length} \u9879\u5F85\u786E\u8BA4`,
@@ -1218,7 +1389,7 @@ function IslandView() {
                         `${x.length} \u4E2A\u4EFB\u52A1\u8FDB\u884C\u4E2D`,
                         `${x.length} active tasks`,
                       )
-                    : "QuotaView",
+                    : e("喵坞", "喵坞"),
               ),
               React.createElement(
                 "span",
@@ -1231,6 +1402,7 @@ function IslandView() {
                     }),
               ),
             ),
+        ),
       ),
     ),
   );

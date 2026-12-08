@@ -14,6 +14,7 @@ internal sealed class Host : Form
     readonly WebView2 backend = new() { Dock = DockStyle.Fill };
     readonly Dictionary<int, NativeWindow> windows = new();
     NotifyIcon? tray;
+    CatPetWindow? pet;
     readonly bool isolated;
     bool exiting;
     int deliveryScheduled;
@@ -205,8 +206,27 @@ internal sealed class Host : Form
             case "proxy.settings":
                 Bridge.proxySettings = a[0]!.DeepClone().AsObject();
                 return null;
+            case "pet.sync":
+                {
+                    var o = a[0]!.DeepClone();
+                    Post(() =>
+                    {
+                        if (exiting || IsDisposed) return;
+                        pet ??= new CatPetWindow(this);
+                        var r = Displays.Physical(o["bounds"]!);
+                        pet.Sync(
+                            r,
+                            o["dir"]?.GetValue<int>() ?? 1,
+                            o["walking"]?.GetValue<bool>() == true,
+                            o["paused"]?.GetValue<bool>() == true,
+                            o["alert"]?.GetValue<bool>() == true,
+                            o["visible"]?.GetValue<bool>() == true
+                        );
+                    });
+                    return null;
+                }
             case "tray.create":
-                Post(() => { tray?.Dispose(); tray = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!), Text = "QuotaView Windows", Visible = true }; tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Bridge.Emit(new { id = "tray", type = "click" }); }; tray.DoubleClick += (_, _) => Bridge.Emit(new { id = "tray", type = "double-click" }); });
+                Post(() => { tray?.Dispose(); tray = new NotifyIcon { Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!), Text = "喵坞", Visible = true }; tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) Bridge.Emit(new { id = "tray", type = "click" }); }; tray.DoubleClick += (_, _) => Bridge.Emit(new { id = "tray", type = "double-click" }); });
                 return null;
             case "tray.tooltip":
                 {

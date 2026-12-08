@@ -82,16 +82,46 @@ function QuotaCapsule({ compact: t = !1, onClick: e }) {
               ),
             );
           })
-        : React.createElement(
-            React.Fragment,
-            null,
-            React.createElement(QuotaRing, { value: null }),
-            React.createElement(
-              "span",
+        : a.usage?.antigravity?.summary
+          ? React.createElement(
+              React.Fragment,
               null,
-              l("\u989D\u5EA6\u672A\u77E5", "Quota unavailable"),
-            ),
-          );
+              React.createElement(QuotaRing, { value: 100 }),
+              React.createElement(
+                "span",
+                { className: "capsule-window-name" },
+                l("近 5h", "5h"),
+              ),
+              React.createElement(
+                "strong",
+                null,
+                formatNumber(
+                  a.usage.antigravity.summary.last5hTokens ??
+                    a.usage.antigravity.summary.lifetimeTokens,
+                  a.locale === "zh" ? "zh-CN" : "en-US",
+                  true,
+                ),
+              ),
+              React.createElement("i", { className: "capsule-divider" }),
+              React.createElement(
+                "span",
+                { className: "capsule-reset" },
+                formatCurrency(
+                  a.usage.antigravity.days?.at(-1)?.cost,
+                  a.locale === "zh" ? "zh-CN" : "en-US",
+                ),
+              ),
+            )
+          : React.createElement(
+              React.Fragment,
+              null,
+              React.createElement(QuotaRing, { value: null }),
+              React.createElement(
+                "span",
+                null,
+                l("\u989D\u5EA6\u672A\u77E5", "Quota unavailable"),
+              ),
+            );
   return e
     ? React.createElement(
         "button",

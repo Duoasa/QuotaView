@@ -24,7 +24,7 @@ var viewName =
               height: "40",
               alt: "QuotaView",
             }),
-            React.createElement("h1", null, "QuotaView"),
+            React.createElement("h1", null, "喵坞"),
             React.createElement(
               "p",
               null,
@@ -163,8 +163,8 @@ function App() {
       ((document.documentElement.lang = f),
         (document.title =
           viewName === "settings"
-            ? `${p("\u8BBE\u7F6E", "Settings")} \xB7 QuotaView`
-            : "QuotaView"));
+            ? `${p("\u8BBE\u7F6E", "Settings")} \xB7 喵坞`
+            : "喵坞"));
     }, [f, p]));
   let D = React.useMemo(
       () => ({
@@ -186,6 +186,7 @@ function App() {
     React.createElement(
       "div",
       {
+        "data-accent-theme": t.settings.accentTheme || "github",
         className: `app view-${viewName} theme-${v} material-${t.settings.material} ${(viewName === "capsule" ? t.platform?.capsuleBackdrop : t.platform?.nativeBackdrop) ? "native-backdrop" : "fallback-backdrop"} ${t.platform?.settingsBackdrop ? "settings-backdrop" : ""} ${t.settings.reduceMotion ? "reduce-motion" : ""} ${g ? "window-hidden" : ""} ${t.settings.privacy ? "privacy-on" : ""}`,
       },
       viewName === "settings"

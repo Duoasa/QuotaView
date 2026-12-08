@@ -114,7 +114,7 @@ const fs = require("fs"),
       path.join(out, dir === "assets" ? "dist/assets" : "dist/renderer/shared"),
       { recursive: true },
     );
-  for (const n of ["app.css", "native-ui.css", "index.html"])
+  for (const n of ["app.css", "native-ui.css", "cat-theme.css", "index.html"])
     fs.copyFileSync(
       path.join(repo, "windows/renderer", n),
       path.join(out, "dist/renderer", n),

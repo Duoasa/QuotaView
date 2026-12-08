@@ -16,6 +16,7 @@ import {
 } from "./common.js";
 import { QuotaCapsule, UsageView } from "./usage.js";
 import { TaskCard } from "./tasks.js";
+import { CatPawIcon } from "./cat-pet.js";
 const h = React.createElement;
 var settingPages = [
   ["general", "settings", "\u901A\u7528", "General", "#4e9ef8"],
@@ -50,6 +51,7 @@ function GeneralSettings() {
   const [confirmQuit, setConfirmQuit] = React.useState(false);
   const settings = snapshot.settings;
   const displays = [
+    ["secondary", t("副屏幕（非主屏）", "Secondary display")],
     ["primary", t("主显示器", "Primary display")],
     ...snapshot.displays.map((display, index) => [
       String(display.id),
@@ -69,6 +71,19 @@ function GeneralSettings() {
   return h(
     React.Fragment,
     null,
+    h(
+      SettingGroup,
+      { title: t("启动", "Startup") },
+      h(SettingToggle, {
+        name: "startAtLogin",
+        title: t("开机自动启动", "Launch at login"),
+        description: t(
+          "登录 Windows 时自动在桌面顶部启动喵坞。",
+          "Automatically start 喵坞 when you sign in to Windows.",
+        ),
+        icon: "power",
+      }),
+    ),
     h(
       SettingGroup,
       { title: t("语言", "Language") },
@@ -100,7 +115,7 @@ function GeneralSettings() {
           label: t("焦点屏幕跟随", "Follow focused display"),
           checked: settings.display === "active",
           onChange: (value) =>
-            setSetting("display", value ? "active" : "primary"),
+            setSetting("display", value ? "active" : "secondary"),
         }),
       ),
       settings.display !== "active" &&
@@ -121,13 +136,13 @@ function GeneralSettings() {
       "button",
       { className: "quit-row", onClick: () => setConfirmQuit(true) },
       h(Icon, { name: "power" }),
-      t("退出 QuotaView", "Quit QuotaView"),
+      t("退出 喵坞", "Quit 喵坞"),
     ),
     confirmQuit &&
       h(
         ConfirmationDialog,
         {
-          title: t("退出 QuotaView？", "Quit QuotaView?"),
+          title: t("退出 喵坞？", "Quit 喵坞?"),
           confirmLabel: t("退出", "Quit"),
           danger: true,
           onClose: () => setConfirmQuit(false),
@@ -212,12 +227,80 @@ function IslandPreview() {
   );
 }
 function IslandSettings() {
-  const { t, snapshot, setSetting } = useApp();
+  const { t, snapshot, setSetting, invoke } = useApp();
   const settings = snapshot.settings;
+  const themeChoices = [
+    ["github", t("GitHub 极光", "GitHub Aurora"), "#58a6ff", "#8957e5"],
+    ["sakura", t("樱花奶猫", "Sakura Neko"), "#ff8fab", "#ffb3c6"],
+    ["amber", t("琥珀橘猫", "Amber Cat"), "#ffb86c", "#ffd166"],
+    ["cyber", t("赛博霓虹", "Cyber Neon"), "#22d3ee", "#e879f9"],
+    ["mint", t("薄荷森林", "Mint Forest"), "#39d353", "#2dd4bf"],
+    ["mono", t("纯黑极简", "OLED Mono"), "#e6edf3", "#8b949e"],
+  ];
   return h(
     React.Fragment,
     null,
     h(IslandPreview),
+    h(
+      SettingGroup,
+      { title: t("主题配色", "Theme palette") },
+      h(
+        "div",
+        { className: "theme-swatch-grid", role: "radiogroup", "aria-label": t("主题配色", "Theme palette") },
+        ...themeChoices.map(([id, label, c1, c2]) =>
+          h(
+            "button",
+            {
+              key: id,
+              type: "button",
+              role: "radio",
+              "aria-checked": (settings.accentTheme || "github") === id,
+              className:
+                "theme-swatch-btn" +
+                ((settings.accentTheme || "github") === id ? " selected" : ""),
+              onClick: () => setSetting("accentTheme", id),
+            },
+            h("span", {
+              className: "theme-swatch-dot",
+              style: { background: `linear-gradient(135deg, ${c1}, ${c2})` },
+            }),
+            h("span", null, label),
+          ),
+        ),
+      ),
+    ),
+    h(
+      SettingGroup,
+      { title: t("猫咪巡逻与位置", "Cat patrol & position") },
+      h(SettingToggle, {
+        name: "catPatrol",
+        title: t("章鱼猫拽着面板行走", "Octocat pulls the panel"),
+        description: t(
+          "收起时章鱼猫会牵着面板漫步，也支持直接按住面板自由拖动位置。",
+          "Octocat walks with the collapsed panel; you can also drag the panel anywhere.",
+        ),
+        icon: "island",
+      }),
+      h(
+        SettingRow,
+        {
+          title: t("重置面板位置", "Reset panel position"),
+          description: t(
+            "将灵动岛恢复到屏幕顶部居中位置（也可双击面板顶栏快速重置）。",
+            "Snap the island back to top-center (or double-click its header).",
+          ),
+          icon: "monitor",
+        },
+        h(
+          "button",
+          {
+            type: "button",
+            onClick: () => invoke("resize", { expanded: false, resetPosition: true }),
+          },
+          t("恢复居中", "Reset"),
+        ),
+      ),
+    ),
     h(
       SettingGroup,
       { title: t("外观与布局", "Appearance and layout") },
@@ -542,7 +625,7 @@ function IntegrationSettings({ provider: t }) {
     t === "codex" && h(SettingRow, {title: "Codex Desktop"},
       h("span", {className: "connection-state " + (N.desktop?.connected ? "connected" : "")},
         h("i"), N.desktop?.connected ? e("已连接", "Connected") : e("未连接", "Disconnected"))),
-    t !== "kimi" &&
+    !["kimi", "antigravity", "workbuddy", "trae", "doubao", "grok"].includes(t) &&
       React.createElement(
         React.Fragment,
         null,
@@ -843,15 +926,10 @@ function ProxySettings() {
           null,
           React.createElement(
             "span",
-            null,
-            React.createElement("img", {
-              src: "../assets/app-icon.png",
-              width: "34",
-              height: "34",
-              alt: "",
-            }),
+            { className: "proxy-neko-node" },
+            React.createElement(CatPawIcon, { size: 28 }),
           ),
-          React.createElement("strong", null, "QuotaView"),
+          React.createElement("strong", null, "喵坞"),
         ),
         React.createElement("i", null),
         React.createElement(
@@ -891,7 +969,7 @@ function ProxySettings() {
     ),
     React.createElement(
       SettingGroup,
-      { title: e("QuotaView 代理", "QuotaView proxy") },
+      { title: e("喵坞代理", "喵坞 proxy") },
       React.createElement(
         SettingRow,
         {
@@ -1081,16 +1159,15 @@ function AboutSettings() {
     React.createElement(
       "div",
       { className: "about-hero" },
-      React.createElement("img", {
-        src: "../assets/app-icon.png",
-        width: "80",
-        height: "80",
-        alt: "QuotaView",
-      }),
+      React.createElement(
+        "div",
+        { className: "about-neko-emblem", "aria-hidden": true },
+        React.createElement(CatPawIcon, { size: 42 }),
+      ),
       React.createElement(
         "div",
         null,
-        React.createElement("h2", null, "QuotaView"),
+        React.createElement("h2", null, "喵坞"),
         React.createElement(
           "p",
           null,
@@ -1284,14 +1361,10 @@ function SettingsView() {
       { className: "window-titlebar" },
       React.createElement(
         "span",
-        null,
-        React.createElement("img", {
-          src: "../assets/app-icon.png",
-          width: "16",
-          height: "16",
-          alt: "",
-        }),
-        "QuotaView",
+        { className: "titlebar-brand" },
+        React.createElement(CatPawIcon, { size: 15, className: "titlebar-octo" }),
+        React.createElement("strong", null, "喵坞"),
+        React.createElement("em", { className: "titlebar-badge" }, "NEKO"),
       ),
       React.createElement(
         "div",
@@ -1373,6 +1446,26 @@ function SettingsView() {
             ),
           ),
         ),
+      ),
+      React.createElement(
+        "div",
+        { className: "sidebar-neko-card" },
+        React.createElement(
+          "span",
+          { className: "sidebar-neko-avatar" },
+          React.createElement(CatPawIcon, { size: 18 }),
+        ),
+        React.createElement(
+          "div",
+          { className: "sidebar-neko-meta" },
+          React.createElement("strong", null, t("喵坞运行中", "MiaoWu Active")),
+          React.createElement(
+            "small",
+            null,
+            t("章鱼猫巡逻就绪", "Octocat ready"),
+          ),
+        ),
+        React.createElement("i", { className: "sidebar-neko-dot" }),
       ),
     ),
     React.createElement(

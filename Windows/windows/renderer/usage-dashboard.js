@@ -1,4 +1,5 @@
 import { React } from "./react.js";
+import { MarioMiniScreen } from "./mario-screen.js";
 import {
   useApp,
   isFiniteNumber,
@@ -99,7 +100,7 @@ function QuotaCard({ item, stale }) {
   );
 }
 
-function CostCard({ days }) {
+function CostCard({ days, currency = "USD" }) {
   const { t, locale, now, snapshot } = useApp();
   const visible = calendarDays(days, 30, now),
     available = filterDays(days, 30, now),
@@ -109,7 +110,7 @@ function CostCard({ days }) {
     ...visible.map((day) => (isFiniteNumber(day.cost) ? day.cost : 0)),
   );
   const money = (value) =>
-    snapshot.settings.privacy ? "•••" : formatCurrency(value, locale);
+    snapshot.settings.privacy ? "•••" : formatCurrency(value, locale, currency);
   return h(
     "section",
     { className: "data-card cost-bento" },
@@ -134,7 +135,7 @@ function CostCard({ days }) {
             className: "cost-bar-slot",
             title: snapshot.settings.privacy
               ? ""
-              : day.date + " · " + formatCurrency(day.cost, locale),
+              : day.date + " · " + formatCurrency(day.cost, locale, currency),
           },
           h("i", {
             className: isFiniteNumber(day.cost) ? "" : "missing",
@@ -163,6 +164,18 @@ function Activity({ days, lifetimeTokens }) {
   const { t, locale, now, snapshot } = useApp();
   const [mode, setMode] = React.useState("daily"),
     [selected, setSelected] = React.useState(null);
+  const scrollRef = React.useRef(null);
+  React.useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollLeft = el.scrollWidth;
+    const raf = requestAnimationFrame(() => {
+      if (scrollRef.current) {
+        scrollRef.current.scrollLeft = scrollRef.current.scrollWidth;
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [mode, days.length, snapshot.settings.islandWidth]);
   const today = new Date(now);
   today.setUTCHours(0, 0, 0, 0);
   const start = new Date(today);
@@ -253,7 +266,7 @@ function Activity({ days, lifetimeTokens }) {
       ? h("p", { className: "muted" }, t("数据已隐藏", "Data hidden"))
       : h(
           "div",
-          { className: "activity-scroll" },
+          { ref: scrollRef, className: "activity-scroll" },
           h(
             "div",
             { className: "activity-plot" },
@@ -271,17 +284,17 @@ function Activity({ days, lifetimeTokens }) {
                 const color =
                   mode !== "daily"
                     ? filled
-                      ? "#0787eb"
-                      : "#303030"
+                      ? "#39d353"
+                      : "#21262d"
                     : !level
-                      ? "#303030"
+                      ? "#21262d"
                       : level < 0.25
-                        ? "#173e68"
+                        ? "#0e4429"
                         : level < 0.5
-                          ? "#235b99"
+                          ? "#006d32"
                           : level < 0.75
-                            ? "#3889ed"
-                            : "#80baff";
+                            ? "#26a641"
+                            : "#39d353";
                 return h("button", {
                   key: i,
                   className:
@@ -319,13 +332,95 @@ function Activity({ days, lifetimeTokens }) {
   );
 }
 
+function aggregateAllUsage(usageMap) {
+  const byDate = new Map();
+  let last5hTokens = 0;
+  let last7dTokens = 0;
+  let sessionCount = 0;
+  let lifetimeTokens = 0;
+  let totalCost = 0;
+  let latestTs = 0;
+  let activeSources = 0;
+  for (const [key, u] of Object.entries(usageMap || {})) {
+    if (!u || key === "all") continue;
+    activeSources++;
+    const isCny = u.currency === "CNY" || ["workbuddy", "trae", "doubao", "dsh", "kimi"].includes(key);
+    const toUsd = isCny ? 1 / 7.2 : 1;
+    const days = Array.isArray(u.days) ? u.days : [];
+    for (const d of days) {
+      if (!d?.date) continue;
+      const cur = byDate.get(d.date) || { date: d.date, total: 0, cost: 0 };
+      if (isFiniteNumber(d.total)) cur.total += d.total;
+      if (isFiniteNumber(d.cost)) cur.cost += d.cost * toUsd;
+      byDate.set(d.date, cur);
+    }
+    if (isFiniteNumber(u.summary?.last5hTokens)) last5hTokens += u.summary.last5hTokens;
+    if (isFiniteNumber(u.summary?.last7dTokens)) last7dTokens += u.summary.last7dTokens;
+    if (isFiniteNumber(u.summary?.sessionCount)) sessionCount += u.summary.sessionCount;
+    if (isFiniteNumber(u.summary?.lifetimeTokens)) lifetimeTokens += u.summary.lifetimeTokens;
+    else lifetimeTokens += days.reduce((s, d) => s + (isFiniteNumber(d.total) ? d.total : 0), 0);
+    if (isFiniteNumber(u.summary?.totalCost)) totalCost += u.summary.totalCost * toUsd;
+    else totalCost += days.reduce((s, d) => s + (isFiniteNumber(d.cost) ? d.cost * toUsd : 0), 0);
+    if (isFiniteNumber(u.updatedAt) && u.updatedAt > latestTs) latestTs = u.updatedAt;
+  }
+  const days = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    provider: "all",
+    days,
+    summary: {
+      lifetimeTokens,
+      last5hTokens,
+      last7dTokens,
+      sessionCount,
+      activeDays: days.length,
+      totalCost,
+      primaryModel: `${activeSources} 个平台已接入`,
+    },
+    updatedAt: latestTs || Date.now(),
+  };
+}
+
 export function UsageDashboard() {
   const { snapshot, t, locale, now } = useApp();
-  const [provider, setProvider] = React.useState("codex");
-  const settings = snapshot.settings,
-    quota = snapshot.quotas[provider],
-    usage = snapshot.usage[provider];
+  const settings = snapshot.settings;
+  const enabledProviders = [
+    "antigravity",
+    "workbuddy",
+    "trae",
+    "doubao",
+    "codex",
+    "claude",
+    "grok",
+    "dsh",
+    "kimi",
+  ].filter((key) => settings.providers?.[key] === true);
+  const providers =
+    enabledProviders.length > 1
+      ? [...enabledProviders, "all"]
+      : enabledProviders.length === 1
+        ? enabledProviders
+        : ["antigravity"];
+  const [provider, setProvider] = React.useState(providers[0]);
+  React.useEffect(() => {
+    if (!providers.includes(provider)) {
+      setProvider(providers[0]);
+    }
+  }, [providers.join(","), provider]);
+  const allUsage = React.useMemo(() => {
+    const filtered = {};
+    for (const key of enabledProviders) {
+      if (snapshot.usage?.[key]) filtered[key] = snapshot.usage[key];
+    }
+    return aggregateAllUsage(filtered);
+  }, [snapshot.usage, enabledProviders.join(",")]);
+  const quota = provider === "all" ? null : snapshot.quotas[provider],
+    usage = provider === "all" ? allUsage : snapshot.usage[provider];
   const windows = quotaWindows(quota);
+  const localSummary = usage?.summary;
+  const useLocalWindowCards =
+    !windows.length &&
+    isFiniteNumber(localSummary?.last5hTokens) &&
+    isFiniteNumber(localSummary?.last7dTokens);
   const cards = windows.length
     ? windows
     : [
@@ -336,13 +431,6 @@ export function UsageDashboard() {
     month = filterDays(days, 30, now),
     latest = days.at(-1);
   const lifetime = isFiniteNumber(usage?.summary?.lifetimeTokens);
-  const providers = [
-    "codex",
-    "claude",
-    ...["dsh", "kimi"].filter(
-      (key) => snapshot.quotas[key] || snapshot.usage[key],
-    ),
-  ];
   const metrics = [
     [t("最近一天 Tokens", "Latest day tokens"), latest?.total, latest?.date],
     [t("30 天 Tokens", "30-day tokens"), sumKnown(month, "total")],
@@ -374,8 +462,8 @@ export function UsageDashboard() {
             className: provider === key ? "selected" : "",
             onClick: () => setProvider(key),
           },
-          h(ProviderIcon, { provider: key, size: 16 }),
-          PROVIDER_LABELS[key],
+          key !== "all" && h(ProviderIcon, { provider: key, size: 15 }),
+          key === "all" ? t("全部汇总", "All") : PROVIDER_LABELS[key],
         ),
       ),
     ),
@@ -397,9 +485,107 @@ export function UsageDashboard() {
         h(
           "div",
           { className: "quota-grid" },
-          ...cards.map((item, index) =>
-            h(QuotaCard, { key: index, item, stale: !!quota?.error }),
-          ),
+          ...(useLocalWindowCards
+            ? [
+                h(
+                  "article",
+                  { key: "local-5h", className: "data-card quota-card" },
+                  h(
+                    "div",
+                    { className: "card-title-line" },
+                    h("span", null, t("近 5 小时用量", "Last 5h usage")),
+                    h("span", null, t("本地实时统计", "Local live")),
+                  ),
+                  h(
+                    "div",
+                    { className: "quota-value" },
+                    h(
+                      "strong",
+                      null,
+                      settings.privacy
+                        ? "•••"
+                        : formatNumber(localSummary.last5hTokens, locale, true),
+                    ),
+                    h("span", null, "tokens"),
+                  ),
+                  h(
+                    "div",
+                    { className: "quota-bar" },
+                    h("span", {
+                      style: {
+                        width:
+                          (settings.privacy
+                            ? 0
+                            : localSummary.last5hTokens > 0
+                              ? Math.max(
+                                  10,
+                                  Math.min(
+                                    100,
+                                    (localSummary.last5hTokens /
+                                      Math.max(1, localSummary.last7dTokens)) *
+                                      100,
+                                  ),
+                                )
+                              : 0) + "%",
+                      },
+                    }),
+                  ),
+                ),
+                h(
+                  "article",
+                  { key: "local-7d", className: "data-card quota-card" },
+                  h(
+                    "div",
+                    { className: "card-title-line" },
+                    h("span", null, t("近 7 天用量", "Last 7d usage")),
+                    h(
+                      "span",
+                      null,
+                      t(
+                        `${localSummary.sessionCount || 0} 个会话`,
+                        `${localSummary.sessionCount || 0} sessions`,
+                      ),
+                    ),
+                  ),
+                  h(
+                    "div",
+                    { className: "quota-value" },
+                    h(
+                      "strong",
+                      null,
+                      settings.privacy
+                        ? "•••"
+                        : formatNumber(localSummary.last7dTokens, locale, true),
+                    ),
+                    h("span", null, "tokens"),
+                  ),
+                  h(
+                    "div",
+                    { className: "quota-bar" },
+                    h("span", {
+                      style: {
+                        width:
+                          (settings.privacy
+                            ? 0
+                            : localSummary.last7dTokens > 0
+                              ? Math.max(
+                                  18,
+                                  Math.min(
+                                    100,
+                                    (localSummary.last7dTokens /
+                                      Math.max(1, localSummary.lifetimeTokens)) *
+                                      100,
+                                  ),
+                                )
+                              : 0) + "%",
+                      },
+                    }),
+                  ),
+                ),
+              ]
+            : cards.map((item, index) =>
+                h(QuotaCard, { key: index, item, stale: !!quota?.error }),
+              )),
         ),
         h(
           "div",
@@ -426,7 +612,14 @@ export function UsageDashboard() {
         "article",
         { className: "data-card account-bento" },
         h("span", { className: "muted" }, t("账户", "Account")),
-        h("h3", null, settings.privacy ? "•••" : quota?.account?.plan || "—"),
+        h(
+          "h3",
+          null,
+          settings.privacy
+            ? "•••"
+            : quota?.account?.plan ||
+                (useLocalWindowCards ? localSummary.primaryModel || "Local" : "—"),
+        ),
         h(
           "p",
           {
@@ -439,60 +632,77 @@ export function UsageDashboard() {
         ),
         h(
           "div",
-          { className: "account-balance" },
-          h("span", null, t("积分余额", "Credit balance")),
-          h(
-            "strong",
-            null,
-            settings.privacy
-              ? "•••"
-              : quota?.credits?.unlimited
-                ? t("无限", "Unlimited")
-                : formatCurrency(creditValue(quota?.credits?.balance), locale),
-          ),
-        ),
-        h(
-          "div",
-          { className: "account-ticket-row" },
+          { className: "account-stats-inline" },
           h(
             "div",
-            {
-              className: "recharge-ticket",
-              "aria-label": t("充值卡，仅展示", "Recharge card, display only"),
-              "aria-disabled": true,
-            },
-            h("img", {
-              src:
-                "../assets/" +
-                (provider === "claude"
-                  ? "claude-recharge-card.svg"
-                  : "recharge-card.svg"),
-              alt: "",
-            }),
-            h(ProviderIcon, { provider, size: 17 }),
-          ),
-          h(
-            "div",
-            null,
-            h("span", null, t("额度重置", "Quota resets")),
+            { className: "account-balance" },
+            h(
+              "span",
+              null,
+              useLocalWindowCards
+                ? t("本地会话", "Sessions")
+                : t("积分余额", "Credits"),
+            ),
             h(
               "strong",
               null,
               settings.privacy
                 ? "•••"
-                : isFiniteNumber(quota?.credits?.resetCount)
+                : useLocalWindowCards
                   ? t(
-                      quota.credits.resetCount + "次",
-                      String(quota.credits.resetCount),
+                      `${localSummary.sessionCount || 0} 个`,
+                      String(localSummary.sessionCount || 0),
                     )
-                  : "—",
+                  : quota?.credits?.unlimited
+                    ? t("无限", "Unlimited")
+                    : formatCurrency(creditValue(quota?.credits?.balance), locale),
             ),
           ),
+          h(
+            "div",
+            { className: "account-balance" },
+            h(
+              "span",
+              null,
+              useLocalWindowCards
+                ? t("活跃天数", "Active days")
+                : t("额度重置", "Resets"),
+            ),
+            h(
+              "strong",
+              null,
+              settings.privacy
+                ? "•••"
+                : useLocalWindowCards
+                  ? t(
+                      `${localSummary.activeDays || 0} 天`,
+                      `${localSummary.activeDays || 0}d`,
+                    )
+                  : isFiniteNumber(quota?.credits?.resetCount)
+                    ? t(
+                        quota.credits.resetCount + "次",
+                        String(quota.credits.resetCount),
+                      )
+                    : "—",
+            ),
+          ),
+        ),
+        h(
+          "div",
+          { className: "account-mario-row" },
+          h(MarioMiniScreen, { sceneKey: provider }),
         ),
       ),
     ),
     settings.showCost &&
-      h(CostCard, { days: usage?.localDays || usage?.days || [] }),
+      h(CostCard, {
+        days: usage?.localDays || usage?.days || [],
+        currency:
+          usage?.currency === "CNY" ||
+          ["workbuddy", "trae", "doubao", "dsh", "kimi"].includes(provider)
+            ? "CNY"
+            : "USD",
+      }),
     settings.showActivity &&
       h(Activity, {
         days: usage?.days || [],

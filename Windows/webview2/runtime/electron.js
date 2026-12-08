@@ -20,6 +20,7 @@ Object.assign(app, {
   requestSingleInstanceLock: () => true,
   whenReady: () => Promise.resolve(),
   setLoginItemSettings: (o) => call("app.autostart", o),
+  syncCatPet: (o) => call("pet.sync", o),
   quit: () => {
     app.emit("before-quit");
     call("app.exit", 0);
@@ -27,6 +28,7 @@ Object.assign(app, {
   exit: (code) => call("app.exit", code),
 });
 receive("app", (e) => app.emit(e.type));
+receive("cat-pet", (e) => app.emit("cat-pet-" + e.type));
 export const windowsUpdater = new EventEmitter();
 Object.assign(windowsUpdater, {
   check: () => later("update.check"),

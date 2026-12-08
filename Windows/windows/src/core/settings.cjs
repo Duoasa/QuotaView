@@ -4,6 +4,7 @@ const path = require("node:path");
 const DEFAULTS = Object.freeze({
   language: "system",
   theme: "dark",
+  accentTheme: "github",
   material: "solid",
   effect: "quantum",
   islandWidth: 680,
@@ -11,12 +12,23 @@ const DEFAULTS = Object.freeze({
   privacy: false,
   autoExpand: true,
   alwaysOnTop: true,
-  startAtLogin: false,
-  display: "active",
+  startAtLogin: true,
+  catPatrol: true,
+  display: "secondary",
   refreshSeconds: 60,
   notifications: true,
   autoCheckUpdates: true,
-  providers: { codex: true, claude: false, dsh: false, kimi: false },
+  providers: {
+    antigravity: true,
+    workbuddy: true,
+    trae: true,
+    doubao: true,
+    codex: true,
+    claude: false,
+    grok: true,
+    dsh: false,
+    kimi: false,
+  },
   codexPath: "",
   codexHome: "",
   claudeHome: "",
@@ -42,8 +54,14 @@ const DEFAULTS = Object.freeze({
 const bools = [
   "showCapsule",
   "privacy",
-  "autoExpand",  "autoCheckUpdates",  "showCost",
-  "showActivity",  "codexActivityHooks",];
+  "autoExpand",
+  "autoCheckUpdates",
+  "showCost",
+  "showActivity",
+  "codexActivityHooks",
+  "startAtLogin",
+  "catPatrol",
+];
 function cleanSettings(input = {}) {
   const s = structuredClone(DEFAULTS);
   for (const key of bools)
@@ -51,6 +69,7 @@ function cleanSettings(input = {}) {
   const enums = {
     language: ["system", "en", "zh"],
     theme: ["system", "light", "dark"],
+    accentTheme: ["github", "sakura", "amber", "cyber", "mint", "mono"],
     effect: ["quantum"],
     codexHookScope: ["all", "compaction"],
     tokenActivityRange: ["week", "month", "threeMonths", "sixMonths"],
@@ -64,7 +83,7 @@ function cleanSettings(input = {}) {
     if (Number.isFinite(input[k]))
       s[k] = Math.max(min, Math.min(max, input[k]));
   if (
-    ["active", "primary"].includes(input.display) ||
+    ["active", "primary", "secondary"].includes(input.display) ||
     /^\d+$/.test(String(input.display))
   )
     s.display = String(input.display);
@@ -111,7 +130,7 @@ class SettingsStore {
   }
   load() {
     try {
-      const data = fs.readFileSync(this.file, "utf8");
+      const data = fs.readFileSync(this.file, "utf8").replace(/^\uFEFF/, "");
       if (data.length > 65536) throw Error("Preferences exceed size limit");
       this.value = cleanSettings(JSON.parse(data));
     } catch (e) {

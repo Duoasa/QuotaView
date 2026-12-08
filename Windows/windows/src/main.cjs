@@ -92,6 +92,9 @@ function runApplication() {
     placeIsland,
   } = require("./core/platform.cjs");
   const { CodexService } = require("./core/codex.cjs");
+  const { AntigravityService } = require("./core/antigravity.cjs");
+  const { GrokService } = require("./core/grok.cjs");
+  const { LocalProviderService } = require("./core/local-providers.cjs");
   const { IntegrationService } = require("./core/integrations.cjs");
   const { displayState, needsAttention, attentionKey } = require("../shared/task-state.js");
   const SMOKE = process.argv.includes("--smoke-test");
@@ -122,6 +125,11 @@ function runApplication() {
     dismissed,
     settings,
     codex,
+    antigravity,
+    workbuddy,
+    trae,
+    doubao,
+    grok,
     integrations,
     tray,
     island,
@@ -132,12 +140,20 @@ function runApplication() {
     hideTimer,
     pointerTimer,
     updateTimer,
+    catTimer,
     activeDisplayId;
   const windowLoads = new Map();
   const rendererErrors = [];
+  const CAT_STAGE_EXTRA = 0;
   let expanded = false,
     pinned = false,
     hovered = false,
+    catOffsetX = 0,
+    catOffsetY = 0,
+    catDir = 1,
+    catPaused = false,
+    catTurnUntil = 0,
+    catWalking = false,
     expansionReason = null,
     quitting = false,
     lastSnapshot = null,
@@ -166,17 +182,15 @@ function runApplication() {
   }
   function display() {
     const all = screen.getAllDisplays();
-    if (settings.display === "primary") return screen.getPrimaryDisplay();
+    const primary = screen.getPrimaryDisplay();
+    if (settings.display === "primary") return primary;
+    if (settings.display === "secondary")
+      return all.find((x) => x.id !== primary.id) || primary;
     if (settings.display === "active" && activeDisplayId)
-      return (
-        all.find((x) => x.id === activeDisplayId) || screen.getPrimaryDisplay()
-      );
+      return all.find((x) => x.id === activeDisplayId) || primary;
     if (settings.display === "cursor" || settings.display === "active")
       return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
-    return (
-      all.find((x) => String(x.id) === settings.display) ||
-      screen.getPrimaryDisplay()
-    );
+    return all.find((x) => String(x.id) === settings.display) || primary;
   }
   function secureWindow(win) {
     win.webContents.on("render-process-gone", (_event, details) =>
@@ -210,7 +224,7 @@ function runApplication() {
       alwaysOnTop: view !== "settings" && settings.alwaysOnTop,
       backgroundColor: view === "settings" ? "#17191f" : "#00000000",
       hasShadow: view === "settings",
-      title: "QuotaView Windows",
+      title: "喵坞",
       icon: path.join(ROOT, "dist", "assets", "icon.png"),
       webPreferences: {
         preload: path.join(__dirname, "preload.cjs"),
@@ -239,7 +253,7 @@ function runApplication() {
       if (win && !win.isDestroyed()) {
         if (win !== preferences)
           win.setAlwaysOnTop(settings.alwaysOnTop, "floating");
-        const value = "none";
+        const value = win === preferences ? "mica" : "none";
         if (
           process.platform === "win32" &&
           typeof win.setBackgroundMaterial === "function"
@@ -251,27 +265,122 @@ function runApplication() {
             win.qvMaterial = "none";
           }
         }
-        win.setBackgroundColor(
-          // Overlay corners remain transparent; the renderer paints opaque surfaces.
-          win === preferences ? "#202020" : "#00000000",
-        );
+        win.setBackgroundColor("#00000000");
       }
   }
   let boundsTarget = null;
-  function reposition(height) {
+  function syncNativePet(boundsOverride) {
+    if (typeof app.syncCatPet !== "function" || SMOKE || APPROVAL_DEMO) return;
+    const b = boundsOverride || boundsTarget || island?.getBounds?.();
+    if (!b) return;
+    const hasAlert = !!(lastSnapshot?.tasks || []).some(needsAttention);
+    try {
+      app.syncCatPet({
+        bounds: b,
+        dir: catDir,
+        walking: catWalking,
+        paused: catPaused || !settings?.catPatrol,
+        alert: hasAlert,
+        visible: !quitting && !!island && !island.isDestroyed(),
+      });
+    } catch {}
+  }
+  function reposition(height, forceNoAnimate = false) {
     if (!island || island.isDestroyed()) return;
     const d = display();
-    const target = placeIsland(d, expanded ? settings.islandWidth : 270, expanded ? Math.min(height || boundsTarget?.height || 570, d.workArea.height - (settings.showCapsule ? 112 : 16)) : 46);
-    if (JSON.stringify(target) === JSON.stringify(boundsTarget)) return;
+    const width = expanded ? settings.islandWidth : 270;
+    const targetHeight = expanded
+      ? Math.min(height || boundsTarget?.height || 570, d.workArea.height - (settings.showCapsule ? 112 : 16))
+      : 52;
+    const target = placeIsland(d, width, targetHeight, catOffsetX, catOffsetY);
+    if (JSON.stringify(target) === JSON.stringify(boundsTarget)) {
+      syncNativePet(target);
+      return;
+    }
     const from = island.getBounds();
-    const animate = !!island.qvRegion && from.y === target.y && Math.abs(from.x + from.width/2 - target.x - target.width/2) <= 2;
+    const animate =
+      !forceNoAnimate &&
+      !!island.qvRegion &&
+      from.y === target.y &&
+      Math.abs(from.x + from.width / 2 - target.x - target.width / 2) <= 2;
     boundsTarget = target;
     // One IPC per endpoint. Native animation keeps the WebView viewport fixed.
     island.setBounds(target, animate);
+    syncNativePet(target);
     if (capsule && !capsule.isDestroyed()) {
-      const b = placeIsland(d, 360, 76);
-      capsule.setBounds({...b, y: target.y + target.height - 22}, animate);
+      const b = placeIsland(d, 360, 76, catOffsetX, 0);
+      capsule.setBounds({ ...b, y: target.y + target.height - 22 }, animate);
     }
+  }
+  function updateCatPatrolState() {
+    const shouldWalk =
+      !SMOKE &&
+      !APPROVAL_DEMO &&
+      !!settings?.catPatrol &&
+      !catPaused &&
+      !expanded &&
+      !hovered &&
+      Date.now() >= catTurnUntil;
+    if (shouldWalk !== catWalking) {
+      catWalking = shouldWalk;
+      syncNativePet();
+      publish();
+    }
+    return shouldWalk;
+  }
+  function startCatPatrolTimer() {
+    clearInterval(catTimer);
+    if (SMOKE || APPROVAL_DEMO) return;
+    catTimer = setInterval(() => {
+      if (!island || island.isDestroyed() || !settings) return;
+      const now = Date.now();
+      if (!settings.catPatrol || catPaused || expanded || hovered) {
+        if (catWalking) {
+          catWalking = false;
+          syncNativePet();
+          publish();
+        }
+        return;
+      }
+      if (now < catTurnUntil) {
+        if (catWalking) {
+          catWalking = false;
+          syncNativePet();
+          publish();
+        }
+        return;
+      }
+      if (!catWalking) {
+        catWalking = true;
+        syncNativePet();
+        publish();
+      }
+      const d = display();
+      const b = d.bounds || d.workArea;
+      const w = Math.min(270, b.width);
+      const maxOffset = Math.max(0, Math.floor((b.width - w) / 2) - 96);
+      if (maxOffset <= 12) return;
+      catOffsetX += catDir * 1;
+      if (catOffsetX >= maxOffset) {
+        catOffsetX = maxOffset;
+        catDir = -1;
+        catTurnUntil = now + 900;
+        catWalking = false;
+        reposition(undefined, true);
+        publish();
+        return;
+      }
+      if (catOffsetX <= -maxOffset) {
+        catOffsetX = -maxOffset;
+        catDir = 1;
+        catTurnUntil = now + 900;
+        catWalking = false;
+        reposition(undefined, true);
+        publish();
+        return;
+      }
+      reposition(undefined, true);
+    }, 33);
   }
   function setExpanded(value, reason) {
     clearTimeout(hideTimer);
@@ -283,10 +392,21 @@ function runApplication() {
   }
   function snapshot() {
     const a = codex?.getSnapshot?.() || {};
+    const ag = antigravity?.getSnapshot?.() || {};
+    const wb = workbuddy?.getSnapshot?.() || {};
+    const tr = trae?.getSnapshot?.() || {};
+    const db = doubao?.getSnapshot?.() || {};
+    const gk = grok?.getSnapshot?.() || {};
     const b = integrations?.getSnapshot?.() || {};
-    const allTasks = [...(a.tasks || []), ...(b.tasks || [])].filter(
-      (t) => settings.providers[t.provider] !== false,
-    );
+    const allTasks = [
+      ...(ag.tasks || []),
+      ...(wb.tasks || []),
+      ...(tr.tasks || []),
+      ...(db.tasks || []),
+      ...(a.tasks || []),
+      ...(gk.tasks || []),
+      ...(b.tasks || []),
+    ].filter((t) => settings.providers[t.provider] !== false);
     const backgroundTasks = allTasks.filter((t) => t.sessionKind === "memory");
     const tasks = allTasks
       .filter((t) => t.sessionKind !== "memory" && !dismissed?.has(t))
@@ -298,18 +418,48 @@ function runApplication() {
       tasks,
       backgroundTasks,
       quotas: {
+        antigravity: ag.quota || null,
+        workbuddy: wb.quota || null,
+        trae: tr.quota || null,
+        doubao: db.quota || null,
         codex: a.quota || null,
         claude: quota.provider === "claude" ? quota : quota.claude || null,
+        grok: gk.quota || null,
       },
       usage: {
+        antigravity: ag.usage || null,
+        workbuddy: wb.usage || null,
+        trae: tr.usage || null,
+        doubao: db.usage || null,
         codex: a.usage || null,
         claude: usage.provider === "claude" ? usage : usage.claude || null,
+        grok: gk.usage || null,
       },
       providers: {
+        antigravity: {
+          enabled: settings.providers.antigravity,
+          ...(ag.state || {}),
+        },
+        workbuddy: {
+          enabled: settings.providers.workbuddy,
+          ...(wb.state || {}),
+        },
+        trae: {
+          enabled: settings.providers.trae,
+          ...(tr.state || {}),
+        },
+        doubao: {
+          enabled: settings.providers.doubao,
+          ...(db.state || {}),
+        },
         codex: { enabled: settings.providers.codex, ...(a.state || {}) },
         claude: {
           enabled: settings.providers.claude,
           ...(b.states?.claude || {}),
+        },
+        grok: {
+          enabled: settings.providers.grok,
+          ...(gk.state || {}),
         },
         dsh: { enabled: settings.providers.dsh, ...(b.states?.dsh || {}) },
         kimi: { enabled: settings.providers.kimi, ...(b.states?.kimi || {}) },
@@ -327,7 +477,13 @@ function runApplication() {
       locale: locale(),
       update,
       ui: { expanded, expansionReason, pinned, hovered,
-        maxHeight: Math.max(46, display().workArea.height - (settings.showCapsule ? 112 : 16)),
+        cat: {
+          dir: catDir,
+          walking: catWalking,
+          paused: catPaused,
+          patrol: !!settings?.catPatrol,
+        },
+        maxHeight: Math.max(64, display().workArea.height - (settings.showCapsule ? 112 : 16)),
       },
       platform: {
         os: process.platform,
@@ -451,6 +607,11 @@ function runApplication() {
   async function createServicesNow(codexOnly = false) {
     const rev = ++backendRevision;
     await codex?.stop?.();
+    if (!codexOnly) await antigravity?.stop?.();
+    if (!codexOnly) await workbuddy?.stop?.();
+    if (!codexOnly) await trae?.stop?.();
+    if (!codexOnly) await doubao?.stop?.();
+    if (!codexOnly) await grok?.stop?.();
     if (!codexOnly) await integrations?.stop?.();
     if (rev !== backendRevision) return;
     const proxyURL = await quotaProxy.start(
@@ -480,6 +641,27 @@ function runApplication() {
       enabled: settings.providers.codex,
     });
     if (!codexOnly)
+      antigravity = new AntigravityService({
+        env: proxyEnvironment(process.env, proxyURL),
+        enabled: settings.providers.antigravity !== false,
+      });
+    if (!codexOnly)
+      workbuddy = new LocalProviderService("workbuddy", {
+        enabled: settings.providers.workbuddy !== false,
+      });
+    if (!codexOnly)
+      trae = new LocalProviderService("trae", {
+        enabled: settings.providers.trae !== false,
+      });
+    if (!codexOnly)
+      doubao = new LocalProviderService("doubao", {
+        enabled: settings.providers.doubao !== false,
+      });
+    if (!codexOnly)
+      grok = new GrokService({
+        enabled: settings.providers.grok !== false,
+      });
+    if (!codexOnly)
       integrations = new IntegrationService({
         dataDir: app.getPath("userData"),
         settings,
@@ -497,14 +679,29 @@ function runApplication() {
         claudeHome: settings.claudeHome || undefined,
       });
     bindService(codex);
+    if (!codexOnly) bindService(antigravity);
+    if (!codexOnly) bindService(workbuddy);
+    if (!codexOnly) bindService(trae);
+    if (!codexOnly) bindService(doubao);
+    if (!codexOnly) bindService(grok);
     if (!codexOnly) bindService(integrations);
     if (settings.providers.codex) await codex.start();
+    if (!codexOnly && settings.providers.antigravity !== false) await antigravity.start();
+    if (!codexOnly && settings.providers.workbuddy !== false) await workbuddy.start();
+    if (!codexOnly && settings.providers.trae !== false) await trae.start();
+    if (!codexOnly && settings.providers.doubao !== false) await doubao.start();
+    if (!codexOnly && settings.providers.grok !== false) await grok.start();
     if (!codexOnly) await integrations.start();
     publish();
   }
   async function refresh() {
     const results = await Promise.allSettled([
       settings.providers.codex ? codex?.refresh?.() : null,
+      settings.providers.antigravity !== false ? antigravity?.refresh?.() : null,
+      settings.providers.workbuddy !== false ? workbuddy?.refresh?.() : null,
+      settings.providers.trae !== false ? trae?.refresh?.() : null,
+      settings.providers.doubao !== false ? doubao?.refresh?.() : null,
+      settings.providers.grok !== false ? grok?.refresh?.() : null,
       integrations?.refresh?.(),
     ]);
     publish();
@@ -619,11 +816,11 @@ function runApplication() {
         path.join(ROOT, "dist", "assets", "icon.png"),
       );
     tray = new Tray(icon.resize({ width: 20, height: 20 }));
-    tray.setToolTip("QuotaView Windows");
+    tray.setToolTip("喵坞");
     tray.setContextMenu(
       Menu.buildFromTemplate([
         {
-          label: word("Show Island", "显示灵动岛"),
+          label: word("Show 喵坞", "显示喵坞"),
           click: () => {
             island.showInactive();
             setExpanded(true, "tray");
@@ -738,11 +935,20 @@ function runApplication() {
       if (APPROVAL_DEMO) throw Error("模拟审批模式不连接真实客户端。");
       const { provider, enabled, options } = request || {};
       if (
-        !["codex", "claude", "dsh", "kimi"].includes(provider) ||
+        !["antigravity", "workbuddy", "trae", "doubao", "codex", "claude", "grok", "dsh", "kimi"].includes(provider) ||
         typeof enabled !== "boolean"
       )
         throw Error("Invalid connection request");
-      if (provider === "codex") {
+      const localMap = { antigravity, workbuddy, trae, doubao, grok };
+      if (provider in localMap) {
+        settings = store.update({ providers: { [provider]: enabled } });
+        const svc = localMap[provider];
+        if (svc) {
+          svc.enabled = enabled;
+          if (enabled) await svc.start();
+          else await svc.stop();
+        }
+      } else if (provider === "codex") {
         if (options && typeof options.activityHooks === "boolean") {
           await codex.configure(options);
           settings = store.update({
@@ -805,11 +1011,34 @@ function runApplication() {
         if (pinned) clearTimeout(collapseTimer);
       }
       if (typeof r.hovered === "boolean") hovered = r.hovered;
+      if (typeof r.catPaused === "boolean") catPaused = r.catPaused;
+      if (r.resetPosition === true) {
+        catOffsetX = 0;
+        catOffsetY = 0;
+        reposition(undefined, true);
+      }
+      if (
+        r.dragDelta &&
+        Number.isFinite(r.dragDelta.dx) &&
+        Number.isFinite(r.dragDelta.dy)
+      ) {
+        const d = display();
+        const b = d.bounds || d.workArea;
+        const curW = (expanded ? settings.islandWidth : 270) + CAT_STAGE_EXTRA;
+        const curH = boundsTarget?.height || (expanded ? 570 : 64);
+        const maxOffX = Math.max(0, Math.floor((b.width - Math.min(curW, b.width)) / 2) - 8);
+        const maxOffY = Math.max(0, b.height - curH - 16);
+        catOffsetX = Math.max(-maxOffX, Math.min(maxOffX, catOffsetX + r.dragDelta.dx));
+        catOffsetY = Math.max(0, Math.min(maxOffY, catOffsetY + r.dragDelta.dy));
+        reposition(undefined, true);
+        return { expanded };
+      }
       if (expanded !== r.expanded) setExpanded(r.expanded);
+      updateCatPatrolState();
       if (Number.isFinite(r.height))
         reposition(
           Number.isFinite(r.height)
-            ? Math.max(46, Math.min(r.height, 900))
+            ? Math.max(64, Math.min(r.height, 900))
             : undefined,
         );
       publish();
@@ -951,6 +1180,12 @@ function runApplication() {
       reposition();
     }
   });
+  app.on("cat-pet-toggle-pause", () => {
+    catPaused = !catPaused;
+    updateCatPatrolState();
+    syncNativePet();
+    publish();
+  });
   app.on("second-instance", () => {
     if (island) {
       island.showInactive();
@@ -963,11 +1198,17 @@ function runApplication() {
     clearInterval(refreshTimer);
     clearInterval(pointerTimer);
     clearInterval(updateTimer);
+    clearInterval(catTimer);
     clearTimeout(collapseTimer);
     clearTimeout(hideTimer);
     foreground.stop();
     void quotaProxy.stop();
     codex?.stop?.();
+    antigravity?.stop?.();
+    workbuddy?.stop?.();
+    trae?.stop?.();
+    doubao?.stop?.();
+    grok?.stop?.();
     integrations?.stop?.();
     tray?.destroy();
   });
@@ -1000,8 +1241,17 @@ function runApplication() {
           else callback({});
         },
       );
-      island = createWindow("island", 270, 66);
+      island = createWindow("island", 270 + CAT_STAGE_EXTRA, 66);
       capsule = createWindow("capsule", 360, 76);
+      if (!SMOKE && !APPROVAL_DEMO) {
+        try {
+          app.setLoginItemSettings({
+            openAtLogin: settings.startAtLogin !== false,
+            path: process.env.PORTABLE_EXECUTABLE_FILE || process.execPath,
+            args: app.isPackaged ? [] : [path.join(__dirname, "main.cjs")],
+          });
+        } catch {}
+      }
       if (!settings.showCapsule)
         capsule.once("ready-to-show", () => capsule.hide());
       registerIPC();
@@ -1112,6 +1362,8 @@ function runApplication() {
       buildTray();
       await createServices();
       configureTimers();
+      startCatPatrolTimer();
+      syncNativePet();
       if (windowsUpdater && !SMOKE && !APPROVAL_DEMO) {
         update = await windowsUpdater.status();
         publish();

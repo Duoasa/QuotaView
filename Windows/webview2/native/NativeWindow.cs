@@ -29,7 +29,7 @@ internal sealed class NativeWindow : Form
         this.host = host;
         this.id = id;
         overlay = options["transparent"]?.GetValue<bool>() == true;
-        Text = "QuotaView Windows · WebView2";
+        Text = "喵坞";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = !overlay;
@@ -285,6 +285,12 @@ internal sealed class NativeWindow : Form
         DwmSetWindowAttribute(Handle, 38, ref kind, sizeof(int));
         int dark = 1;
         DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+        if (!overlay)
+        {
+            // Native Windows 11 rounded corners for Settings client window
+            int corner = 2;
+            DwmSetWindowAttribute(Handle, 33, ref corner, sizeof(int));
+        }
         var margins = new Margins { Left = -1, Right = -1, Top = -1, Bottom = -1 };
         DwmExtendFrameIntoClientArea(Handle, ref margins);
     }
@@ -313,6 +319,11 @@ internal sealed class NativeWindow : Form
         motionFrames = 0;
         viewportResizes = 0;
         maxFrameGap = 0;
+        if (!animate && overlay && Visible && Bounds.Size == target.Size)
+        {
+            SetWindowPos(Handle, nint.Zero, target.X, target.Y, 0, 0, 0x0001 | 0x0004 | 0x0010); // SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
+            return;
+        }
         // Dock.Fill would resize the Chromium swap chain on every native tick.
         // Size the child viewport once, and reveal it through the parent HWND.
         if (overlay) web.Dock = DockStyle.None;
@@ -372,6 +383,7 @@ internal sealed class NativeWindow : Form
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint h, int attribute, ref int value, int size);
     [DllImport("dwmapi.dll")] static extern int DwmExtendFrameIntoClientArea(nint h, ref Margins margins);
     [DllImport("user32.dll")] static extern bool ShowWindow(nint h, int command);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(nint h, nint after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern nint SendMessage(nint h, uint message, nint w, nint l);
 }

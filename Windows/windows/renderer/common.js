@@ -1,14 +1,31 @@
 import { React } from "./react.js";
-var PROVIDERS = ["codex", "claude", "dsh", "kimi"],
+var PROVIDERS = [
+    "antigravity",
+    "workbuddy",
+    "trae",
+    "doubao",
+    "codex",
+    "claude",
+    "grok",
+    "dsh",
+    "kimi",
+  ],
   PROVIDER_LABELS = {
+    all: "总览",
+    antigravity: "Antigravity (Google)",
+    workbuddy: "WorkBuddy",
+    trae: "Trae",
+    doubao: "豆包",
     codex: "Codex",
     claude: "Claude Code",
+    grok: "Grok",
     dsh: "DSH",
     kimi: "Kimi Code",
   },
   DEFAULT_SETTINGS = {
     language: "system",
     theme: "dark",
+    accentTheme: "github",
     material: "solid",
     effect: "quantum",
     islandWidth: 680,
@@ -17,7 +34,7 @@ var PROVIDERS = ["codex", "claude", "dsh", "kimi"],
     autoExpand: !0,
     alwaysOnTop: !0,
     startAtLogin: !1,
-    display: "active",
+    display: "secondary",
     refreshSeconds: 60,
     notifications: !0,
     autoCheckUpdates: !0,
@@ -35,7 +52,17 @@ var PROVIDERS = ["codex", "claude", "dsh", "kimi"],
     showCreditBalance: !0,
     showDailyTokens: !0,
     showThirtyDayTokens: !0,
-    showLifetimeTokens: !0,    providers: { codex: !0, claude: !1, dsh: !1, kimi: !1 },
+    showLifetimeTokens: !0,    providers: {
+      antigravity: !0,
+      workbuddy: !0,
+      trae: !0,
+      doubao: !0,
+      codex: !0,
+      claude: !1,
+      grok: !0,
+      dsh: !1,
+      kimi: !1,
+    },
     codexActivityHooks: !1,
     codexHookScope: "all",
     codexPath: "",
@@ -79,11 +106,11 @@ function formatNumber(t, e, a = !1) {
       }).format(t)
     : "\u2014";
 }
-function formatCurrency(t, e) {
+function formatCurrency(t, e, currency = "USD") {
   return isFiniteNumber(t)
     ? new Intl.NumberFormat(e, {
         style: "currency",
-        currency: "USD",
+        currency: currency === "CNY" ? "CNY" : "USD",
         maximumFractionDigits: t < 0.01 && t > 0 ? 4 : 2,
       }).format(t)
     : "\u2014";
@@ -472,9 +499,14 @@ function Icon({ name: t, size: e = 16, className: a = "", ...l }) {
   );
 }
 function ProviderIcon({ provider: t = "codex", size: e = 18 }) {
+  const pngProviders = ["kimi", "antigravity", "workbuddy", "trae", "doubao"];
+  const svgProviders = ["codex", "claude", "grok", "dsh"];
+  const file = pngProviders.includes(t)
+    ? `${t}.png`
+    : `${svgProviders.includes(t) ? t : "codex"}.svg`;
   return React.createElement("img", {
     className: `provider-icon provider-${t}`,
-    src: `../assets/providers/${t === "kimi" ? "kimi.png" : `${["codex", "claude", "dsh"].includes(t) ? t : "codex"}.svg`}`,
+    src: `../assets/providers/${file}`,
     width: e,
     height: e,
     alt: "",

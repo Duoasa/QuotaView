@@ -73,14 +73,22 @@ function safeExternal(value) {
     throw Error("Only public HTTP(S) links can be opened");
   return u.href;
 }
-function placeIsland(display, width, height) {
+function placeIsland(display, width, height, offsetX = 0, offsetY = 0) {
   const b = display.bounds || display.workArea;
   const w = Math.min(width, b.width);
+  const h = Math.min(Math.round(height), b.height - 16);
+  const centerX = b.x + (b.width - w) / 2;
+  const minX = b.x + 8;
+  const maxX = Math.max(minX, b.x + b.width - w - 8);
+  const x = Math.max(minX, Math.min(maxX, centerX + (Number.isFinite(offsetX) ? offsetX : 0)));
+  const minY = b.y;
+  const maxY = Math.max(minY, b.y + b.height - h - 8);
+  const y = Math.max(minY, Math.min(maxY, b.y + (Number.isFinite(offsetY) ? offsetY : 0)));
   return {
-    x: Math.round(b.x + (b.width - w) / 2),
-    y: Math.round(b.y),
+    x: Math.round(x),
+    y: Math.round(y),
     width: Math.round(w),
-    height: Math.min(Math.round(height), b.height - 16),
+    height: h,
   };
 }
 module.exports = { ForegroundMonitor, safeExternal, placeIsland };
