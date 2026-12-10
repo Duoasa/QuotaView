@@ -10,7 +10,7 @@
 
 <p align="center"><strong>简体中文</strong> · <a href="README.md">English</a></p>
 
-<p><img src="docs/media/readme/0.9.1/zh-CN/cover.jpg" alt="QuotaView 中文产品封面"></p>
+<p><strong>以下图片为 1.0 正式版的预览。</strong></p>
 
 <p>QuotaView 把多个 AI Agent 的工作状态与用量集中在桌面顶部。谁在工作、谁需要确认、谁刚完成，抬眼就能看到；需要时展开灵动岛，查看任务详情、处理支持的请求，或了解剩余额度。</p>
 
@@ -142,20 +142,20 @@
 <a name="in-action"></a>
 <h2>功能一览</h2>
 
-<p><strong>收起态：任务状态与悬浮用量胶囊</strong></p>
-<p><img src="docs/media/readme/0.9.1/zh-CN/01-compact.jpg" alt="收起态：任务状态与悬浮用量胶囊"></p>
-
 <p><strong>展开态：多个 Agent 的任务与详情</strong></p>
-<p><img src="docs/media/readme/0.9.1/zh-CN/02-expanded.jpg" alt="展开态：多个 Agent 的任务与详情"></p>
+<p><img src="docs/media/readme/1.0/zh-CN/form-notch-zh-hans.png" alt="展开态：多个 Agent 的任务与详情"></p>
 
 <p><strong>审批：看清请求，再决定</strong></p>
-<p><img src="docs/media/readme/0.9.1/zh-CN/03-approval.jpg" alt="审批：看清请求，再决定"></p>
+<p><img src="docs/media/readme/1.0/zh-CN/flow-approval-zh-hans.png" alt="审批：看清请求，再决定"></p>
 
-<p><strong>用量：额度、Token、成本与活动</strong></p>
-<p><img src="docs/media/readme/0.9.1/zh-CN/04-usage.jpg" alt="用量：额度、Token、成本与活动"></p>
+<p><strong>完成结果：查看结果，前往对话</strong></p>
+<p><img src="docs/media/readme/1.0/zh-CN/flow-jump-zh-hans.png" alt="完成结果：查看结果，前往对话"></p>
 
-<p><strong>重置卡：可用次数、使用保护与到期列表</strong></p>
-<p><img src="docs/media/readme/0.9.1/zh-CN/05-reset.jpg" alt="重置卡：可用次数、使用保护与到期列表"></p>
+<p><strong>用量总览：多个 Agent 的额度、Token 与活动</strong></p>
+<p><img src="docs/media/readme/1.0/zh-CN/usage-overview-zh-hans.png" alt="用量总览：多个 Agent 的额度、Token 与活动"></p>
+
+<p><strong>Codex 用量：额度、Token、成本与额度重置</strong></p>
+<p><img src="docs/media/readme/1.0/zh-CN/usage-codex-zh-hans.png" alt="Codex 用量：额度、Token、成本与额度重置"></p>
 
 
 <a name="installation"></a>
