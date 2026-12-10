@@ -10,7 +10,7 @@
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-<p><img src="docs/media/readme/0.9.1/en/cover.jpg" alt="QuotaView English product cover"></p>
+<p><strong>The images below are a preview of the 1.0 official release.</strong></p>
 
 <p>QuotaView brings your AI agents’ work and usage together at the top of your desktop. See who is working, who needs a decision, and who just finished. Expand the Island for task details, supported requests, or a closer look at your remaining quota.</p>
 
@@ -142,20 +142,20 @@
 <a name="in-action"></a>
 <h2>In action</h2>
 
-<p><strong>Compact state: task status and the floating usage capsule</strong></p>
-<p><img src="docs/media/readme/0.9.1/en/01-compact.jpg" alt="Compact state: task status and the floating usage capsule"></p>
-
 <p><strong>Expanded state: tasks and details across agents</strong></p>
-<p><img src="docs/media/readme/0.9.1/en/02-expanded.jpg" alt="Expanded state: tasks and details across agents"></p>
+<p><img src="docs/media/readme/1.0/en/form-notch-en.png" alt="Expanded state: tasks and details across agents"></p>
 
 <p><strong>Approvals: review the request before deciding</strong></p>
-<p><img src="docs/media/readme/0.9.1/en/03-approval.jpg" alt="Approvals: review the request before deciding"></p>
+<p><img src="docs/media/readme/1.0/en/flow-approval-en.png" alt="Approvals: review the request before deciding"></p>
 
-<p><strong>Usage: quota, Tokens, estimated cost, and activity</strong></p>
-<p><img src="docs/media/readme/0.9.1/en/04-usage.jpg" alt="Usage: quota, Tokens, estimated cost, and activity"></p>
+<p><strong>Result: review the outcome and open the conversation</strong></p>
+<p><img src="docs/media/readme/1.0/en/flow-jump-en.png" alt="Result: review the outcome and open the conversation"></p>
 
-<p><strong>Reset credits: availability, protection, and expiry</strong></p>
-<p><img src="docs/media/readme/0.9.1/en/05-reset.jpg" alt="Reset credits: availability, protection, and expiry"></p>
+<p><strong>Usage overview: quota, Tokens, and activity across agents</strong></p>
+<p><img src="docs/media/readme/1.0/en/usage-overview-en.png" alt="Usage overview: quota, Tokens, and activity across agents"></p>
+
+<p><strong>Codex usage: quota, Tokens, cost, and reset credits</strong></p>
+<p><img src="docs/media/readme/1.0/en/usage-codex-en.png" alt="Codex usage: quota, Tokens, cost, and reset credits"></p>
 
 
 <a name="installation"></a>
