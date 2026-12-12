@@ -6,6 +6,7 @@
 
 | 对象 | 当前状态 |
 |---|---|
+| macOS 正式版 | [1.0.0 Build 184](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.0-build.184) 已发布至[官网](https://quotaview.app/)和正式版自动更新源。首发提供试用和邀请。[购买状态](https://quotaview.app/pricing) · [版本与回滚](VERSION_HISTORY.md#当前最新版本) |
 | macOS 开源稳定版 | 0.9.9 Build 5（内部 297）已发布至 [GitHub Release](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5) 和开源 Sparkle 更新源。回滚至 `v0.9.9-build.4`（`3026498`）。[发布证据](VERSION_HISTORY.md#macos-099-build-5) |
 | Build 4 工作区 | `codex/0.9.9-build.4`，基于公开 `main` 的 `09d7dd8`，本次发布使用独立工作区 |
 | Build 4 开发运行包 | `~/Library/Developer/QuotaView/0.9.9-Build4/DevelopmentRuntime/QuotaView.app`，开发身份 `com.quotaview.development073` |

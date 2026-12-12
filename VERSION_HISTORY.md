@@ -6,8 +6,23 @@
 
 | 平台 | 稳定版 | 回滚入口 |
 |---|---|---|
-| macOS | [0.9.9 Build 5](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5)，内部 297，2026-12-08 发布（北京时间） | [0.9.9 Build 4](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.4)，内部 296 |
+| macOS 正式版 | [1.0.0 Build 184](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.0-build.184)，内部 479，2026-12-12 发布（北京时间） | 首发，暂无更早的正式版 |
+| macOS 开源版 | [0.9.9 Build 5](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5)，内部 297，2026-12-08 发布（北京时间） | [0.9.9 Build 4](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.4)，内部 296 |
 | Windows | [0.8.3-win.13](https://github.com/Duoasa/QuotaView/releases/tag/v0.8.3-win.13)，使用独立签名 appcast | [Windows 首个正式版与回滚记录](docs/archive/2026-11-26/VERSION_HISTORY.md#windows-083-win首个正式版--windows-回滚基线) |
+
+### macOS 1.0.0 Build 184
+
+| 项目 | 发布信息 |
+|---|---|
+| 版本 | [1.0.0 Build 184](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.0-build.184)，内部 479，2026-12-12 发布（北京时间），Release ID `479361673` |
+| 分发 | 标签 [`macos-official-v1.0.0-build.184`](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.0-build.184) 指向公开仓提交 [`356f8d419c3c86e265d175d3524093f78c8bee87`](https://github.com/Duoasa/QuotaView/commit/356f8d419c3c86e265d175d3524093f78c8bee87)。正式版使用独立源码，开源版保留 GitHub Latest |
+| 官网安装包 | [QuotaView-macos-official-v1.0.0-build.184.dmg.zip](https://github.com/Duoasa/QuotaView/releases/download/macos-official-v1.0.0-build.184/QuotaView-macos-official-v1.0.0-build.184.dmg.zip)，40,142,098 字节，SHA-256 `65965a41f6011c3d6ac03dbeb3f502f6d513de3217bb484ffb1b014939d3b759` |
+| 应用内更新 | [QuotaView-macos-official-v1.0.0-build.184.zip](https://github.com/Duoasa/QuotaView/releases/download/macos-official-v1.0.0-build.184/QuotaView-macos-official-v1.0.0-build.184.zip)，33,560,841 字节，SHA-256 `a8ee7c007ff66810a94e8ffdb2391bb1f0665bc61b1f99d8c32669986aa0b3d6` |
+| 兼容性 | macOS 14 或更高版本，Apple 芯片与 Intel |
+| 签名与公证 | App 与 DMG 均以 Developer ID 签名，已通过 Apple 公证并附加票据 |
+| 自动更新 | [正式版 Sparkle 更新源](https://duoasa.github.io/QuotaView/updates/macos-official/appcast.xml) 已收录内部版本 479，[更新源提交](https://github.com/Duoasa/QuotaView/commit/6a21edded3825bd4c14b8102908259c4c47f1de7)，SHA-256 `516cdcd16c30215d942f830dcb6f436e971eb2021c2dbb04bcabd50d7e13eb59` |
+| 更新包签名 | Ed25519 `tk+8hE0GJRGQgzct5EK0hvO5J0c60ChzN9OTNvzkAn4NB0Ri42MNO14vlAMAowT0mVoM6r8QBN4VezumjV+ABg==` |
+| 回滚 | 首次正式发布。首发前的[已签名空更新源](https://github.com/Duoasa/QuotaView/blob/10b1aff59c88038c8338d39f1a35d080205ff7c7/updates/macos-official/appcast.xml)可供撤回时恢复。开源版独立维护 |
 
 ### macOS 0.9.9 Build 5
 

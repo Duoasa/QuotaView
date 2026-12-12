@@ -1,5 +1,9 @@
 # QuotaView SDD 注册表
 
+## macOS 正式版 1.0.0 Build 184
+
+[官网](https://quotaview.app/)提供正式版试用和邀请。正式版与开源版使用独立的[更新渠道](../workflow/RELEASE.md)。[版本与回滚](../../VERSION_HISTORY.md#当前最新版本)
+
 ## macOS 开源 0.9.9 Build 5 随包公告
 
 [更新说明与首次启动提醒](brand-announcement.md#099-build-5-公告)已随开源 Build 5 发布。[发布与回滚](release-0.9.9.md#build-5)
