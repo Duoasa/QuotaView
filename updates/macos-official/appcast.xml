@@ -1,12 +1,20 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
-        <title>QuotaView for macOS — Official</title>
-        <link>https://github.com/Duoasa/QuotaView</link>
-        <description>Official macOS updates for QuotaView.</description>
+        <title>QuotaView</title>
+        <item>
+            <title>1.0.0</title>
+            <pubDate>Sat, 12 Dec 2026 17:49:37 +0800</pubDate>
+            <link>https://github.com/Duoasa/QuotaView</link>
+            <sparkle:fullReleaseNotesLink>https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.0-build.184</sparkle:fullReleaseNotesLink>
+            <sparkle:version>479</sparkle:version>
+            <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/Duoasa/QuotaView/releases/download/macos-official-v1.0.0-build.184/QuotaView-macos-official-v1.0.0-build.184.zip" length="33560841" type="application/octet-stream" sparkle:edSignature="tk+8hE0GJRGQgzct5EK0hvO5J0c60ChzN9OTNvzkAn4NB0Ri42MNO14vlAMAowT0mVoM6r8QBN4VezumjV+ABg=="></enclosure>
+        </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: beAphgVxJzy0Qa2uCUVCfbvJfQsrHslrI9YrPtqZc2KXhReIk+uLVEzgubaW2dOvphnnv5Jmyccmk1zJZTHVAA==
-length: 600
+edSignature: +y+lX2AfeddTM2E0oB276t7+CI2wI9GGvzxKvSRCn3WL7TZuyMPIX+yYH36lJKus9U2I0bvkyrndRkePB2kfCQ==
+length: 1311
 -->
