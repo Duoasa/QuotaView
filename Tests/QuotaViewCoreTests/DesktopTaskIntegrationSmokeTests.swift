@@ -254,39 +254,51 @@ final class DesktopTaskIntegrationSmokeTests: XCTestCase {
         XCTAssertEqual(sqlite3_open(file.path, &writer), SQLITE_OK)
         defer { sqlite3_close(writer) }
         try execute(writer, "PRAGMA journal_mode=WAL; CREATE TABLE seq(n); INSERT INTO seq VALUES(0)")
-        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let wal = URL(fileURLWithPath: file.path + "-wal")
+        let reads = OSAllocatedUnfairLock(initialState: (count: 0, stamp: LocalLogFileStamp?.none))
         let runtime = DesktopTaskRuntime(provider: .t3Code, model: IslandLiveStore(), t3Database: file) { _, _ in
-            reads.withLock { $0 += 1 }
+            let stamp = LocalLogFileStamp(wal)
+            reads.withLock { $0.count += 1; $0.stamp = stamp }
             return .init(rows: [])
+        }
+        // File notifications can arrive after a fixed sleep on a busy runner.
+        // Wait for a snapshot of the final WAL write before testing unrelated events.
+        func waitForWrite() async throws {
+            let expected = try XCTUnwrap(LocalLogFileStamp(wal))
+            let observed = await eventually { reads.withLock { $0.stamp == expected } }
+            XCTAssertTrue(observed, "The reader did not observe the committed WAL state")
         }
         runtime.setEnabled(true)
         defer { runtime.setEnabled(false) }
-        let initial = await eventually { reads.withLock { $0 } > 0 }
+        let initial = await eventually { reads.withLock { $0.count } > 0 }
         XCTAssertTrue(initial)
         try await Task.sleep(for: .milliseconds(150))
-        let beforeSingle = reads.withLock { $0 }
+        let beforeSingle = reads.withLock { $0.count }
         for count in 1...5 {
             try execute(writer, "UPDATE seq SET n=n+1")
+            try await waitForWrite()
             try await Task.sleep(for: .milliseconds(200))
-            XCTAssertEqual(reads.withLock { $0 }, beforeSingle + count)
+            XCTAssertEqual(reads.withLock { $0.count }, beforeSingle + count)
         }
-        let beforeBurst = reads.withLock { $0 }
+        let beforeBurst = reads.withLock { $0.count }
         let started = ProcessInfo.processInfo.systemUptime
         for _ in 0..<40 {
             try execute(writer, "UPDATE seq SET n=n+1")
             try await Task.sleep(for: .milliseconds(3))
         }
+        let burstDuration = ProcessInfo.processInfo.systemUptime - started
+        try await waitForWrite()
         try await Task.sleep(for: .milliseconds(200))
-        let total = reads.withLock { $0 }
+        let total = reads.withLock { $0.count }
         XCTAssertGreaterThan(total, beforeBurst)
-        XCTAssertLessThanOrEqual(total - beforeBurst, Int((ProcessInfo.processInfo.systemUptime - started) / 0.75) + 4)
+        XCTAssertLessThanOrEqual(total - beforeBurst, Int(burstDuration / 0.75) + 4)
         try Data().write(to: root.appendingPathComponent("unrelated"), options: .atomic)
         try await Task.sleep(for: .milliseconds(180))
-        XCTAssertEqual(reads.withLock { $0 }, total)
+        XCTAssertEqual(reads.withLock { $0.count }, total)
         runtime.setEnabled(false)
         try execute(writer, "UPDATE seq SET n=n+1")
         try await Task.sleep(for: .milliseconds(180))
-        XCTAssertEqual(reads.withLock { $0 }, total)
+        XCTAssertEqual(reads.withLock { $0.count }, total)
     }
 
     @MainActor func testDisablingOneSourceRejectsItsInFlightResult() async throws {
