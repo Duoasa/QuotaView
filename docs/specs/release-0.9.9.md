@@ -2,7 +2,7 @@
 
 ## Build 6
 
-macOS 开源版 0.9.9 Build 6（内部 302）已获准合入 main，发布 GitHub Release 并加入开源 Sparkle 更新序列。标签为 `v0.9.9-build.6`，资产为 `QuotaView-v0.9.9-build.6.zip`。发布前稳定版和回滚基线均为 [Build 5](../../VERSION_HISTORY.md#macos-099-build-5)。[随包公告](brand-announcement.md#099-build-6-公告)说明开源版的维护范围和 1.0 正式版入口。保留开源源码，正式版和 Windows 渠道独立。
+macOS 开源版 0.9.9 Build 6（内部 302）已合入 main，发布到 GitHub Latest 并加入开源 Sparkle 更新序列。Build 5 查询可更新至本版，Build 6 查询已是最新版。回滚基线为 [Build 5](../../VERSION_HISTORY.md#macos-099-build-5)。[随包公告](brand-announcement.md#099-build-6-公告)说明开源版的维护范围和 1.0 正式版入口。保留开源源码，后续仅修复问题。正式版和 Windows 渠道独立。[发布记录](../../VERSION_HISTORY.md#macos-099-build-6)
 
 ## Build 5
 

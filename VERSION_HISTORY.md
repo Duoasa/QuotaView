@@ -7,7 +7,7 @@
 | 平台 | 稳定版 | 回滚入口 |
 |---|---|---|
 | macOS 正式版 | [1.0.0 Build 184](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.0-build.184)，内部 479，2026-12-12 发布（北京时间） | 首发，暂无更早的正式版 |
-| macOS 开源版 | [0.9.9 Build 5](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5)，内部 297，2026-12-08 发布（北京时间） | [0.9.9 Build 4](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.4)，内部 296 |
+| macOS 开源版 | [0.9.9 Build 6](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.6)，内部 302，2026-12-13 发布（北京时间） | [0.9.9 Build 5](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5)，内部 297 |
 | Windows | [0.8.3-win.13](https://github.com/Duoasa/QuotaView/releases/tag/v0.8.3-win.13)，使用独立签名 appcast | [Windows 首个正式版与回滚记录](docs/archive/2026-11-26/VERSION_HISTORY.md#windows-083-win首个正式版--windows-回滚基线) |
 
 ### macOS 1.0.0 Build 184
@@ -23,6 +23,20 @@
 | 自动更新 | [正式版 Sparkle 更新源](https://duoasa.github.io/QuotaView/updates/macos-official/appcast.xml) 已收录内部版本 479，[更新源提交](https://github.com/Duoasa/QuotaView/commit/6a21edded3825bd4c14b8102908259c4c47f1de7)，SHA-256 `516cdcd16c30215d942f830dcb6f436e971eb2021c2dbb04bcabd50d7e13eb59` |
 | 更新包签名 | Ed25519 `tk+8hE0GJRGQgzct5EK0hvO5J0c60ChzN9OTNvzkAn4NB0Ri42MNO14vlAMAowT0mVoM6r8QBN4VezumjV+ABg==` |
 | 回滚 | 首次正式发布。首发前的[已签名空更新源](https://github.com/Duoasa/QuotaView/blob/10b1aff59c88038c8338d39f1a35d080205ff7c7/updates/macos-official/appcast.xml)可供撤回时恢复。开源版独立维护 |
+
+### macOS 0.9.9 Build 6
+
+| 项目 | 发布证据 |
+|---|---|
+| 版本 | [0.9.9 Build 6](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.6)，内部 302，2026-12-13 发布（北京时间），公开 Release ID `480369882` |
+| 源码 | [PR #186](https://github.com/Duoasa/QuotaView/pull/186) 合入 main，`v0.9.9-build.6` 指向 [`4eab2c16f69367de52c3a3d20f2478d83d667046`](https://github.com/Duoasa/QuotaView/commit/4eab2c16f69367de52c3a3d20f2478d83d667046)。本版是 macOS 开源版最后一次功能更新，源码继续公开，后续仅修复问题 |
+| 资产 | [QuotaView-v0.9.9-build.6.zip](https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.6/QuotaView-v0.9.9-build.6.zip)，34,152,428 字节，SHA-256 `69bc1373b6133185366c50d4efd5f9df3331316eb72445fb9d92a87e2125babc`。公开下载与已签名归档逐字节一致 |
+| 验证 | [PR CI](https://github.com/Duoasa/QuotaView/actions/runs/49106302909) 和 [main CI](https://github.com/Duoasa/QuotaView/actions/runs/49107022730) 通过。本地 Swift 测试共 1,037 项，跳过 12 项，失败 0 项。44 项问答契约检查通过。App、Widget、辅助程序及框架支持 arm64 和 x86_64。已核对解压后的隔离启动和动态库加载路径 |
+| 签名与公证 | Developer ID 团队 `BUUH229D5Q`，Apple 公证 `bffaf728-2c87-4ac0-9c06-fdbc6719491b` 已接受，Staple 和 Gatekeeper 通过 |
+| 开源更新 | [appcast](https://duoasa.github.io/QuotaView/appcast.xml) 保留序列 302 / 297 / 296。[Pages 提交](https://github.com/Duoasa/QuotaView/commit/9788f9b3d4931aea2988043c15429339b84e3fe5)。线上 SHA-256 `c049ca1fd9d184fb4afbd8f3269b741a2e473a245b0b424bf231bfe60081f996`。已用 Build 5 和 Build 6 的公钥验证更新源和安装包。Build 5 查询选中 302，Build 6 查询已是最新版本 |
+| 官网下载 | [开源版](https://quotaview.app/download/macos) 返回 HTTP 302，目标为本版 ZIP。[正式版](https://quotaview.app/download/macos/official) 仍指向 1.0.0 Build 184，正式版更新源保持不变 |
+| ZIP EdDSA | `poSJIo5UnLIBcAO7OsycZnIFkFxcJKbn9iPRSzODdywgyMCtKWl0Y7c+VZwBu9b5C8/N2dLuzoBu4qy2nNWFCg==` |
+| 回滚 | [v0.9.9-build.5](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5)，内部 297。保留原安装包和[上一个签名更新源](https://github.com/Duoasa/QuotaView/blob/6a21edded3825bd4c14b8102908259c4c47f1de7/appcast.xml) |
 
 ### macOS 0.9.9 Build 5
 
