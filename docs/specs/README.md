@@ -1,5 +1,13 @@
 # QuotaView SDD 注册表
 
+## macOS 开源 0.9.9 Build 6（发布准备）
+
+[发布范围](release-0.9.9.md#build-6)包含开源版 GitHub Release 与对应的 Sparkle 更新源。
+
+[维护模式与正式版公告](brand-announcement.md#099-build-6-公告)于本次更新首次启动时展示，可通过官网了解正式版，选择下载正式版或继续使用开源版。Build 6 源码保留在公开仓库，后续仅修复问题。[中文 README](../../README.zh-CN.md#editions) 和 [English README](../../README.md#editions) 并列介绍两个版本。
+
+[Agent 接入](agent-integrations.md#开源版-099-build-6)覆盖 17 个入口。[用量胶囊](island-floating-usage.md#开源版-099-build-6)沿用首个额度来源，[任务卡片](task-card-settings.md#开源版-099-build-6)保留四卡上限。[开发交接](../../HANDOFF.md#工作区与版本定位)
+
 ## macOS 正式版 1.0.0 Build 184
 
 [官网](https://quotaview.app/)提供正式版试用和邀请。正式版与开源版使用独立的[更新渠道](../workflow/RELEASE.md)。[版本与回滚](../../VERSION_HISTORY.md#当前最新版本)

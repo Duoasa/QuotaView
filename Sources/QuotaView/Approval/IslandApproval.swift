@@ -61,8 +61,8 @@ enum IslandApprovalDecisionChoices {
         return options.first { $0.id == id } ?? options.first { $0.action.result["decision"].text == "accept" }
     }
     static func optionHeight(_ option: IslandApprovalDecisionOption, width: CGFloat, english: Bool, language: AppPreferences.Language? = nil) -> CGFloat {
-        IslandTaskTextMetrics.limitedHeight(option.title.value(language ?? (english ? .english : .simplifiedChinese)), lines: 2, size: 12, semibold: true, width: width - 54)
-            + 4 + IslandTaskTextMetrics.limitedHeight(option.detail.value(language ?? (english ? .english : .simplifiedChinese)), lines: 2, size: 11, code: option.isRule, width: width - 54) + 20
+        IslandTaskTextMetrics.limitedHeight(option.title.value(language ?? (english ? .english : .simplifiedChinese)), lines: 2, size: 12.5, semibold: true, width: width - 58)
+            + 3 + IslandTaskTextMetrics.limitedHeight(option.detail.value(language ?? (english ? .english : .simplifiedChinese)), lines: 2, size: option.isRule ? 11 : 11.5, code: option.isRule, width: width - 58) + 16
     }
     static func height(_ request: IslandCodexApprovalRequest, width: CGFloat, english: Bool, language: AppPreferences.Language? = nil) -> CGFloat {
         let options = options(request)
@@ -70,47 +70,76 @@ enum IslandApprovalDecisionChoices {
         let scopes = options.filter { !$0.isRule }, rules = options.filter(\.isRule)
         let scopeWidth = (width - CGFloat(max(0, scopes.count - 1)) * 8) / CGFloat(max(1, scopes.count))
         let scopeHeight = scopes.map { optionHeight($0, width: scopeWidth, english: english, language: language) }.max() ?? 0
-        return 24 + (scopes.isEmpty ? 0 : scopeHeight + 8)
-            + rules.reduce(0) { $0 + optionHeight($1, width: width, english: english, language: language) + 8 } - 8
+        return 22 + (scopes.isEmpty ? 0 : scopeHeight + 6)
+            + rules.reduce(0) { $0 + optionHeight($1, width: width, english: english, language: language) + 6 } - 6
     }
 }
 
 struct IslandApprovalMetrics {
-    static let maximumContentViewport: CGFloat = 440
+    static let maximumContentViewport: CGFloat = 480
+    static let topInset: CGFloat = 8
     static let gap: CGFloat = 12
-    static let inset: CGFloat = 12
-    static let buttonHeight: CGFloat = 42
-    static let inputHeight: CGFloat = 36
+    static let inset: CGFloat = 14
+    static let buttonHeight: CGFloat = 38
+    static let inputHeight: CGFloat = 38
     static let footerHeight: CGFloat = IslandChromeMetrics.footerHeight
-    static let actionFooterGap: CGFloat = 20
+    static let actionFooterGap: CGFloat = 14
     static var fixedHeight: CGFloat { gap + buttonHeight + actionFooterGap + footerHeight }
     let conversationURL: URL?
     let maximumViewportHeight: CGFloat
+    let cardHeight: CGFloat
     let questionHeadingWidth: CGFloat
     let questionHeight: CGFloat
     let impactHeight: CGFloat
     let failureHeight: CGFloat
     let controlsHeight: CGFloat
+    let filesHeight: CGFloat
     let decisionsHeight: CGFloat
     let contentHeight: CGFloat
     let contentWidth: CGFloat
+    var headerBlockHeight: CGFloat { Self.topInset + cardHeight + Self.gap }
+    let bodyHeight: CGFloat
     var viewportHeight: CGFloat { min(contentHeight, maximumViewportHeight) }
-    var showsRail: Bool { contentHeight > maximumViewportHeight }
+    var pinsTaskCard: Bool {
+        viewportHeight >= headerBlockHeight + min(Self.inputHeight, bodyHeight)
+    }
+    var sectionGap: CGFloat {
+        let count = [bodyHeight, decisionsHeight, failureHeight].filter { $0 > 0 }.count
+        return min(Self.gap, remainingHeight / CGFloat(max(1, count * 2)))
+    }
+    private var remainingHeight: CGFloat {
+        max(0, viewportHeight - (pinsTaskCard ? headerBlockHeight : 0) - bottomInset)
+    }
+    var bottomInset: CGFloat { min(IslandBoardLayout.rowSpacing, viewportHeight / 8) }
+
+    // Short sections keep their intrinsic height. Long sections share the remaining viewport.
+    var sectionHeights: (body: CGFloat, decisions: CGFloat, failure: CGFloat) {
+        let sizes = [bodyHeight, decisionsHeight, failureHeight]
+        let present = sizes.filter { $0 > 0 }.sorted()
+        var space = remainingHeight - CGFloat(max(0, present.count - 1)) * sectionGap
+        var limit: CGFloat = 0
+        for (index, size) in present.enumerated() {
+            limit = max(0, space) / CGFloat(present.count - index)
+            if size >= limit { break }
+            space -= size
+        }
+        return (min(bodyHeight, limit), min(decisionsHeight, limit), min(failureHeight, limit))
+    }
     var height: CGFloat { viewportHeight + Self.fixedHeight }
 
     static func optionHeight(_ label: String, description: String, width: CGFloat) -> CGFloat {
-        IslandTaskTextMetrics.limitedHeight(label, lines: 2, size: 12, semibold: true, width: width - 54)
-            + (description.isEmpty ? 0 : IslandTaskTextMetrics.limitedHeight(description, lines: 2, width: width - 54) + 4) + 20
+        IslandTaskTextMetrics.limitedHeight(label, lines: 2, size: 12.5, semibold: true, width: width - 58)
+            + (description.isEmpty ? 0 : IslandTaskTextMetrics.limitedHeight(description, lines: 2, size: 11.5, width: width - 58) + 3) + 16
     }
-    static let questionNumberSize: CGFloat = 24
+    static let questionNumberSize: CGFloat = 22
     static let questionHeadingGap: CGFloat = 10
     static func questionTextWidth(_ width: CGFloat) -> CGFloat { max(40, width - questionNumberSize - questionHeadingGap) }
     static func questionTitleRowHeight(_ question: IslandApprovalQuestion, width: CGFloat) -> CGFloat {
-        max(questionNumberSize, IslandTaskTextMetrics.height(question.title, size: 13, semibold: true,
+        max(questionNumberSize, IslandTaskTextMetrics.height(question.title, size: 13.5, semibold: true,
             width: questionTextWidth(width)))
     }
     static func questionHeaderLabelHeight(_ question: IslandApprovalQuestion, width: CGFloat) -> CGFloat {
-        question.header.isEmpty ? 0 : IslandTaskTextMetrics.height(question.header, size: 10, width: questionTextWidth(width))
+        question.header.isEmpty ? 0 : IslandTaskTextMetrics.height(question.header, size: 11, width: questionTextWidth(width))
     }
     static func questionHeader(_ question: IslandApprovalQuestion, width: CGFloat) -> CGFloat {
         questionTitleRowHeight(question, width: width)
@@ -129,16 +158,17 @@ struct IslandApprovalMetrics {
     init(request: IslandConfirmation, width: CGFloat, english: Bool, maximumViewportHeight: CGFloat, cardHeight: CGFloat = IslandBoardLayout.rowHeight, language: AppPreferences.Language? = nil, conversationURL: URL? = nil) {
         self.conversationURL = conversationURL
         self.maximumViewportHeight = max(0, min(Self.maximumContentViewport, maximumViewportHeight))
+        self.cardHeight = cardHeight
         contentWidth = width
         let copy = AppCopy(language: language ?? (english ? .english : .simplifiedChinese))
         let needsInlineLink = conversationURL != nil && !request.showsOriginalQuestionAction && (request.protocolRequest.map { IslandApprovalLayout($0) == .questions } ?? true)
         if needsInlineLink {
-            let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+            let font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
             let labels = [copy.text("前往对话", "Open conversation"), copy.text("打开失败，重试", "Couldn’t open. Retry")]
             let labelWidth = labels.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
             questionHeadingWidth = max(40, width - ceil(labelWidth) - 16 - 4 - 8)
         } else { questionHeadingWidth = width }
-        let measuredQuestion = IslandTaskTextMetrics.height(request.question.value(language ?? (english ? .english : .simplifiedChinese)), size: 13, semibold: true, width: questionHeadingWidth)
+        let measuredQuestion = IslandTaskTextMetrics.height(request.question.value(language ?? (english ? .english : .simplifiedChinese)), size: 13.5, semibold: true, width: questionHeadingWidth)
         questionHeight = needsInlineLink ? max(IslandTaskDetailMetrics.headerHeight, measuredQuestion) : measuredQuestion
         impactHeight = IslandTaskTextMetrics.height(request.impact.value(language ?? (english ? .english : .simplifiedChinese)), size: 12, width: width - Self.inset * 2)
         let failure: String
@@ -174,11 +204,14 @@ struct IslandApprovalMetrics {
             }
         }
         controlsHeight = h
+        let changes = request.protocolRequest.flatMap { $0.kind == .fileChange ? $0.contextItem?["changes"].array : nil } ?? []
+        let measuredFiles = IslandApprovalTypedMetrics.filesHeight(changes, width: width)
+        filesHeight = measuredFiles
         decisionsHeight = request.protocolRequest.map { IslandApprovalDecisionChoices.height($0, width: width, english: english, language: language) } ?? 0
         let impactBlock = request.impact.value(language ?? (english ? .english : .simplifiedChinese)).isEmpty ? 0 : Self.inset * 2 + 16 + 4 + impactHeight + Self.gap
-        let bodyHeight = request.protocolRequest.map { IslandApprovalTypedMetrics.height($0, width: width, controls: h, english: english, language: language) }
+        bodyHeight = request.protocolRequest.map { IslandApprovalTypedMetrics.height($0, width: width, controls: h, filesHeight: measuredFiles, english: english, language: language) }
             ?? (questionHeight + Self.gap + impactBlock + controlsHeight)
-        contentHeight = cardHeight + Self.gap + bodyHeight
+        contentHeight = Self.topInset + cardHeight + Self.gap + bodyHeight
             + (decisionsHeight > 0 ? Self.gap + decisionsHeight : 0)
             + (failureHeight > 0 ? Self.gap + failureHeight : 0) + IslandBoardLayout.rowSpacing
     }
@@ -188,10 +221,13 @@ struct IslandApprovalQuestionHeading: View {
     let question: IslandApprovalQuestion
     let number: Int
     let width: CGFloat
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if !question.header.isEmpty {
-                Text(question.header).font(.system(size: 10, weight: .medium))
+                Text(question.header)
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(IslandApprovalAppearance.muted).lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(width: IslandApprovalMetrics.questionTextWidth(width),
@@ -199,11 +235,18 @@ struct IslandApprovalQuestionHeading: View {
                     .padding(.leading, IslandApprovalMetrics.questionNumberSize + IslandApprovalMetrics.questionHeadingGap)
             }
             HStack(alignment: .firstTextBaseline, spacing: IslandApprovalMetrics.questionHeadingGap) {
-                Text(String(format: "%02d", number)).font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(IslandApprovalAppearance.secondary)
+                Text(String(format: "%02d", number))
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color.white.opacity(0.80))
                     .frame(width: IslandApprovalMetrics.questionNumberSize, height: IslandApprovalMetrics.questionNumberSize)
-                    .background(IslandApprovalAppearance.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                Text(question.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineSpacing(2)
+                    .background(
+                        reduceTransparency ? Color(white: 0.16) : Color.white.opacity(0.10),
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    )
+                Text(question.title)
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .tracking(-0.1)
+                    .foregroundStyle(Color.white.opacity(0.96)).lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(width: IslandApprovalMetrics.questionTextWidth(width), alignment: .leading)
             }.frame(height: IslandApprovalMetrics.questionTitleRowHeight(question, width: width), alignment: .topLeading)
@@ -308,7 +351,6 @@ struct IslandApprovalView: View {
     let visible: Bool
     let playbackEnabled: Bool
     let reduceMotion: Bool
-    let scrollLink: IslandTaskScrollLink
     @Binding var draft: IslandApprovalDraft
     let onDecision: (UUID, IslandConfirmationDecision) -> Void
     var onDismiss: (() -> Void)? = nil
@@ -349,7 +391,7 @@ struct IslandApprovalView: View {
         guard var action = wire.flatMap({ IslandApprovalDecisionChoices.selected($0, id: draft.decisionID)?.action })
             ?? actions.first(where: { $0.result["decision"] == .string("accept") }) else { return nil }
         if wire?.isAntigravity == true { return action }
-        if wire?.isDSH == true { action.label = .init("仅本次允许", "Allow once"); return action }
+        if wire?.isDSH == true || wire?.isCodexMCPToolApproval == true { action.label = .init("仅本次允许", "Allow once"); return action }
         if let wire, action.result["decision"] == .string("accept") {
             switch wire.kind {
             case .command: action.label = .init("允许执行", "Allow command")
@@ -375,32 +417,8 @@ struct IslandApprovalView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView(.vertical) {
-                requestContent
-                    .environment(\.approvalScrollLink, scrollLink)
-                    .coordinateSpace(name: "approvalDocument")
-                    .padding(.leading, IslandBoardLayout.listInset)
-                    .padding(.trailing, metrics.showsRail ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset)
-                    .padding(.bottom, IslandBoardLayout.rowSpacing)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(height: metrics.contentHeight, alignment: .top)
-                    .background(IslandTaskScrollConfiguration(layout: .init(taskIDs: [task.id], detailID: nil,
-                        rowHeights: [task.id: metadata?.taskGroupHeight(width: metrics.contentWidth) ?? IslandBoardLayout.rowHeight], continuousEdges: true),
-                        active: visible, onVisibilityChange: { headerVisible = $0.visible.contains(.task(task.id)) }, link: scrollLink))
-            }.scrollIndicators(.never).frame(height: metrics.viewportHeight)
-                .overlay {
-                    IslandTaskEdgeOverlay(link: scrollLink)
-                        .padding(.leading, IslandBoardLayout.listInset)
-                        .padding(.trailing, metrics.showsRail ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                }
-                .overlay(alignment: .trailing) {
-                    if metrics.showsRail {
-                        IslandTaskScrollRailView(link: scrollLink, label: text("请求内容滚动条", "Request scrollbar"))
-                            .frame(width: IslandBoardLayout.scrollRailWidth, height: metrics.viewportHeight - IslandBoardLayout.rowSpacing)
-                            .padding(.trailing, IslandBoardLayout.scrollRailTrailingInset).padding(.bottom, IslandBoardLayout.rowSpacing)
-                    }
-                }
+            requestContent
+                .padding(.horizontal, IslandBoardLayout.listInset)
             actionBar.padding(.horizontal, IslandBoardLayout.listInset).padding(.top, IslandApprovalMetrics.gap)
             IslandChromeFooter {
                 Text(request.provider.displayName + " · " + (request.canRespond ? text("可处理", "Interactive") : text("仅查看", "Read-only")))
@@ -416,7 +434,7 @@ struct IslandApprovalView: View {
     private var actionBar: some View {
         IslandApprovalActionLayout {
             if !request.canRespond || wire?.kind == .nativeOnly || (wire?.kind == .mcpForm && wire?.supportedForm == false) || (wire?.kind == .questions && wire?.supportedQuestions == false) || wire?.kind == .mcpURL {
-                specialButton(request.provider == .openCode ? text("在 OpenCode 中处理", "Continue in OpenCode") : request.provider == .antigravity ? text("在 Antigravity 中处理", "Continue in Antigravity") : isDSH ? text("在 DSH 中处理", "Continue in DSH") : isClaude ? text("在终端处理", "Use terminal") : request.provider == .codex ? (wire?.kind == .questions && metrics.conversationURL != nil ? text("前往原题", "Open original question") : text("在 Codex 处理", "Open Codex")) : text("在原会话中处理", "Use original chat"), icon: "arrow.up.right", enabled: true) { openOriginalConversation() }
+                specialButton(request.provider == .openCode ? text("在 OpenCode 中处理", "Continue in OpenCode") : request.provider == .antigravity ? text("在 Antigravity 中处理", "Continue in Antigravity") : isDSH ? text("在 DeepSeek Harness 中处理", "Continue in DeepSeek Harness") : isClaude ? text("在终端处理", "Use terminal") : request.provider == .codex ? (wire?.kind == .questions && metrics.conversationURL != nil ? text("前往原题", "Open original question") : text("在 Codex 处理", "Open Codex")) : text("在原会话中处理", "Use original chat"), icon: "arrow.up.right", enabled: true) { openOriginalConversation() }
                 if showsLocalDismiss { localDismissButton }
             } else if wire?.kind == .questions {
                 if let delegate = actions.first(where: { $0.id == "dshDelegate" }) {
@@ -425,7 +443,7 @@ struct IslandApprovalView: View {
                     if showsLocalDismiss { localDismissButton }
                 } else {
                     Button { questionInteraction.skip() } label: {
-                        Text(text("跳过", "Skip")).font(.system(size: 13, weight: .semibold))
+                        Text(text("跳过", "Skip")).font(.system(size: 12.5, weight: .medium))
                             .frame(maxWidth: .infinity).frame(height: IslandApprovalMetrics.buttonHeight)
                     }.buttonStyle(IslandApprovalActionStyle(primary: false)).disabled(!questionInteraction.canSkip)
                         .help(text("跳过这些问题并通知 \(agentName)", "Skip these questions and notify \(agentName)"))
@@ -453,42 +471,77 @@ struct IslandApprovalView: View {
             guard canDismissLocally else { return }
             onDismiss?()
         } label: {
-            Text(text("隐藏此提醒", "Hide reminder")).font(.system(size: 13, weight: .semibold))
+            Text(text("隐藏此提醒", "Hide reminder")).font(.system(size: 12.5, weight: .medium))
                 .frame(maxWidth: .infinity).frame(height: IslandApprovalMetrics.buttonHeight)
         }.buttonStyle(IslandApprovalActionStyle(primary: false)).disabled(!canDismissLocally)
             .help(text("仅隐藏灵动岛提醒，请在\(handlerName)继续处理", "Hide this island reminder; continue in \(handlerNameEnglish)"))
     }
 
-    var requestContent: some View {
-        VStack(alignment: .leading, spacing: IslandApprovalMetrics.gap) {
-            IslandTaskCard(progressEffect: progressEffect, task: task, selected: true, metadata: metadata, english: english,
-                playback: false, effectVisible: visible && headerVisible && playbackEnabled && task.playbackEnabled,
-                reduceMotion: reduceMotion, subagentsVisible: visible && headerVisible && playbackEnabled,
-                hovered: taskHeaderHovered, showsArchiveButton: onArchive != nil, cardWidth: metrics.contentWidth)
-                .overlay(alignment: Alignment(horizontal: .trailing, vertical: .islandTaskHeader)) {
-                    if let onArchive {
-                        IslandTaskArchiveButton(english: english, showsArchiveIcon: taskHeaderHovered, provider: task.provider, action: onArchive)
-                            .padding(.trailing, IslandBoardLayout.contentInset)
-                            .alignmentGuide(.islandTaskHeader) { $0[VerticalAlignment.center] }
-                    }
+    private func pinnedTaskCard(width: CGFloat) -> some View {
+        IslandTaskCard(progressEffect: progressEffect, task: task, selected: true, metadata: metadata, english: english,
+            playback: false, effectVisible: visible && playbackEnabled && task.playbackEnabled,
+            reduceMotion: reduceMotion, subagentsVisible: visible && playbackEnabled,
+            hovered: taskHeaderHovered, showsArchiveButton: onArchive != nil, cardWidth: width)
+            .overlay(alignment: Alignment(horizontal: .trailing, vertical: .islandTaskHeader)) {
+                if let onArchive {
+                    IslandTaskArchiveButton(english: english, showsArchiveIcon: taskHeaderHovered, provider: task.provider, action: onArchive)
+                        .padding(.trailing, IslandBoardLayout.contentInset)
+                        .alignmentGuide(.islandTaskHeader) { $0[VerticalAlignment.center] }
                 }
-                .contentShape(IslandBoardLayout.rowShape)
-                .onHover { taskHeaderHovered = $0 }
-                .modifier(IslandApprovalElementFade())
-            if let wire {
-                IslandApprovalTypedContent(request: wire, width: metrics.contentWidth, english: english,
-                    openedURL: draft.openedURL, handoffMessage: codexJumpMessage, conversationURL: metrics.conversationURL,
-                    controls: controls(wire).disabled(wire.kind == .questions
-                        ? !questionInteraction.canEdit : !request.canRespond || !request.phase.canSubmit))
-                    .overlay(alignment: .topTrailing) {
-                        if IslandApprovalLayout(wire) == .questions {
-                            questionConversationButton
-                                .frame(height: wire.questions.first.map {
-                                    IslandApprovalMetrics.questionHeader($0, width: metrics.questionHeadingWidth)
-                                } ?? IslandTaskDetailMetrics.headerHeight)
-                        }
+            }
+            .contentShape(IslandBoardLayout.rowShape)
+            .onHover { taskHeaderHovered = $0 }
+    }
+
+    var requestContent: some View {
+        let heights = metrics.sectionHeights
+        return VStack(spacing: 0) {
+            if metrics.pinsTaskCard {
+                pinnedTaskCard(width: metrics.contentWidth)
+                    .padding(.top, IslandApprovalMetrics.topInset)
+                    .padding(.bottom, IslandApprovalMetrics.gap)
+            }
+            VStack(alignment: .leading, spacing: metrics.sectionGap) {
+                if let wire {
+                    IslandApprovalTypedContent(
+                        request: wire, width: metrics.contentWidth, english: english,
+                        openedURL: draft.openedURL, handoffMessage: codexJumpMessage, conversationURL: metrics.conversationURL,
+                        controlsHeight: metrics.controlsHeight, filesHeight: metrics.filesHeight,
+                        overflow: max(0, metrics.bodyHeight - heights.body)
+                    ) {
+                        AnyView(requestControls(wire))
                     }
-            } else {
+                    .frame(height: heights.body, alignment: .top)
+                } else {
+                    legacyRequestBody.approvalViewport(document: metrics.bodyHeight, available: heights.body)
+                }
+                if let wire, metrics.decisionsHeight > 0 {
+                    decisionChoices(wire).approvalViewport(document: metrics.decisionsHeight, available: heights.decisions)
+                }
+                if let failure = failureMessage {
+                    failurePanel(failure).approvalViewport(document: metrics.failureHeight, available: heights.failure)
+                }
+            }
+            .padding(.bottom, metrics.bottomInset)
+        }
+    }
+
+    private func requestControls(_ wire: IslandCodexApprovalRequest) -> some View {
+        controls(wire)
+            .disabled(wire.kind == .questions ? !questionInteraction.canEdit : !request.canRespond || !request.phase.canSubmit)
+            .overlay(alignment: .topTrailing) {
+                if IslandApprovalLayout(wire) == .questions {
+                    let first = wire.questions.first
+                    let offset = first.map { $0.header.isEmpty ? 0 : IslandApprovalMetrics.questionHeaderLabelHeight($0, width: metrics.questionHeadingWidth) + 4 } ?? 0
+                    questionConversationButton
+                        .frame(height: IslandApprovalMetrics.questionNumberSize)
+                        .padding(.top, offset)
+                }
+            }
+    }
+
+    private var legacyRequestBody: some View {
+        VStack(alignment: .leading, spacing: IslandApprovalMetrics.gap) {
             HStack(spacing: 0) {
                 Text(request.question.value(appLanguage ?? (english ? .english : .simplifiedChinese))).font(.system(size: 13, weight: .semibold)).lineSpacing(2)
                     .foregroundStyle(.white).fixedSize(horizontal: false, vertical: true)
@@ -500,30 +553,31 @@ struct IslandApprovalView: View {
             if !request.impact.value(appLanguage ?? (english ? .english : .simplifiedChinese)).isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(wire == nil ? text("请求状态", "Request status") : text("请求内容与范围", "Request and scope"))
-                        .font(.system(size: 10, weight: .medium)).foregroundStyle(muted).frame(height: 16)
+                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(IslandApprovalAppearance.subtle).frame(height: 16)
                     Text(request.impact.value(appLanguage ?? (english ? .english : .simplifiedChinese))).font(.system(size: 12)).lineSpacing(2)
-                        .foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(Color.white.opacity(0.84)).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading).frame(height: metrics.impactHeight, alignment: .topLeading)
                         .textSelection(.enabled)
                 }.padding(IslandApprovalMetrics.inset).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(red: 0.075, green: 0.075, blue: 0.075), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-            }
-            if let wire, metrics.decisionsHeight > 0 { decisionChoices(wire) }
-            if let failure = failureMessage {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.circle").frame(width: 16)
-                    Text(failure).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }.font(.system(size: 11)).foregroundStyle(Color(red: 0.95, green: 0.43, blue: 0.42))
-                    .padding(12).frame(height: metrics.failureHeight, alignment: .topLeading)
-                    .background(Color(red: 0.12, green: 0.065, blue: 0.065), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .background(IslandApprovalAppearance.codeSurface, in: RoundedRectangle(cornerRadius: IslandApprovalAppearance.radius, style: .continuous))
             }
         }
     }
+
+    private func failurePanel(_ failure: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.circle")
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 16)
+            Text(failure).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }.font(.system(size: 11.5, weight: .regular)).foregroundStyle(Color(red: 1, green: 0.56, blue: 0.54))
+            .padding(12).frame(height: metrics.failureHeight, alignment: .topLeading)
+            .background(Color(red: 0.22, green: 0.075, blue: 0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
     @ViewBuilder private var questionConversationButton: some View {
         if !request.showsOriginalQuestionAction, let url = metrics.conversationURL {
-            IslandConversationButton(url: url, language: appLanguage ?? (english ? .english : .simplifiedChinese), fontSize: 13)
+            IslandConversationButton(url: url, language: appLanguage ?? (english ? .english : .simplifiedChinese), fontSize: 11.5)
                 .fixedSize().id(url)
         }
     }
@@ -570,25 +624,32 @@ struct IslandApprovalView: View {
                         Button { selectionBinding("permissions", value: permission.id).wrappedValue.toggle() } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: permission.group == "network" ? "network" : permission.group == "write" ? "square.and.pencil" : "folder")
-                                    .font(.system(size: 16)).foregroundStyle(secondary).frame(width: 32, height: 32)
-                                VStack(alignment: .leading, spacing: 4) {
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(selected ? .white : Color.white.opacity(0.62))
+                                    .frame(width: 32, height: 32)
+                                    .background(Color.white.opacity(selected ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                VStack(alignment: .leading, spacing: 3) {
                                     Text(permission.group == "network" ? text("访问网络", "Network access")
                                         : permission.group == "read" ? text("读取文件", "Read files")
                                         : permission.group == "write" ? text("写入文件", "Write files") : text("文件访问", "File access"))
-                                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.white)
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundStyle(selected ? .white : Color.white.opacity(0.80))
                                     Text(permission.group == "network" ? text("允许此任务建立网络连接", "Allow network connections for this task")
                                         : permission.group == "read" || permission.group == "write" ? permission.value.text : permission.title)
-                                        .font(.system(size: 11, design: permission.group == "network" ? .default : .monospaced))
-                                        .foregroundStyle(secondary).lineSpacing(2).lineLimit(2).truncationMode(.middle)
+                                        .font(.system(size: permission.group == "network" ? 11.5 : 11, design: permission.group == "network" ? .default : .monospaced))
+                                        .foregroundStyle(selected ? Color.white.opacity(0.84) : Color.white.opacity(0.48))
+                                        .lineSpacing(2).lineLimit(2).truncationMode(.middle)
                                 }.frame(maxWidth: .infinity, alignment: .leading)
                                 selectionMark(selected, multiple: true)
-                            }.padding(.horizontal, 12).frame(height: IslandApprovalMetrics.permissionHeight(permission, width: metrics.contentWidth))
+                            }.padding(.horizontal, 14).frame(height: IslandApprovalMetrics.permissionHeight(permission, width: metrics.contentWidth))
                         }.buttonStyle(IslandApprovalSelectionStyle(selected: selected))
                             .accessibilityValue(selected ? text("已选择", "Selected") : text("未选择", "Not selected"))
                     }
                 }
                 HStack(spacing: 12) {
-                    Text(text("授权期限", "Access duration")).font(.system(size: 11)).foregroundStyle(secondary)
+                    Text(text("授权期限", "Access duration"))
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.56))
                     Spacer()
                     HStack(spacing: 6) {
                         scopeButton(text("仅本轮", "This turn"), session: false)
@@ -598,14 +659,15 @@ struct IslandApprovalView: View {
             }
         case .mcpForm:
             if request.supportedForm && !request.isApprovalOnlyForm {
+                let shape = RoundedRectangle(cornerRadius: IslandApprovalAppearance.radius, style: .continuous)
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(request.fields.enumerated()), id: \.element.id) { index, field in
                         formField(field).overlay(alignment: .top) {
-                            if index > 0 { Rectangle().fill(IslandApprovalAppearance.border).frame(height: 1).padding(.horizontal, 12) }
+                            if index > 0 { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 0.5).padding(.horizontal, 14) }
                         }
                     }
-                }.background(IslandApprovalAppearance.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(IslandApprovalAppearance.border, lineWidth: 1))
+                }
+                .background(Color.white.opacity(0.05), in: shape)
             }
         default: EmptyView()
         }
@@ -613,10 +675,14 @@ struct IslandApprovalView: View {
     private func formField(_ field: IslandApprovalField) -> some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(field.title + (field.required ? " *" : "")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                (Text(field.title) + (field.required ? Text(" *").foregroundColor(Color(red: 1, green: 0.52, blue: 0.50)) : Text("")))
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.94))
                     .fixedSize(horizontal: false, vertical: true)
                 if !field.schema["description"].text.isEmpty {
-                    Text(field.schema["description"].text).font(.system(size: 11)).foregroundStyle(secondary).lineSpacing(2)
+                    Text(field.schema["description"].text)
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(Color.white.opacity(0.52)).lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }.frame(width: 140, alignment: .leading)
@@ -628,9 +694,11 @@ struct IslandApprovalView: View {
                             Button { selectionBinding(field.id, value: choice.pretty).wrappedValue.toggle() } label: {
                                 HStack(spacing: 8) {
                                     selectionMark(selected, multiple: true)
-                                    Text(field.label(for: choice)).foregroundStyle(.white)
+                                    Text(field.label(for: choice))
+                                        .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                                        .foregroundStyle(selected ? .white : Color.white.opacity(0.78))
                                     Spacer()
-                                }.padding(.horizontal, 10).frame(height: 32)
+                                }.padding(.horizontal, 12).frame(height: 32)
                             }.buttonStyle(IslandApprovalSelectionStyle(selected: selected))
                                 .accessibilityValue(selected ? text("已选择", "Selected") : text("未选择", "Not selected"))
                         }
@@ -641,6 +709,7 @@ struct IslandApprovalView: View {
                         booleanButton(field, value: "false", label: text("否", "No"))
                     }.accessibilityLabel(field.title)
                 } else if !field.choices.isEmpty {
+                    let menuShape = RoundedRectangle(cornerRadius: IslandApprovalAppearance.radius, style: .continuous)
                     Menu {
                         Button(text("清除选择", "Clear selection")) { draft.values[field.id] = "" }
                         ForEach(Array(field.choices.enumerated()), id: \.offset) { _, choice in
@@ -650,20 +719,24 @@ struct IslandApprovalView: View {
                         HStack {
                             let chosen = field.choices.first { ($0.text.isEmpty ? $0.pretty : $0.text) == (draft.values[field.id] ?? "") }
                             Text(chosen.map { field.label(for: $0) } ?? text("请选择", "Choose an option"))
-                                .foregroundStyle(chosen == nil ? muted : .white)
+                                .font(.system(size: 12.5, weight: .regular))
+                                .foregroundStyle(chosen == nil ? IslandApprovalAppearance.subtle : .white)
                                 .lineLimit(1).truncationMode(.tail)
                             Spacer()
-                            Image(systemName: "chevron.down").font(.system(size: 9)).foregroundStyle(secondary)
-                        }.padding(.horizontal, 12).frame(height: IslandApprovalMetrics.inputHeight)
-                            .background(IslandApprovalAppearance.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(IslandApprovalAppearance.border, lineWidth: 1))
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(IslandApprovalAppearance.muted)
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(height: IslandApprovalMetrics.inputHeight)
+                        .background(Color.black.opacity(0.38), in: menuShape)
                     }.menuStyle(.borderlessButton).menuIndicator(.hidden).accessibilityLabel(field.title)
                 } else {
                     IslandApprovalInput(placeholder: text("请输入", "Enter value"), secret: false, value: valueBinding(field.id))
                         .accessibilityLabel(field.title)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
-        }.font(.system(size: 12)).padding(12)
+        }.font(.system(size: 12)).padding(.horizontal, 14).padding(.vertical, 12)
             .frame(height: IslandApprovalMetrics.formFieldHeight(field), alignment: .top)
     }
     private func booleanButton(_ field: IslandApprovalField, value: String, label: String) -> some View {
@@ -671,38 +744,49 @@ struct IslandApprovalView: View {
         return Button { draft.values[field.id] = value } label: {
             HStack(spacing: 8) {
                 selectionMark(selected, multiple: false)
-                Text(label).foregroundStyle(.white).lineLimit(1).truncationMode(.tail)
+                Text(label)
+                    .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? .white : Color.white.opacity(0.78))
+                    .lineLimit(1).truncationMode(.tail)
             }.frame(maxWidth: .infinity).frame(height: IslandApprovalMetrics.inputHeight)
         }.buttonStyle(IslandApprovalSelectionStyle(selected: selected))
             .accessibilityValue(selected ? text("已选择", "Selected") : text("未选择", "Not selected"))
     }
     private func scopeButton(_ label: String, session: Bool) -> some View {
-        Button { draft.sessionScope = session } label: {
-            Text(label).font(.system(size: 11, weight: draft.sessionScope == session ? .semibold : .regular))
-                .foregroundStyle(draft.sessionScope == session ? Color.white : secondary)
+        let selected = draft.sessionScope == session
+        return Button { draft.sessionScope = session } label: {
+            Text(label)
+                .font(.system(size: 11.5, weight: selected ? .semibold : .regular))
+                .foregroundStyle(selected ? Color.white : Color.white.opacity(0.68))
                 .frame(maxWidth: .infinity).frame(height: IslandApprovalMetrics.inputHeight)
-        }.buttonStyle(IslandApprovalSelectionStyle(selected: draft.sessionScope == session))
-            .accessibilityValue(draft.sessionScope == session ? text("已选择", "Selected") : text("未选择", "Not selected"))
+        }.buttonStyle(IslandApprovalSelectionStyle(selected: selected))
+            .accessibilityValue(selected ? text("已选择", "Selected") : text("未选择", "Not selected"))
     }
     @ViewBuilder private func optionButton(_ q: IslandApprovalQuestion, option: IslandApprovalJSON, width: CGFloat? = nil, height: CGFloat? = nil) -> some View {
         let label = option["label"].text
         let availableWidth = width ?? metrics.contentWidth
         let selected = questionInteraction.isSelected(label, questionID: q.id)
         let content = HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(label).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineSpacing(2)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(label)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(selected ? .white : Color.white.opacity(0.78))
+                    .lineSpacing(2)
                     .lineLimit(2).truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .frame(height: IslandTaskTextMetrics.limitedHeight(label, lines: 2, size: 12, semibold: true, width: availableWidth - 54), alignment: .topLeading)
+                    .frame(height: IslandTaskTextMetrics.limitedHeight(label, lines: 2, size: 12.5, semibold: true, width: availableWidth - 58), alignment: .topLeading)
                 if !option["description"].text.isEmpty {
-                    Text(option["description"].text).font(.system(size: 11)).foregroundStyle(secondary).lineSpacing(2)
+                    Text(option["description"].text)
+                        .font(.system(size: 11.5, weight: .regular))
+                        .foregroundStyle(selected ? Color.white.opacity(0.86) : Color.white.opacity(0.46))
+                        .lineSpacing(2)
                         .lineLimit(2).truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(height: IslandTaskTextMetrics.limitedHeight(option["description"].text, lines: 2, width: availableWidth - 54), alignment: .topLeading)
+                        .frame(height: IslandTaskTextMetrics.limitedHeight(option["description"].text, lines: 2, size: 11.5, width: availableWidth - 58), alignment: .topLeading)
                 }
             }.fixedSize(horizontal: false, vertical: true)
             if request.canRespond { selectionMark(selected, multiple: false) }
-        }.padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(.horizontal, 14).frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: height ?? IslandApprovalMetrics.optionHeight(label, description: option["description"].text, width: availableWidth))
         if request.canRespond {
             Button { questionInteraction.choose(label, questionID: q.id) } label: { content }
@@ -715,7 +799,9 @@ struct IslandApprovalView: View {
     }
     private func selectionMark(_ selected: Bool, multiple: Bool) -> some View {
         Image(systemName: multiple ? (selected ? "checkmark.square.fill" : "square") : (selected ? "checkmark.circle.fill" : "circle"))
-            .font(.system(size: 15, weight: .regular)).foregroundStyle(selected ? Color.white : muted).frame(width: 20, height: 20)
+            .font(.system(size: selected ? 17 : 16, weight: .regular))
+            .foregroundStyle(selected ? Color.white : Color.white.opacity(0.24))
+            .frame(width: 20, height: 20)
     }
     private func answered(_ question: IslandApprovalQuestion) -> Bool {
         questionInteraction.isAnswered(questionID: question.id)
@@ -759,9 +845,11 @@ struct IslandApprovalView: View {
         let options = IslandApprovalDecisionChoices.options(request)
         let scopes = options.filter { !$0.isRule }
         let rules = options.filter(\.isRule)
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 6) {
             Text(request.kind == .network ? text("访问范围与规则", "Access scope and rules") : text("批准范围", "Approval scope"))
-                .font(.system(size: 10, weight: .medium)).foregroundStyle(muted).frame(height: 16)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.56))
+                .frame(height: 16)
             if !scopes.isEmpty {
                 let width = (metrics.contentWidth - CGFloat(max(0, scopes.count - 1)) * 8) / CGFloat(scopes.count)
                 let height = scopes.map { IslandApprovalDecisionChoices.optionHeight($0, width: width, english: english, language: appLanguage) }.max() ?? 0
@@ -779,18 +867,24 @@ struct IslandApprovalView: View {
         let selected = IslandApprovalDecisionChoices.selected(request, id: draft.decisionID)?.id == option.id
         return Button { draft.decisionID = option.id } label: {
             HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(option.title.value(appLanguage ?? (english ? .english : .simplifiedChinese))).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineSpacing(2)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(option.title.value(appLanguage ?? (english ? .english : .simplifiedChinese)))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(selected ? .white : Color.white.opacity(0.78))
+                        .lineSpacing(2)
                         .lineLimit(2).truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(height: IslandTaskTextMetrics.limitedHeight(option.title.value(appLanguage ?? (english ? .english : .simplifiedChinese)), lines: 2, size: 12, semibold: true, width: width - 54), alignment: .topLeading)
-                    Text(option.detail.value(appLanguage ?? (english ? .english : .simplifiedChinese))).font(.system(size: 11, design: option.isRule ? .monospaced : .default)).foregroundStyle(secondary).lineSpacing(2)
+                        .frame(height: IslandTaskTextMetrics.limitedHeight(option.title.value(appLanguage ?? (english ? .english : .simplifiedChinese)), lines: 2, size: 12.5, semibold: true, width: width - 58), alignment: .topLeading)
+                    Text(option.detail.value(appLanguage ?? (english ? .english : .simplifiedChinese)))
+                        .font(.system(size: option.isRule ? 11 : 11.5, weight: .regular, design: option.isRule ? .monospaced : .default))
+                        .foregroundStyle(selected ? Color.white.opacity(option.isRule ? 0.90 : 0.86) : Color.white.opacity(option.isRule ? 0.54 : 0.46))
+                        .lineSpacing(2)
                         .lineLimit(2).truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(height: IslandTaskTextMetrics.limitedHeight(option.detail.value(appLanguage ?? (english ? .english : .simplifiedChinese)), lines: 2, size: 11, code: option.isRule, width: width - 54), alignment: .topLeading)
+                        .frame(height: IslandTaskTextMetrics.limitedHeight(option.detail.value(appLanguage ?? (english ? .english : .simplifiedChinese)), lines: 2, size: option.isRule ? 11 : 11.5, code: option.isRule, width: width - 58), alignment: .topLeading)
                 }.fixedSize(horizontal: false, vertical: true)
                 selectionMark(selected, multiple: false)
-            }.padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: height)
+            }.padding(.horizontal, 14).frame(maxWidth: .infinity).frame(height: height)
         }.buttonStyle(IslandApprovalSelectionStyle(selected: selected)).disabled(!self.request.phase.canSubmit)
             .contextMenu { copyContentButton(option.title.value(appLanguage ?? (english ? .english : .simplifiedChinese)) + "\n" + option.detail.value(appLanguage ?? (english ? .english : .simplifiedChinese))) }
             .accessibilityValue(selected ? text("已选择", "Selected") : text("未选择", "Not selected"))
@@ -814,20 +908,20 @@ struct IslandApprovalView: View {
         let enabled = wire?.kind == .questions ? questionInteraction.canConfirm
             : request.canRespond && request.phase.canSubmit && action.result != .null
         return Button { send(action) } label: {
-            HStack(spacing: 8) {
-                if submitting && primary { ProgressView().controlSize(.small).tint(secondary) }
+            HStack(spacing: 6) {
+                if submitting && primary { ProgressView().controlSize(.small).tint(Color(white: 0.12)) }
                 Text(submitting && primary ? submittingTitle : action.label.value(appLanguage ?? (english ? .english : .simplifiedChinese)))
                 if primary && !submitting { Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold)) }
-            }.font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity).frame(height: IslandApprovalMetrics.buttonHeight)
+            }.font(.system(size: 12.5, weight: primary || destructive ? .semibold : .medium)).frame(maxWidth: .infinity).frame(height: IslandApprovalMetrics.buttonHeight)
         }.buttonStyle(IslandApprovalActionStyle(primary: primary, destructive: destructive)).disabled(!enabled)
             .keyboardShortcut(primary && (wire?.kind == .questions || wire?.kind == .mcpForm) ? KeyboardShortcut(.return, modifiers: .command) : nil)
     }
     private func specialButton(_ title: String, icon: String, enabled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Text(title)
                 Image(systemName: icon).font(.system(size: 11, weight: .semibold))
-            }.font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity).frame(height: IslandApprovalMetrics.buttonHeight)
+            }.font(.system(size: 12.5, weight: .semibold)).frame(maxWidth: .infinity).frame(height: IslandApprovalMetrics.buttonHeight)
         }.buttonStyle(IslandApprovalActionStyle(primary: true)).disabled(!enabled)
     }
     private func send(_ action: IslandApprovalAction) {
@@ -839,8 +933,8 @@ struct IslandApprovalView: View {
     private var isDSH: Bool { request.provider == .dsh }
     private var isClaude: Bool { request.provider == .claudeCode }
     private var agentName: String { request.provider.displayName }
-    private var handlerName: String { request.provider == .openCode ? "OpenCode" : request.provider == .antigravity ? " Antigravity " : isDSH ? " DSH " : isClaude ? "运行 Claude Code 的终端" : " " + agentName + " " }
-    private var handlerNameEnglish: String { request.provider == .openCode ? "OpenCode" : request.provider == .antigravity ? "Antigravity" : isDSH ? "DSH" : isClaude ? "the Claude Code terminal" : agentName }
+    private var handlerName: String { request.provider == .openCode ? "OpenCode" : request.provider == .antigravity ? " Antigravity " : isClaude ? "运行 Claude Code 的终端" : " " + agentName + " " }
+    private var handlerNameEnglish: String { request.provider == .openCode ? "OpenCode" : request.provider == .antigravity ? "Antigravity" : isClaude ? "the Claude Code terminal" : agentName }
     private func openOriginalConversation() {
         if request.provider == .codex, wire?.kind == .questions {
             CodexDesktopQuestionInput.log.notice("Island question handed to original conversation")
@@ -858,7 +952,7 @@ struct IslandApprovalView: View {
             codexJumpMessage = text("请在原 OpenCode 会话中处理。", "Use the original OpenCode session.")
             return
         }
-        if isDSH { codexJumpMessage = text("请切换到对应的 DSH 客户端处理", "Switch to the corresponding DSH client"); return }
+        if isDSH { codexJumpMessage = text("请切换到对应的 DeepSeek Harness 客户端处理", "Switch to the corresponding DeepSeek Harness client"); return }
         if isClaude {
             // Claude Code may run in any terminal or IDE; QuotaView cannot identify its window.
             codexJumpMessage = text("请切换到运行 Claude Code 的终端处理", "Switch to the terminal running Claude Code"); return

@@ -27,8 +27,31 @@ jobs:
       - name: Show Swift version
         run: swift --version
 
+      - name: Build tests and prepare macOS asset catalogs
+        run: |
+          swift build --build-tests
+          bundle="$(swift build --show-bin-path)/QuotaView_QuotaView.bundle"
+          resources="$bundle"
+          info="$bundle/Info.plist"
+          if [[ -d "$bundle/Contents/Resources" ]]; then
+            resources="$bundle/Contents/Resources"
+            info="$bundle/Contents/Info.plist"
+          fi
+          # Native SwiftPM copies raw catalogs. Swift Build already compiles them.
+          if [[ ! -s "$resources/Assets.car" ]]; then
+            xcrun actool --compile "$resources" --platform macosx \
+              --minimum-deployment-target 14.0 --target-device mac \
+              "$resources/ProviderIcons.xcassets" "$resources/SettingsIslandPreview.xcassets"
+          fi
+          test -s "$resources/Assets.car"
+          # AppKit needs a bundle identifier to look up named images in Assets.car.
+          if [[ ! -f "$info" ]]; then plutil -create xml1 "$info"; fi
+          if ! plutil -extract CFBundleIdentifier raw "$info" >/dev/null 2>&1; then
+            plutil -insert CFBundleIdentifier -string com.quotaview.ci.resources "$info"
+          fi
+
       - name: Run tests
-        run: swift test
+        run: swift test --skip-build
 
       - name: Run native question closure contract fixtures
         run: PYTHONDONTWRITEBYTECODE=1 python3 Prototypes/NativeQuestionBridgeContract/smoke.py

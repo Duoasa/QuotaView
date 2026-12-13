@@ -55,7 +55,7 @@ final class GenericHookAgentAdapter {
         connected()
         // Kimi identifies its primary agent as "main". Separate any explicitly
         // identified child so its Stop cannot complete the parent's task.
-        let child = context.provider == .kimiCode ? (payload["agent_id"] as? String).flatMap { $0.isEmpty || $0 == "main" ? nil : $0 } : nil
+        let child = [.kimiCode, .qoder].contains(context.provider) ? (payload["agent_id"] as? String).flatMap { $0.isEmpty || $0 == "main" ? nil : $0 } : nil
         let rawSession = child.map { sourceSession + ":agent:" + $0 } ?? sourceSession
         let threadID = sourcePrefix + (context.provider == .antigravity ? rawSession.lowercased() : rawSession)
         let key = CodexActivityPrivacy.hashIdentifier(threadID)
@@ -70,7 +70,7 @@ final class GenericHookAgentAdapter {
         }
         let nativeTurn = payload["turn_id"] as? String
         // Ignore stale observations before they can change current metadata.
-        if context.provider.isDevin, !["SessionStart", "SessionEnd", "UserPromptSubmit", "TurnStarted"].contains(name),
+        if context.provider.isDevin || context.provider == .pi, !["SessionStart", "SessionEnd", "UserPromptSubmit", "TurnStarted"].contains(name),
            let nativeTurn, let expected = session.nativeTurn, nativeTurn != expected { return }
         if let epoch = payload["source_epoch"] as? String, let sequence = payload["source_sequence"] as? Int {
             if session.epoch == epoch && sequence <= session.sequence { return }
@@ -122,7 +122,8 @@ final class GenericHookAgentAdapter {
             session.rateRequestID = UUID().uuidString
         }
         devin?.prepareSession(key, sourceSession: sourceSession, name: name, payload: payload, startedTurn: startedTurn)
-        if [.kimiCode, .geminiCLI, .copilotCLI, .devinCLI].contains(context.provider), session.parent == nil {
+        let grokTerminal = context.provider == .cursor && sourceSession.hasPrefix("tui:")
+        if grokTerminal || [.kimiCode, .geminiCLI, .copilotCLI, .devinCLI, .zCode, .pi, .qoder].contains(context.provider), session.parent == nil {
             // Only the local helper supplies this descriptor. Each surface gets
             // a private binding even when two providers use the same session ID.
             if !context.preferences.codexIslandPrivacy, name != "SessionEnd",
@@ -197,7 +198,7 @@ final class GenericHookAgentAdapter {
                 call = call ?? CodexActivityPrivacy.hashIdentifier(turn + ":permission:" + (tool ?? ""))
                 context.sessions[key]?.pendingPermission = call
                 context.sessions[key]?.pendingPermissionTool = tool
-            } else if name == "PermissionResult" || (context.provider.isDevin && ["PostToolUse", "PostToolUseFailure"].contains(name)
+            } else if name == "PermissionResult" || ((context.provider.isDevin || context.provider == .zCode || context.provider == .qoder) && ["PostToolUse", "PostToolUseFailure"].contains(name)
                 && session.pendingPermissionTool == tool && (call == nil || call == session.pendingPermission)) {
                 call = call ?? session.pendingPermission
                 context.sessions[key]?.pendingPermission = nil
@@ -236,8 +237,8 @@ final class GenericHookAgentAdapter {
             }
         }
         antigravity?.observeUsage(key: key, sourceSession: sourceSession, turn: turn, session: session, name: name, payload: payload)
-        // DSH's epoch/sequence above deduplicates usage before aggregation.
-        if name == "Usage", context.provider == .dsh, session.active, session.parent == nil,
+        // The extension's epoch/sequence above deduplicates usage before aggregation.
+        if name == "Usage", [.dsh, .pi].contains(context.provider), session.active, session.parent == nil,
            payload["source_sequence"] is Int, let count = payload["tokens"] as? Int64, (0...1_000_000_000).contains(count) {
             session.tokens = min(session.tokens + count, 1_000_000_000_000)
             context.sessions[key] = session

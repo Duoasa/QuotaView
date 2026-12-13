@@ -155,6 +155,13 @@ final class QuotaViewWidgetSnapshotWriter {
     typealias ContainerURLProvider = (String) -> URL?
     typealias TimelineReloader = (String) -> Void
 
+    static func forEmbeddedWidget() -> QuotaViewWidgetSnapshotWriter? {
+        guard let url = Bundle.main.builtInPlugInsURL?
+            .appendingPathComponent("QuotaViewWidgetExtension.appex"),
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return QuotaViewWidgetSnapshotWriter()
+    }
+
     private struct ReloadSignature: Equatable {
         let availability: WidgetDataAvailability
         let localeIdentifier: String

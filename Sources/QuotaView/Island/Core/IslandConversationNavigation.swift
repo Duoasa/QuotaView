@@ -6,11 +6,15 @@ import SQLite3
 enum IslandConversationTarget: Equatable {
     case claudeHook(UUID, desktop: UUID? = nil, terminal: Bool = false), claudeTerminal(UUID), claude(UUID), cursor(UUID), devin(String), dsh(String), antigravity(UUID), antigravityHook(UUID)
 
+    case orcaTerminal(session: String, handle: String)
+    case t3Code(environment: String, thread: String)
     case agentTerminal(IslandAgentProvider, UUID)
 
     var provider: IslandAgentProvider {
         switch self {
         case let .agentTerminal(provider, _): provider
+        case .orcaTerminal: .orca
+        case .t3Code: .t3Code
         case .dsh: .dsh
         case .antigravity, .antigravityHook: .antigravity
         case .claudeHook, .claudeTerminal, .claude: .claudeCode
@@ -32,6 +36,12 @@ enum IslandConversationTarget: Equatable {
 
     var url: URL? {
         switch self {
+        case let .orcaTerminal(session, handle):
+            guard Self.isSessionID(session), Self.isSessionID(handle), handle.hasPrefix("term_") else { return nil }
+            return URL(string: "quotaview-orca://terminal/" + session + "/" + handle)
+        case let .t3Code(environment, thread):
+            guard Self.isSessionID(environment), Self.isSessionID(thread) else { return nil }
+            return URL(string: "t3code://threads/" + environment + "/" + thread)
         case .claudeHook, .antigravityHook: return nil
         case .agentTerminal(_, let id): return ClaudeTerminalNavigation.link(for: id, nativeAgent: true)
         case .claudeTerminal(let id): return ClaudeTerminalNavigation.link(for: id)
@@ -110,6 +120,8 @@ enum IslandConversationNavigation {
         switch url.scheme {
         case "quotaview-dsh-row": "com.deepseek.dsh"
         case "quotaview-antigravity-row": "com.google.antigravity"
+        case "quotaview-orca": "com.stablyai.orca"
+        case "t3code": "com.t3tools.t3code"
         case "codex": "com.openai.codex"
         case "claude": "com.anthropic.claudefordesktop"
         case "cursor.composer": "com.todesktop.230313mzl4w4u92"
@@ -180,6 +192,15 @@ enum IslandConversationNavigation {
         }
         let workspace = NSWorkspace.shared
         guard let bundle = bundleID(for: url), let app = workspace.urlForApplication(withBundleIdentifier: bundle) else { return false }
+        if url.scheme == "quotaview-orca" {
+            let parts = url.pathComponents
+            guard url.host == "terminal", parts.count == 3,
+                  IslandConversationTarget.orcaTerminal(session: parts[1], handle: parts[2]).url == url else { return false }
+            return await Task.detached(priority: .userInitiated) {
+                DesktopTaskReader.focusOrcaTerminal(executable: app.appendingPathComponent("Contents/Resources/bin/orca"),
+                                                    session: parts[1], handle: parts[2])
+            }.value
+        }
         if url.scheme == "cursor.composer" || url.scheme == "vscode-cascade-editor" {
             return await IslandConversationEditor.open(url: url, app: app)
         }

@@ -26,6 +26,96 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
         }
         return (status,String(decoding:output.fileHandleForReading.readDataToEndOfFile(),as:UTF8.self))
     }
+    func testQoderHooksPreserveThirdPartySettingsAndStayObservationOnly() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let home = root.appendingPathComponent("agent's home")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let config = home.appendingPathComponent("settings.json")
+        let original = #"{"version":9,"general":{"enableAutoUpdate":false},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"original"}]}],"FutureEvent":[{"custom":true}]}}"#
+        try Data(original.utf8).write(to: config)
+        let installer = NativeAgentInstaller(provider:.qoder,socketURL:root.appendingPathComponent("fixture.sock"),
+            authenticationToken:"fixture",homeOverride:home,supportOverride:root.appendingPathComponent("QA's data"),helperOverride:URL(fileURLWithPath:"/usr/bin/true"))
+        _ = try installer.configure(enabled:true)
+        let once = try Data(contentsOf:config)
+        _ = try installer.configure(enabled:true)
+        XCTAssertEqual(once, try Data(contentsOf:config))
+        _ = try installer.configure(enabled:false)
+        let restored = try XCTUnwrap(JSONSerialization.jsonObject(with:Data(contentsOf:config)) as? NSDictionary)
+        XCTAssertEqual(restored, try JSONSerialization.jsonObject(with:Data(original.utf8)) as? NSDictionary)
+        let disabled = Data(#"{"disableAllHooks":true}"#.utf8)
+        try disabled.write(to:config)
+        XCTAssertThrowsError(try installer.configure(enabled:true))
+        XCTAssertEqual(try Data(contentsOf:config),disabled)
+    }
+
+    @MainActor
+    func testZCodeAndPiHooksDeliverIndependentTurnsWithoutApproving() async throws {
+        let root = URL(fileURLWithPath: "/private/tmp/qv-native-" + UUID().uuidString.prefix(8))
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let helper = URL(fileURLWithPath: ProcessInfo.processInfo.environment["QV_NATIVE_HELPER"] ??
+            FileManager.default.currentDirectoryPath + "/.build/debug/QuotaViewActivityHook")
+        let suite = "QuotaView.NewAgents." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = AppPreferences(defaults: defaults), island = IslandSession()
+        defer { island.stop() }
+        XCTAssertFalse(preferences.zCodeEnabled || preferences.piEnabled || preferences.workBuddyEnabled || preferences.qoderEnabled)
+        for agent in [IslandAgentProvider.zCode, .pi] {
+            let home = root.appendingPathComponent(agent.rawValue)
+            try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+            let installer = NativeAgentInstaller(provider: agent, socketURL: root.appendingPathComponent(agent.rawValue + ".sock"),
+                authenticationToken: "fixture", homeOverride: home, supportOverride: root.appendingPathComponent(agent.rawValue + "-support"), helperOverride: helper)
+            let config = home.appendingPathComponent("config.json")
+            let foreign = #"{"hooks":{"events":{"Stop":[{"hooks":[{"type":"process","command":"other"}]}]}},"theme":"original"}"#
+            if agent == .zCode {
+                try Data(foreign.utf8).write(to: config)
+                preferences.zCodeEnabled = true
+            } else { preferences.piEnabled = true }
+            let runtime = NativeAgentRuntime(provider: agent, preferences: preferences, island: island, defaults: defaults, installer: installer)
+            runtime.start()
+            defer { runtime.stop() }
+            try await waitFor { runtime.status == .waiting }
+            let ext = home.appendingPathComponent("extensions/" + installer.marker + ".js")
+            if agent == .pi {
+                let source = try String(contentsOf: ext, encoding: .utf8)
+                XCTAssertTrue(source.contains("tool_execution_") && source.contains("PostToolUseFailure"))
+                XCTAssertFalse(source.contains("__ROUTE_PATH__"))
+            }
+            let key = CodexActivityPrivacy.hashIdentifier(agent.rawValue + ":test-session")
+            let events = agent == .pi ? ["UserPromptSubmit","PreToolUse","PostToolUse","Usage","Stop"] :
+                                          ["UserPromptSubmit","PreToolUse","PermissionRequest","PostToolUse","Stop"]
+            for (index, event) in events.enumerated() {
+                var args = ["--agent-hook","--configuration",installer.route.path,"--event",event]
+                if agent == .zCode {
+                    let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf:config)) as? [String:Any])
+                    let hooks = try XCTUnwrap(obj["hooks"] as? [String:Any])
+                    let groups = try XCTUnwrap(hooks["events"] as? [String:[[String:Any]]])
+                    let child = try XCTUnwrap((groups[event]?.last?["hooks"] as? [[String:Any]])?.first)
+                    XCTAssertEqual(child["command"] as? String, installer.helper.path)
+                    args = try XCTUnwrap(child["args"] as? [String])
+                }
+                let body: [String:Any] = ["hook_event_name":event,"session_id":"test-session","model":"fixture",
+                     "tool_name":"Read","tool_use_id":"call","source_epoch":"start","source_sequence":index+1,
+                     "turn_id":"turn","prompt":"hidden","tokens":23,"output_tokens":11,"usage_id":"u"]
+                let response = try await execute(installer.helper, arguments: args, input: JSONSerialization.data(withJSONObject:body))
+                XCTAssertEqual(response.0, 0)
+                XCTAssertTrue(response.1.isEmpty)
+                if index == 0 { try await waitFor { island.model.tasks.contains { $0.key == key && !$0.terminal } } }
+            }
+            try await waitFor { island.model.tasks.contains { $0.key == key && $0.status == .completed } }
+            XCTAssertFalse(runtime.canHandleIslandRequests)
+            if agent == .zCode { preferences.zCodeEnabled = false } else { preferences.piEnabled = false }
+            try await waitFor { runtime.status == .disabled }
+            if agent == .zCode {
+                let after = try String(contentsOf:config, encoding:.utf8)
+                XCTAssertTrue(after.contains("other") && after.contains("original"))
+                XCTAssertFalse(after.contains("--agent-hook"))
+            } else { XCTAssertFalse(FileManager.default.fileExists(atPath:ext.path)) }
+        }
+    }
+
     @MainActor
     func testInstalledCommandHooksReachIslandAndDisableWithdrawsOnlyTheirCards() async throws {
         let root=URL(fileURLWithPath:"/private/tmp/qv-native-"+UUID().uuidString.prefix(8))
@@ -42,6 +132,7 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
         defer { runtimes.forEach { $0.stop() } }
         let cases:[(IslandAgentProvider,String,String,String,String)] = [
             (.cursor,"hooks.json","beforeSubmitPrompt","stop","conversation_id"),
+            (.qoder,"settings.json","UserPromptSubmit","Stop","session_id"),
             (.geminiCLI,"settings.json","BeforeAgent","AfterAgent","session_id"),
             (.copilotCLI,"","userPromptSubmitted","agentStop","sessionId")
         ]
@@ -51,6 +142,7 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
             let installer=NativeAgentInstaller(provider:provider,socketURL:root.appendingPathComponent(provider.rawValue+".sock"),authenticationToken:"fixture",
                 homeOverride:home,supportOverride:root.appendingPathComponent(provider.rawValue+"-support"),helperOverride:helper)
             switch provider {
+            case .qoder: preferences.qoderEnabled=true
             case .cursor: preferences.cursorEnabled=true
             case .geminiCLI: preferences.geminiCLIEnabled=true
             case .copilotCLI: preferences.copilotCLIEnabled=true
@@ -66,7 +158,7 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
             let hooks=try XCTUnwrap(config["hooks"] as? [String:[[String:Any]]])
             func command(_ event:String) throws -> String {
                 let entry=try XCTUnwrap(hooks[event]?.last)
-                if provider == .geminiCLI { return try XCTUnwrap((entry["hooks"] as? [[String:Any]])?.first?["command"] as? String) }
+                if provider == .geminiCLI || provider == .qoder { return try XCTUnwrap((entry["hooks"] as? [[String:Any]])?.first?["command"] as? String) }
                 return try XCTUnwrap((entry["command"] ?? entry["bash"]) as? String)
             }
             let session="same-session"
@@ -76,16 +168,31 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
             let key=CodexActivityPrivacy.hashIdentifier(provider.rawValue+":"+session)
             try await waitFor { runtime.status == .connected && island.model.tasks.contains { $0.key == key && !$0.terminal } }
             XCTAssertEqual(island.model.provider(for:key),provider)
+            if provider == .qoder {
+                for event in ["PreToolUse","PermissionRequest","PermissionDenied","PostToolUseFailure","PreCompact","PostCompact","SubagentStart","SubagentStop"] {
+                    var fields = payload
+                    fields["tool_name"] = "Bash"
+                    fields["tool_use_id"] = "tool"
+                    if event.hasPrefix("Subagent") { fields["agent_id"] = "child" }
+                    fields["hook_event_name"] = event
+                    let ack = try await execute(URL(fileURLWithPath:"/bin/sh"),arguments:["-c",try command(event)],input:JSONSerialization.data(withJSONObject:fields))
+                    XCTAssertEqual(ack.0,0)
+                    XCTAssertTrue(ack.1.isEmpty)
+                    XCTAssertTrue(island.model.tasks.contains { $0.key == key && !$0.terminal })
+                }
+            }
             payload["hook_event_name"]=stop; payload["status"]="completed"; payload["stopReason"]="end_turn"
             let ended=try await execute(URL(fileURLWithPath:"/bin/sh"),arguments:["-c",try command(stop)],input:JSONSerialization.data(withJSONObject:payload))
             XCTAssertEqual(ended.0,0,ended.1)
             try await waitFor { island.model.tasks.contains { $0.key == key && $0.status == .completed } }
         }
-        XCTAssertEqual(island.model.tasks.count,3,"Identical external session IDs must remain separate by provider")
+        XCTAssertEqual(island.model.tasks.filter { $0.key != CodexActivityPrivacy.hashIdentifier("qoder:same-session:agent:child") }.count,cases.count,"Identical external session IDs must remain separate by provider")
+        let countBeforeDisable = island.model.tasks.count
         preferences.cursorEnabled=false
         try await waitFor { runtimes[0].status == .disabled }
+        XCTAssertEqual(island.model.tasks.count, countBeforeDisable - 1)
         XCTAssertFalse(island.model.tasks.contains { island.model.provider(for:$0.key) == .cursor })
-        XCTAssertEqual(island.model.tasks.count,2)
+        XCTAssertTrue(island.model.tasks.contains { island.model.provider(for:$0.key) == .qoder })
         let hooks=try String(contentsOf:root.appendingPathComponent("cursor/hooks.json"),encoding:.utf8)
         XCTAssertFalse(hooks.contains("--agent-hook"))
     }
@@ -502,6 +609,7 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
         let board = IslandBoardState()
         board.update(display, reduceMotion: true)
         board.openUsage()
+        XCTAssertTrue(board.showsUsage)
         board.usageProvider = .antigravity
         XCTAssertEqual(board.effectiveUsageProvider, .antigravity)
         board.openReset()
@@ -721,7 +829,7 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
             (.devinDesktop, "app.devin.ai/api/org/test-org/billing/quota/usage", ["daily_percentage": 0.3, "weekly_percentage": 1], [70, 99])
         ]
         for (provider, endpoint, json, expected) in cases {
-            let client = NativeQuotaClient(home: home, environment: [:]) { request in
+            let client = NativeQuotaClient(home: home, environment: [:], load: { request in
                 let url = try XCTUnwrap(request.url)
                 XCTAssertEqual(url.scheme, "https")
                 if url.path.hasSuffix("loadCodeAssist") {
@@ -734,7 +842,7 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
                     XCTAssertEqual(body["project"], "fixture-project")
                 }
                 return try JSONSerialization.data(withJSONObject: json)
-            }
+            })
             let input = try JSONEncoder().encode(["credential": "fixture", "organization": "test-org"])
             let report = try await client.fetch(provider, credentialData: input)
             XCTAssertEqual(report.windows.map(\.remaining), expected, provider.displayName)
@@ -802,7 +910,7 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
             return Data(#"{"balance_infos":[{"currency":"CNY","total_balance":"1.23"}]}"#.utf8)
         })
         do { _ = try await rotates.fetch(.dsh, credentialData: Data()); XCTFail("Discard stale account balance") }
-        catch let error as URLError { XCTAssertEqual(error.code, .userAuthenticationRequired) }
+        catch { XCTAssertTrue(error is NativeQuotaClient.AccountChanged) }
 
         for (yaml, environment) in [(unrelated, [:]), (active, ["DEEPSEEK_BASE_URL": "https://example.invalid"]),
                                     ("version: 2\nrefs: {DEEPSEEK_API_KEY: sk-other}", [:]),
@@ -862,13 +970,13 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: home) }
         try cursorFixture(home, token: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAiYXV0aDB8b2xkLWFjY291bnQifQ.fixture")
-        let client = NativeQuotaClient(home: home, environment: [:]) { request in
+        let client = NativeQuotaClient(home: home, environment: [:], load: { request in
             if request.url?.path != "/api/usage-summary" { throw URLError(.resourceUnavailable) }
             try self.cursorFixture(home, token: "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiAiYXV0aDB8bmV3LWFjY291bnQifQ.fixture")
             return Data(#"{"individualUsage":{"plan":{"totalPercentUsed":42}}}"#.utf8)
-        }
+        })
         do { _ = try await client.fetch(.cursor, credentialData: Data()); XCTFail("Old-account data must not publish") }
-        catch { XCTAssertEqual((error as? URLError)?.code, .userAuthenticationRequired) }
+        catch { XCTAssertTrue(error is NativeQuotaClient.AccountChanged) }
     }
 
     func testCopilotReusesItsOwnKeychainLoginAndRestrictsBackgroundPrompts() async throws {
@@ -905,13 +1013,69 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         try Data(#"{"access_token":"fixture-custom"}"#.utf8).write(to: dir.appendingPathComponent("oauth_creds.json"))
-        let client = NativeQuotaClient(home: root, environment: ["GEMINI_CLI_HOME": root.appendingPathComponent("custom").path]) { request in
+        let client = NativeQuotaClient(home: root, environment: ["GEMINI_CLI_HOME": root.appendingPathComponent("custom").path], load: { request in
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer fixture-custom")
             if request.url?.path.hasSuffix("loadCodeAssist") == true { return Data(#"{"cloudaicompanionProject":"fixture"}"#.utf8) }
             return Data(#"{"buckets":[{"modelId":"gemini-pro","remainingFraction":0.5}]}"#.utf8)
-        }
+        })
         let result = try await client.fetch(.geminiCLI, credentialData: Data())
         XCTAssertEqual(result.windows.first?.remaining, 50)
+    }
+
+    func testAntigravityTemporarilyUnreadableAndSignedOutAreDistinct() {
+        let now = Date()
+        let last = AntigravityAccount(plan: "Pro", windows: [], updatedAt: now)
+        let unavailable = AntigravityAccount.sample(manual: false, response: nil, desktop: { _ in nil })
+        var retained: AntigravityAccount? = last
+        for _ in 0..<5 { retained = unavailable.account(retaining: retained, now: now) }
+        XCTAssertEqual(retained, last)
+        XCTAssertNil(unavailable.account(retaining: last, now: now.addingTimeInterval(8 * 86_400)))
+        let logout = Data(#"{"status":"ERROR","error":{"status":"UNAUTHENTICATED"}}"#.utf8)
+        XCTAssertNil(AntigravityAccount.sample(manual: true, response: logout, desktop: { _ in nil }).account(retaining: last))
+    }
+
+    @MainActor
+    func testScopedQuotaCacheRejectsOtherLoginsAndKeepsVerifiedReadingsDuringFailures() async throws {
+        final class Fixture: @unchecked Sendable {
+            let lock = NSLock()
+            var phase = 0
+            func change(_ value: Int) { lock.withLock { phase = value } }
+            var current: Int { lock.withLock { phase } }
+        }
+        let fixture = Fixture()
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = UUID().uuidString, defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: dir) }
+        let preferences = AppPreferences(defaults: defaults), island = IslandSession()
+        preferences.dshEnabled = true
+        let store = AgentQuotaStore(preferences: preferences, defaults: defaults, island: island,
+            cacheURL: dir.appendingPathComponent("cache.json"), readCredential: { _ in
+                if fixture.current == 1 { return nil }
+                let key = fixture.current == 2 ? "credential-b" : "credential-a"
+                return try? JSONEncoder().encode(["credential": key])
+            }, makeClient: { _ in
+                NativeQuotaClient(home: dir, environment: [:], load: { _ in
+                    if fixture.current != 0 { throw URLError(.timedOut) }
+                    return Data(#"{"balance_infos":[{"currency":"USD","total_balance":"12.50"}]}"#.utf8)
+                })
+            })
+        defer { store.stop(); island.stop() }
+        store.enable(true, for: .dsh)
+        store.start()
+        for _ in 0..<100 where store.connectionState(.dsh) != .ready {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let report = try XCTUnwrap(island.agentQuotas[.dsh]?.report)
+        fixture.change(1)
+        await store.refresh(.dsh)
+        XCTAssertEqual(island.agentQuotas[.dsh]?.report, report)
+        XCTAssertEqual(store.connectionState(.dsh), .unavailable)
+        fixture.change(2)
+        await store.refresh(.dsh)
+        XCTAssertNil(island.agentQuotas[.dsh]?.report)
+        XCTAssertEqual(store.connectionState(.dsh), .unavailable)
+        XCTAssertThrowsError(try NativeQuotaClient.keychainItemAvailable(errSecInteractionNotAllowed))
+        XCTAssertFalse(try NativeQuotaClient.keychainItemAvailable(errSecItemNotFound))
     }
 
     @MainActor
@@ -989,6 +1153,28 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
             .init(heading: false, text: "Weekly Limit Used"), .init(heading: false, text: "100%")], at: now))
     }
 
+    func testAntigravityExhaustedWindowKeepsMeasuredZeroAndOmitsInactiveWindow() throws {
+        typealias Row = AntigravityDesktopQuota.PageItem
+        let now = Date()
+        let rows = [
+            Row(heading: false, text: "Your plan: Example Plan"),
+            Row(heading: true, text: "Gemini Models"),
+            Row(heading: false, text: "Weekly Limit Remaining"),
+            Row(heading: false, text: "You have hit your weekly limit, it refreshes in 1 day, 2 hours. More information."),
+            Row(heading: false, text: "0%"),
+            Row(heading: false, text: "Five Hour Limit Remaining"),
+            Row(heading: false, text: "You have hit your weekly limit, the 5-hour limit does not currently apply."),
+            Row(heading: true, text: "Claude and GPT models"),
+            Row(heading: false, text: "Five Hour Limit Remaining"),
+            Row(heading: false, text: "53%")
+        ]
+        let result = try XCTUnwrap(AntigravityDesktopQuota.parse(rows, at: now))
+        XCTAssertEqual(result.plan, "Example Plan")
+        XCTAssertEqual(result.windows.map(\.remaining), [0, 53])
+        XCTAssertEqual(result.windows.map(\.title), ["Gemini weekly", "Claude/GPT 5-hour"])
+        XCTAssertEqual(result.windows.first?.resetsAt, now.addingTimeInterval(26*3600))
+    }
+
     func testAntigravityDirectDesktopAccountWhenRequested() throws {
         guard ProcessInfo.processInfo.environment["QV_SMOKE_ANTIGRAVITY_DESKTOP"] == "1" else {
             throw XCTSkip("Requires a signed-in Antigravity desktop window and Accessibility")
@@ -1004,6 +1190,294 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
         XCTAssertEqual(account.windows.map(\.title), ["Gemini weekly"])
         XCTAssertEqual(account.windows.map(\.remaining), [100])
         XCTAssertNil(AntigravityCLI.decode(Data("{}".utf8)))
+    }
+
+    func testAntigravityUsageHandlesPartialRowsRewritesAndMirrorRemoval() async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let logs = root.appendingPathComponent("antigravity/brain/" + UUID().uuidString + "/.system_generated/logs")
+        let chunks = logs.appendingPathComponent("chunks/transcript_full")
+        try fm.createDirectory(at: chunks, withIntermediateDirectories: true)
+        let archive = chunks.appendingPathComponent("01.jsonl")
+        let live = logs.appendingPathComponent("transcript_full.jsonl")
+        func row(_ step: Int, _ tokens: Int, _ date: String) -> Data {
+            Data("{\"type\":\"PLANNER_RESPONSE\",\"step_index\":\(step),\"created_at\":\"\(date)\",\"input_tokens\":\(tokens),\"output_tokens\":0}\n".utf8)
+        }
+        let first = "2026-04-02T12:00:00Z", second = "2026-04-04T12:00:00Z"
+        let newStep = row(1, 8, second)
+        let scanner = AntigravityUsageScanner()
+        func check(_ total: Int64, _ latest: String, _ daily: [Int64]) async {
+            let value = await scanner.scan(root: root)
+            XCTAssertEqual(value.total, total)
+            XCTAssertEqual(value.updatedAt, ISO8601DateFormatter().date(from: latest))
+            XCTAssertEqual(value.days.map(\.tokens), daily)
+            let again = await scanner.scan(root: root)
+            XCTAssertEqual(again, value)
+            let replayed = await AntigravityUsageScanner().scan(root: root)
+            XCTAssertEqual(replayed, value)
+        }
+        try row(0, 3, first).write(to: archive)
+        try row(0, 3, first).write(to: live)
+        await check(3, first, [3])
+        try row(0, 5, first).write(to: live)
+        await check(5, first, [5])
+        try (row(0, 5, first) + newStep.dropLast()).write(to: live)
+        await check(5, first, [5])
+        let handle = try FileHandle(forWritingTo: live)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data([10]))
+        await check(13, second, [5, 8])
+
+        // A writer can revise the prefix in place while also extending the same inode.
+        try handle.seek(toOffset: 0)
+        try handle.write(contentsOf: row(0, 2, first) + row(1, 1, first) + row(2, 4, second))
+        await check(7, second, [3, 4])
+        try (row(0, 9, first) + row(1, 1, first) + row(2, 4, second)).write(to: live, options: .atomic)
+        await check(14, second, [10, 4])
+        func append(_ rows: Data, to file: URL) throws {
+            let writer = try FileHandle(forWritingTo: file)
+            defer { try? writer.close() }
+            try writer.seekToEnd()
+            try writer.write(contentsOf: rows)
+        }
+        // Both mirrors add step 5. The last live row wins, even in the incremental pass.
+        try append(row(5, 40, second), to: archive)
+        try append(row(5, 12, second) + row(5, 7, first), to: live)
+        await check(21, second, [17, 4])
+        // Fill a gap below the maximum, then move the last remaining later sample backward.
+        try append(row(3, 6, first) + row(2, 0, first), to: live)
+        await check(23, first, [23])
+        try fm.removeItem(at: live)
+        await check(43, second, [3, 40])
+        try fm.removeItem(at: archive)
+        let empty = await scanner.scan(root: root)
+        XCTAssertNil(empty.total)
+        XCTAssertNil(empty.updatedAt)
+    }
+
+    @MainActor
+    func testAntigravityUsageRefreshSurvivesStopAndRestart() async throws {
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let suite = "QuotaView.AntigravityRefresh." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = AppPreferences(defaults: defaults)
+        preferences.antigravityEnabled = true
+        let logs = root.appendingPathComponent("antigravity/brain/" + UUID().uuidString + "/.system_generated/logs")
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        let live = logs.appendingPathComponent("transcript_full.jsonl")
+        func replaceTokens(_ tokens: Int) throws {
+            let line = "{\"type\":\"PLANNER_RESPONSE\",\"step_index\":1,\"created_at\":\"2026-04-02T12:00:00Z\",\"input_tokens\":\(tokens),\"output_tokens\":0}\n"
+            try Data(line.utf8).write(to: live, options: .atomic)
+        }
+        let island = IslandSession()
+        defer { island.stop() }
+        let installer = NativeAgentInstaller(provider: .antigravity, socketURL: root.appendingPathComponent("unused.sock"),
+            authenticationToken: "fixture", homeOverride: root.appendingPathComponent("config"), supportOverride: root)
+        let context = NativeAgentHookContext(provider: .antigravity, preferences: preferences, island: island, installer: installer,
+            bridge: ClaudeCodeBridge(socketURL: installer.socketURL, authenticationToken: "fixture"))
+        let adapter = AntigravityAgentAdapter(context: context, readsInstalledAccount: false,
+            readApprovalCards: { _ in [:] }, pressApprovalButton: { _, _ in false }, answerNativeQuestion: { _, _, _ in false })
+        try replaceTokens(11)
+        context.running = true
+        adapter.start()
+        context.running = false
+        context.revision = UUID()
+        adapter.stop()
+        XCTAssertNil(island.antigravityUsage)
+
+        try replaceTokens(73)
+        context.running = true
+        adapter.start()
+        island.antigravityUsage?.didCheckAccount = true
+        async let first: Void = adapter.refreshAntigravityUsage()
+        async let second: Void = adapter.refreshAntigravityUsage()
+        _ = await (first, second)
+        XCTAssertEqual(island.antigravityUsage?.total, 73)
+        XCTAssertEqual(island.antigravityUsage?.didCheckAccount, true)
+
+        context.running = false
+        adapter.stop()
+        await adapter.refreshAntigravityUsage()
+        XCTAssertNil(island.antigravityUsage)
+    }
+
+    func testConcurrentAntigravityScansKeepRootsAndMirrorsIndependent() async throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: base) }
+        let roots = [base.appendingPathComponent("first"), base.appendingPathComponent("second")]
+        for (offset, root) in roots.enumerated() {
+            for _ in 0..<6 {
+                let id = UUID().uuidString
+                for (client, tokens) in [("antigravity", 100), ("antigravity-ide", 1 + offset)] {
+                    let logs = root.appendingPathComponent("\(client)/brain/\(id)/.system_generated/logs")
+                    let chunks = logs.appendingPathComponent("chunks/transcript_full")
+                    try fm.createDirectory(at: chunks, withIntermediateDirectories: true)
+                    let line = #"{"type":"PLANNER_RESPONSE","step_index":1,"created_at":"2026-04-02T12:00:00Z","input_tokens":COUNT,"output_tokens":0}"#
+                        .replacingOccurrences(of: "COUNT", with: String(tokens)) + "\n"
+                    try Data(line.utf8).write(to: chunks.appendingPathComponent("01.jsonl"))
+                    try Data(line.utf8).write(to: logs.appendingPathComponent("transcript_full.jsonl"))
+                }
+            }
+        }
+        let scanner = AntigravityUsageScanner()
+        await withTaskGroup(of: (Int, Int64?).self) { group in
+            for i in 0..<12 {
+                let index = i % roots.count
+                group.addTask { (index, await scanner.scan(root: roots[index]).total) }
+            }
+            for await (index, total) in group { XCTAssertEqual(total, Int64(6 * (index + 1))) }
+        }
+    }
+
+    func testRestoredUsageRevalidatesContentAndTopology() async throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: base) }
+        let cache = base.appendingPathComponent("cache/usage.plist")
+        let root = base.appendingPathComponent("root")
+        let id = UUID().uuidString
+        let logs = root.appendingPathComponent("antigravity/brain/" + id + "/.system_generated/logs")
+        let chunks = logs.appendingPathComponent("chunks/transcript_full")
+        try fm.createDirectory(at: chunks, withIntermediateDirectories: true)
+        let live = logs.appendingPathComponent("transcript_full.jsonl")
+        let archive = chunks.appendingPathComponent("01.jsonl")
+        func row(_ index: Int, _ tokens: Int) -> Data {
+            Data("{\"type\":\"PLANNER_RESPONSE\",\"step_index\":\(index),\"created_at\":\"2026-04-02T12:00:00Z\",\"input_tokens\":\(tokens),\"output_tokens\":0,\"content\":\"private-example-text\"}\n".utf8)
+        }
+        func open(_ tokens: Int64?) async {
+            let scanner = AntigravityUsageScanner(checkpointURL: cache)
+            let result = await scanner.scan(root: root)
+            let independent = await AntigravityUsageScanner().scan(root: root)
+            XCTAssertEqual(result, independent)
+            XCTAssertEqual(result.total, tokens)
+        }
+        try row(1, 4).write(to: archive)
+        try row(1, 9).write(to: live)
+        await open(9)
+        let original = try Data(contentsOf: cache)
+        XCTAssertNil(original.range(of: Data("private-example-text".utf8)))
+        XCTAssertNil(original.range(of: Data(id.utf8)))
+        XCTAssertNil(original.range(of: Data(root.path.utf8)))
+        await open(9)
+        let restored = AntigravityUsageScanner(checkpointURL: cache)
+        let first = await restored.scan(root: root)
+        XCTAssertEqual(first.total, 9)
+        try (row(1, 2) + row(2, 5)).write(to: live)
+        let edited = await restored.scan(root: root)
+        XCTAssertEqual(edited.total, 7)
+        await open(7)
+        try fm.removeItem(at: live)
+        await open(4)
+        var corrupt = try Data(contentsOf: cache)
+        corrupt[corrupt.startIndex] ^= 1
+        try corrupt.write(to: cache)
+        await open(4)
+        try Data("partial".utf8).write(to: cache)
+        await open(4)
+        try fm.removeItem(at: archive)
+        await open(nil)
+        XCTAssertFalse(fm.fileExists(atPath: cache.path))
+    }
+
+    func testAntigravityArchiveExcludesLinksAndPicksUpDirectoryReplacement() async throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: base) }
+        let root = base.appendingPathComponent("root")
+        let logs = root.appendingPathComponent("antigravity/brain/" + UUID().uuidString + "/.system_generated/logs")
+        let chunks = logs.appendingPathComponent("chunks/transcript_full")
+        try fm.createDirectory(at: chunks, withIntermediateDirectories: true)
+        let line = #"{"type":"PLANNER_RESPONSE","step_index":1,"created_at":"2026-04-02T12:00:00Z","input_tokens":7,"output_tokens":0}"# + "\n"
+        let outside = base.appendingPathComponent("outside.jsonl")
+        try Data(line.utf8).write(to: outside)
+        let file = chunks.appendingPathComponent("réponse.jsonl")
+        try fm.createSymbolicLink(at: file, withDestinationURL: outside)
+        let scanner = AntigravityUsageScanner()
+        let excludedFile = await scanner.scan(root: root)
+        XCTAssertNil(excludedFile.total)
+        try fm.removeItem(at: file)
+        try Data(line.utf8).write(to: file)
+        let included = await scanner.scan(root: root)
+        XCTAssertEqual(included.total, 7)
+        let moved = base.appendingPathComponent("moved")
+        try fm.moveItem(at: chunks, to: moved)
+        try fm.createSymbolicLink(at: chunks, withDestinationURL: moved)
+        let excludedDirectory = await scanner.scan(root: root)
+        XCTAssertNil(excludedDirectory.total)
+        try fm.removeItem(at: chunks)
+        try fm.moveItem(at: moved, to: chunks)
+        let restored = await scanner.scan(root: root)
+        XCTAssertEqual(restored, included)
+    }
+
+    func testUnavailableTranscriptKeepsPublishedDaysUntilReadableOrRemoved() async throws {
+        guard getuid() != 0 else { throw XCTSkip("Requires ordinary file permissions") }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let logs = root.appendingPathComponent("antigravity/brain/" + UUID().uuidString + "/.system_generated/logs")
+        try fm.createDirectory(at: logs, withIntermediateDirectories: true)
+        let file = logs.appendingPathComponent("transcript_full.jsonl")
+        let row = #"{"type":"PLANNER_RESPONSE","step_index":1,"created_at":"2026-04-02T12:00:00Z","input_tokens":7,"output_tokens":0}"#
+        try Data((row + "\n").utf8).write(to: file)
+        let scanner = AntigravityUsageScanner()
+        let initial = await scanner.scan(root: root)
+        XCTAssertEqual(initial.total, 7)
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        let unavailable = await scanner.scan(root: root)
+        XCTAssertEqual(unavailable, initial)
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        try Data((row.replacingOccurrences(of: ":7,", with: ":9,") + "\n").utf8).write(to: file)
+        let recovered = await scanner.scan(root: root)
+        XCTAssertEqual(recovered.total, 9)
+        try fm.removeItem(at: file)
+        let removed = await scanner.scan(root: root)
+        XCTAssertNil(removed.total)
+    }
+
+    func testVerifiedLogTailPreservesPreviouslySupportedLongRows() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let count = 2 * 1_048_576
+        var row = Data(repeating: 65, count: count)
+        row.append(10)
+        try row.write(to: file)
+        let revision = try XCTUnwrap(LocalLogFileStamp(file, owned: true))
+        var tail = VerifiedLocalLogTail()
+        var lengths = [Int]()
+        XCTAssertTrue(tail.read(file, revision: revision, reset: {}) { lengths.append($0.count) })
+        XCTAssertEqual(lengths, [count])
+    }
+
+    func testVerifiedLogTailRetainsSnapshotWhenWriterAppendsDuringRead() throws {
+        let fm = FileManager.default
+        let file = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: file) }
+        try Data("first\n".utf8).write(to: file)
+        let writer = try FileHandle(forWritingTo: file)
+        defer { try? writer.close() }
+        try writer.seekToEnd()
+        var cursor = VerifiedLocalLogTail()
+        var rows: [String] = []
+        let revision = try XCTUnwrap(LocalLogFileStamp(file, owned: true))
+        try writer.write(contentsOf: Data("between\n".utf8))
+        let captured = cursor.read(file, revision: revision, reset: { rows.removeAll() }) { line in
+            rows.append(String(decoding: line, as: UTF8.self))
+            do { try writer.write(contentsOf: Data("second\n".utf8)) }
+            catch { XCTFail("Could not extend the fixture: \(error)") }
+        }
+        XCTAssertTrue(captured)
+        XCTAssertEqual(rows, ["first"])
+        let next = try XCTUnwrap(LocalLogFileStamp(file, owned: true))
+        XCTAssertTrue(cursor.read(file, revision: next, reset: { XCTFail("Replayed validated prefix") }) {
+            rows.append(String(decoding: $0, as: UTF8.self))
+        })
+        XCTAssertEqual(rows, ["first", "between", "second"])
     }
 
     func testAntigravityHistoryReadOnlyReplay() async throws {
@@ -1028,6 +1502,35 @@ final class NativeAgentRuntimeSmokeTests: XCTestCase {
             let replies = AntigravityHistory.replies(logs: logs, firstStep: nil, start: .distantPast, end: Date())
             XCTAssertFalse(replies.isEmpty)
         }
+    }
+
+    func testAntigravityEscapedAndWidePlannerRowsKeepTheirUsageAndReplies() async throws {
+        let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let logs = root.appendingPathComponent("antigravity/brain/" + UUID().uuidString + "/.system_generated/logs")
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        var data = Data()
+        let base = #"{"type":"PLANNER_RESPONSE","status":"DONE","step_index":INDEX,"input_tokens":1,"output_tokens":0,"created_at":"2026-04-02T12:00:00Z","content":"reply"}"#
+        let forms: [(String, String.Encoding)] = [
+            (#"PLANNER_RESPONS\u0045"#, .utf8), ("PLANNER_RESPONSE", .utf16BigEndian),
+            ("PLANNER_RESPONSE", .utf32LittleEndian), ("PLANNER_RESPONSE", .utf8)
+        ]
+        for (index, form) in forms.enumerated() {
+            let text = base.replacingOccurrences(of: "PLANNER_RESPONSE", with: form.0)
+                .replacingOccurrences(of: "INDEX", with: String(index))
+            data.append(try XCTUnwrap(text.data(using: form.1)))
+            data.append(10)
+        }
+        let nested = base.replacingOccurrences(of: "INDEX", with: "4")
+            .replacingOccurrences(of: #""type":"PLANNER_RESPONSE""#, with: #""type":"OTHER","extra":"PLANNER_RESPONSE""#)
+        let damaged = base.replacingOccurrences(of: "INDEX", with: "5")
+            .replacingOccurrences(of: #""reply""#, with: #""\ud800""#)
+        data.append(Data((nested + "\n" + damaged + "\n").utf8))
+        try data.write(to: logs.appendingPathComponent("transcript_full.jsonl"))
+        let usage = await AntigravityUsageScanner().scan(root: root)
+        XCTAssertEqual(usage.total, 4)
+        let replies = AntigravityHistory.replies(logs: logs, firstStep: nil, start: .distantPast, end: .distantFuture)
+        XCTAssertEqual(replies.map(\.index), [0, 1, 2, 3])
     }
 
     func testAntigravityReplyFollowingIntermediateStep() throws {

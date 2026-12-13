@@ -12,6 +12,7 @@ enum AppUpdateAvailability: Equatable {
 }
 
 struct AppUpdateEnvironment: Equatable {
+    static let openSourceFeedURL = "https://duoasa.github.io/QuotaView/appcast.xml"
     private static let officialSigningTeamIdentifier = "BUUH229D5Q"
 
     let isDebugBuild: Bool
@@ -41,9 +42,7 @@ struct AppUpdateEnvironment: Equatable {
             return .untrustedSignature
         }
         guard
-            let feedURLString,
-            let feedURL = URL(string: feedURLString),
-            feedURL.scheme?.lowercased() == "https",
+            feedURLString == Self.openSourceFeedURL,
             let publicEDKey,
             !publicEDKey.trimmingCharacters(
                 in: .whitespacesAndNewlines
@@ -111,12 +110,21 @@ struct AppUpdateEnvironment: Equatable {
     }
 }
 
+// The two editions share a bundle identifier. A saved feed override must not switch editions.
+@MainActor
+private final class OpenSourceUpdateDelegate: NSObject, SPUUpdaterDelegate {
+    func feedURLString(for updater: SPUUpdater) -> String? {
+        AppUpdateEnvironment.openSourceFeedURL
+    }
+}
+
 @MainActor
 final class AppUpdateController: ObservableObject {
     @Published private(set) var availability: AppUpdateAvailability
     @Published private(set) var canCheckForUpdates = false
     @Published private(set) var automaticallyChecksForUpdates = false
 
+    private let delegate = OpenSourceUpdateDelegate()
     private let standardUpdaterController:
         SPUStandardUpdaterController?
     private var canCheckObservation: NSKeyValueObservation?
@@ -135,7 +143,7 @@ final class AppUpdateController: ObservableObject {
 
         let controller = SPUStandardUpdaterController(
             startingUpdater: false,
-            updaterDelegate: nil,
+            updaterDelegate: delegate,
             userDriverDelegate: nil
         )
         standardUpdaterController = controller

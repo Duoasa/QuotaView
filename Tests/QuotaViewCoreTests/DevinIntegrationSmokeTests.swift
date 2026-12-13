@@ -220,6 +220,8 @@ final class DevinIntegrationSmokeTests: XCTestCase {
     func testSessionModelAndUsageReachBothCardsIncludingDelayedFinalCommit() async throws {
         for provider in [IslandAgentProvider.devinDesktop, .devinCLI] {
             let fixture = try DevinUsageFixture()
+            // The helper and the island poll this database while the fixture appends messages.
+            try fixture.execute("PRAGMA journal_mode=WAL")
             try fixture.message(1, input: 99999) // Resumed history must not be charged to the new turn.
             let root = try directory(); defer { try? FileManager.default.removeItem(at: root) }
             let suite = "QuotaView.DevinUsage." + UUID().uuidString

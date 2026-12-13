@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import os
 
 /// A privacy-bounded projection of one Claude Code transcript line.
 public enum ClaudeCodeTranscriptRecord: Equatable, Sendable {
@@ -34,7 +35,7 @@ public enum ClaudeCodeTranscriptDecoder {
         case "user":
             let records = userRecords(object)
             guard records.contains(where: { if case .userPrompt = $0 { return true }; if case .toolResult = $0 { return true }; return false }),
-                  let date = timestamp(object["timestamp"]) else { return records }
+                  let date = LocalLogTimestamp.date(object["timestamp"]) else { return records }
             return [.requestBoundary(date)] + records
         case "assistant":
             return assistantRecords(object)
@@ -95,24 +96,46 @@ public enum ClaudeCodeTranscriptDecoder {
         if !textID.isEmpty, let joined = text(texts.joined(separator: "\n"), limit: maximumTextBytes) {
             records.insert(.assistantText(messageID: textID, text: joined), at: 0)
         }
-        let model = message["model"] as? String ?? ""
-        if let rawUsage = message["usage"], !(rawUsage is NSNull), model != "<synthetic>" {
-            guard let usageObject = rawUsage as? [String: Any], let usage = ClaudeCodeTokenUsage(usage: usageObject) else {
-                records.append(.invalidUsage); return records
-            }
-            // Streaming repeats one response's usage on several lines.
-            let request = object["requestId"] as? String ?? ""
-            let key = messageID.isEmpty && request.isEmpty ? "" : messageID + ":" + request
-            if !key.isEmpty { records.append(.usage(key: key, model: model, usage: usage, timestamp: timestamp(object["timestamp"]))) }
-        }
+        if let usage = usageRecord(in: object, message: message, id: messageID) { records.append(usage) }
         return records
     }
 
-    static func timestamp(_ value: Any?) -> Date? {
-        guard let raw = value as? String else { return nil }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+    /// Usage history includes sidechains, but never needs prompt, tool or assistant text.
+    static func usageRecord(_ line: Data) -> ClaudeCodeTranscriptRecord? {
+        guard !line.isEmpty, line.count <= maximumLineBytes,
+              mayContainUsage(line),
+              let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              object["type"] as? String == "assistant",
+              let message = object["message"] as? [String: Any] else { return nil }
+        return usageRecord(in: object, message: message, id: message["id"] as? String ?? object["uuid"] as? String ?? "")
+    }
+
+    // A literal key can start only at a quote. Escaped ASCII in the key, or
+    // a UTF-16/32 record, must go through Foundation's ordinary decoder.
+    private static func mayContainUsage(_ line: Data) -> Bool {
+        let key: StaticString = "usage\""
+        let asciiEscape: StaticString = "\\u00"
+        return line.withUnsafeBytes { bytes in
+            guard var cursor = bytes.baseAddress else { return false }
+            let end = cursor + bytes.count
+            let suffixLength = key.utf8CodeUnitCount
+            while end - cursor > suffixLength,
+                  let quote = memchr(cursor, 0x22, end - cursor - suffixLength) {
+                cursor = UnsafeRawPointer(quote) + 1
+                if memcmp(cursor, key.utf8Start, suffixLength) == 0 { return true }
+            }
+            return memmem(bytes.baseAddress, bytes.count, asciiEscape.utf8Start, asciiEscape.utf8CodeUnitCount) != nil
+                || memchr(bytes.baseAddress, 0, bytes.count) != nil
+        }
+    }
+
+    private static func usageRecord(in object: [String: Any], message: [String: Any], id: String) -> ClaudeCodeTranscriptRecord? {
+        let model = message["model"] as? String ?? ""
+        guard let raw = message["usage"], !(raw is NSNull), model != "<synthetic>" else { return nil }
+        guard let counters = raw as? [String: Any], let usage = ClaudeCodeTokenUsage(usage: counters) else { return .invalidUsage }
+        let request = object["requestId"] as? String ?? ""
+        guard !id.isEmpty || !request.isEmpty else { return nil }
+        return .usage(key: id + ":" + request, model: model, usage: usage, timestamp: LocalLogTimestamp.date(object["timestamp"]))
     }
 
     private static func resultText(_ value: Any?) -> String {
@@ -152,7 +175,7 @@ public enum ClaudeCodeTranscriptDecoder {
 public struct ClaudeCodeTranscriptTail: Sendable {
     public let path: String
     public private(set) var offset: UInt64
-    private var partial = Data()
+    private var lines = LocalLogLines(limit: ClaudeCodeTranscriptDecoder.maximumLineBytes)
     private var identity: (device: dev_t, inode: ino_t)?
 
     public init(path: String, offset: UInt64 = 0) {
@@ -161,48 +184,91 @@ public struct ClaudeCodeTranscriptTail: Sendable {
     }
 
     public static func fileSize(_ path: String) -> UInt64? {
-        var metadata = stat()
-        guard stat(path, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG, metadata.st_uid == getuid() else { return nil }
-        return UInt64(metadata.st_size)
+        LocalLogFileStamp(URL(fileURLWithPath: path), owned: true)?.size
     }
 
-    /// Up to `maximumBytes` of complete lines. Lines larger than the decoder
-    /// budget are skipped rather than buffered without bound.
+    mutating func readUsage(maximumBytes: Int, expected: LocalLogFileStamp,
+                            receive: (ClaudeCodeTranscriptRecord) -> Void) -> Int {
+        // Keep normal incremental reads on the streaming path.
+        if expected.size <= offset || expected.size - offset < 131_072 || maximumBytes < 131_072 {
+            return read(maximumBytes: maximumBytes, expected: expected) { line in
+                if let record = ClaudeCodeTranscriptDecoder.usageRecord(line) { receive(record) }
+            }
+        }
+        var lines: [Data] = []
+        var bytes = 0
+
+        func flush() {
+            guard !lines.isEmpty else { return }
+            let groups = min(4, (lines.count + 63) / 64)
+            if groups == 1 {
+                for line in lines {
+                    if let record = ClaudeCodeTranscriptDecoder.usageRecord(line) { receive(record) }
+                }
+            } else {
+                let batch = lines
+                // Workers decode independent lines. Reduce the results in transcript order
+                // so an earlier occurrence of a response still owns its usage.
+                let results = OSAllocatedUnfairLock(initialState: Array(repeating: [ClaudeCodeTranscriptRecord](), count: groups))
+                DispatchQueue.concurrentPerform(iterations: groups) { group in
+                    let range = (batch.count * group / groups)..<(batch.count * (group + 1) / groups)
+                    let records = batch[range].compactMap(ClaudeCodeTranscriptDecoder.usageRecord)
+                    results.withLock { $0[group] = records }
+                }
+                for group in results.withLock({ $0 }) {
+                    for record in group { receive(record) }
+                }
+            }
+            lines.removeAll(keepingCapacity: true)
+            bytes = 0
+        }
+
+        let consumed = read(maximumBytes: maximumBytes, expected: expected) { line in
+            lines.append(line)
+            bytes += line.count
+            if lines.count >= 2048 || bytes >= 2_097_152 { flush() }
+        }
+        flush()
+        return consumed
+    }
+
     public mutating func readLines(maximumBytes: Int = 4_194_304) -> [Data] {
-        let descriptor = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-        guard descriptor >= 0 else { return [] }
+        var result: [Data] = []
+        _ = read(maximumBytes: maximumBytes, expected: nil) { result.append($0) }
+        return result
+    }
+
+    /// Pin accounting reads to the file that was enumerated. Bytes consumed are independent of cursor resets.
+    mutating func read(maximumBytes: Int, expected: LocalLogFileStamp?, body: (Data) -> Void) -> Int {
+        guard maximumBytes > 0 else { return 0 }
+        let descriptor = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard descriptor >= 0 else { return 0 }
         defer { Darwin.close(descriptor) }
         var metadata = stat()
-        guard fstat(descriptor, &metadata) == 0, metadata.st_uid == getuid(),
-              metadata.st_mode & S_IFMT == S_IFREG else { return [] }
-        let size = UInt64(metadata.st_size)
-        if let identity, identity.device != metadata.st_dev || identity.inode != metadata.st_ino {
-            offset = 0; partial.removeAll()
+        guard fstat(descriptor, &metadata) == 0, let stamp = LocalLogFileStamp(metadata, owned: true),
+              expected.map({ stamp.continues($0) }) ?? true else { return 0 }
+        if let identity, identity.device != stamp.device || identity.inode != stamp.inode || stamp.size < offset {
+            offset = 0; lines = LocalLogLines(limit: ClaudeCodeTranscriptDecoder.maximumLineBytes)
+        } else if stamp.size < offset {
+            offset = 0
         }
-        identity = (metadata.st_dev, metadata.st_ino)
-        if size < offset { offset = 0; partial.removeAll() }
-        guard size > offset, lseek(descriptor, off_t(offset), SEEK_SET) >= 0 else { return [] }
-        var remaining = Int(min(UInt64(maximumBytes), size - offset))
-        var buffer = [UInt8](repeating: 0, count: 65_536)
-        var lines: [Data] = []
-        while remaining > 0 {
-            let count = Darwin.read(descriptor, &buffer, min(buffer.count, remaining))
-            if count < 0, errno == EINTR { continue }
-            guard count > 0 else { break }
-            offset += UInt64(count); remaining -= count
-            var start = 0
-            for index in 0..<count where buffer[index] == 0x0A {
-                if partial.count <= ClaudeCodeTranscriptDecoder.maximumLineBytes {
-                    partial.append(contentsOf: buffer[start..<index])
-                    if partial.count <= ClaudeCodeTranscriptDecoder.maximumLineBytes, !partial.isEmpty { lines.append(partial) }
-                }
-                partial = Data(); start = index + 1
-            }
-            if start < count, partial.count <= ClaudeCodeTranscriptDecoder.maximumLineBytes {
-                partial.append(contentsOf: buffer[start..<count])
+        identity = (stamp.device, stamp.inode)
+        guard stamp.size > offset, lseek(descriptor, off_t(offset), SEEK_SET) >= 0 else { return 0 }
+        let end = expected?.size ?? stamp.size
+        guard offset < end else { return 0 }
+        let budget = Int(min(UInt64(maximumBytes), end - offset))
+        var consumed = 0
+        var buffer = [UInt8](repeating: 0, count: min(65_536, budget))
+        buffer.withUnsafeMutableBytes { bytes in
+            while consumed < budget {
+                let count = Darwin.read(descriptor, bytes.baseAddress, min(bytes.count, budget - consumed))
+                if count < 0, errno == EINTR { continue }
+                guard count > 0 else { break }
+                lines.consume(UnsafeRawBufferPointer(rebasing: bytes[..<count]), body: body)
+                consumed += count; offset += UInt64(count)
             }
         }
-        return lines
+        return consumed
     }
 
     /// The first bytes, for title discovery without replaying a long history.

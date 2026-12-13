@@ -11,6 +11,18 @@ enum UsageChartUTC {
         floor(floor(date.timeIntervalSinceReferenceDate) / secondsPerDay)
     }
 
+    // Usage sources encode a local calendar date as midnight UTC.
+    static func localDay(containing date: Date, timeZone: TimeZone) -> Double {
+        let offset = timeZone.secondsFromGMT(for: date)
+        return day(containing: date.addingTimeInterval(TimeInterval(offset)))
+    }
+
+    static func label(_ date: Date, style: Date.FormatStyle, locale: Locale) -> String {
+        var format = style.locale(locale)
+        format.timeZone = TimeZone(secondsFromGMT: 0)!
+        return date.formatted(format)
+    }
+
     static func date(for day: Double) -> Date {
         Date(timeIntervalSinceReferenceDate: day * secondsPerDay)
     }
@@ -62,8 +74,8 @@ final class IslandUsageChartCache: ObservableObject {
 
     private var generations: [IslandAgentProvider: Models] = [:]
 
-    func models(provider: IslandAgentProvider, activity: [DailyTokenActivity], lifetimeTokens: Int64?, endingAt: Date) -> Models {
-        let utcDay = UsageChartUTC.day(containing: endingAt)
+    func models(provider: IslandAgentProvider, activity: [DailyTokenActivity], lifetimeTokens: Int64?, endingAt: Date, timeZone: TimeZone = .current) -> Models {
+        let utcDay = UsageChartUTC.localDay(containing: endingAt, timeZone: timeZone)
         let history: History
         if let previous = generations[provider], previous.history.utcDay == utcDay,
            previous.history.activity == activity {

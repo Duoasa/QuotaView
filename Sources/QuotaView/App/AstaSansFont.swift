@@ -5,6 +5,8 @@ import OSLog
 import SwiftUI
 
 enum AstaSans {
+    private static let isWidgetExtension = Bundle.main.bundleURL.pathExtension == "appex"
+
     private enum Face {
         static let regular = "AstaSans-Regular"
         static let medium = "AstaSans-Medium"
@@ -26,7 +28,7 @@ enum AstaSans {
     private static func font(_ name: String, size: CGFloat, fallbackWeight: Font.Weight) -> Font {
         // WidgetKit serializes this font for a separate system renderer. An
         // in-memory CGFont has no source URL for that process to reopen.
-        let font = Bundle.main.bundleURL.pathExtension == "appex"
+        let font = isWidgetExtension
             ? AstaSansFontRegistrar.widgetFont(named: name, size: size)
             : AstaSansFontRegistrar.font(named: name, size: size)
         guard let font else {
@@ -108,7 +110,7 @@ enum AstaSansFontRegistrar {
             // a stale Font Manager match must not replace the app's bundled face.
             let data: Data
             do {
-                data = try Data(contentsOf: fontURL)
+                data = try Data(contentsOf: fontURL, options: .mappedIfSafe)
             } catch {
                 let error = error as NSError
                 logger.error("Cannot read bundled font: \(fontName, privacy: .public), domain=\(error.domain, privacy: .public), code=\(error.code); using system font")
@@ -148,5 +150,41 @@ enum AstaSansFontRegistrar {
         var glyphs = [CGGlyph](repeating: 0, count: characters.count)
         return CTFontGetGlyphsForCharacters(font, characters, &glyphs, characters.count)
             && glyphs.allSatisfy { $0 != 0 }
+    }
+}
+
+/// Brand display font (Figtree) used for the QuotaView wordmark and hero lockups.
+enum BrandFigtree {
+    private static let weightAxisTag = 0x77676874 // 'wght'
+
+    private static let bundledGraphicsFont: CGFont? = {
+        guard let url = Bundle.main.url(
+            forResource: "Figtree-VariableFont_wght",
+            withExtension: "ttf",
+            subdirectory: "Fonts"
+        ),
+              let data = try? Data(contentsOf: url),
+              let provider = CGDataProvider(data: data as CFData),
+              let cgFont = CGFont(provider) else {
+            return nil
+        }
+        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        return cgFont
+    }()
+
+    static func medium(_ size: CGFloat) -> Font { font(size: size, weightValue: 500, fallback: .medium) }
+    static func semiBold(_ size: CGFloat) -> Font { font(size: size, weightValue: 600, fallback: .semibold) }
+    static func bold(_ size: CGFloat) -> Font { font(size: size, weightValue: 700, fallback: .bold) }
+
+    private static func font(size: CGFloat, weightValue: Double, fallback: Font.Weight) -> Font {
+        if let cgFont = bundledGraphicsFont {
+            let attributes: [CFString: Any] = [
+                kCTFontVariationAttribute: [weightAxisTag: weightValue]
+            ]
+            let descriptor = CTFontDescriptorCreateWithAttributes(attributes as CFDictionary)
+            let ctFont = CTFontCreateWithGraphicsFont(cgFont, size, nil, descriptor)
+            return Font(ctFont)
+        }
+        return .custom("Figtree", size: size).weight(fallback)
     }
 }

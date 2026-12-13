@@ -77,7 +77,7 @@ final class AppLocalizationSmokeTests: XCTestCase {
         let store = IslandLiveStore()
         let display = store.display(english: false, remaining: nil, enabled: true, privacy: false, language: .korean)
         XCTAssertEqual(display.language, .korean)
-        XCTAssertEqual(display.connectionTitle, "Codex 대기 중")
+        XCTAssertEqual(display.connectionTitle, "작업 대기 중")
         // Model presentation and the SwiftUI environment share this explicit identity.
         XCTAssertEqual(CodexMultitaskCompletionSummary(count: 2, english: false, totalTokens: nil,
             remainingPercent: nil, language: .spanish).compactTitle, "Todo listo · 2 tareas")

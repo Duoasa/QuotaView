@@ -146,6 +146,13 @@ final class CodexActivityRuntime: ObservableObject {
     private(set) lazy var devinDesktop = NativeAgentRuntime(provider: .devinDesktop, preferences: preferences, island: liveIsland, defaults: defaults)
     private(set) lazy var devinCLI = NativeAgentRuntime(provider: .devinCLI, preferences: preferences, island: liveIsland, defaults: defaults)
 
+    private(set) lazy var orca = DesktopTaskRuntime(provider: .orca, model: liveIsland.model)
+    private(set) lazy var zCode = NativeAgentRuntime(provider: .zCode, preferences: preferences, island: liveIsland, defaults: defaults)
+    private(set) lazy var pi = NativeAgentRuntime(provider: .pi, preferences: preferences, island: liveIsland, defaults: defaults)
+    private(set) lazy var workBuddy = DesktopTaskRuntime(provider: .workBuddy, model: liveIsland.model)
+    private(set) lazy var qoder = NativeAgentRuntime(provider: .qoder, preferences: preferences, island: liveIsland, defaults: defaults)
+    private(set) lazy var t3Code = DesktopTaskRuntime(provider: .t3Code, model: liveIsland.model)
+
     private var preferenceCancellable: AnyCancellable?
     private var observationTask: Task<Void, Never>?
     private var desktopIPCClient: CodexDesktopIPCClient
@@ -353,13 +360,20 @@ final class CodexActivityRuntime: ObservableObject {
         integrationQuotaStore = quotaStatusStore
         if let quotaStatusStore {
             liveIsland.board.state.resetController = quotaStatusStore.resetController
-            liveIsland.board.state.onRefreshUsage = { [weak self, weak quotaStatusStore] in
-                if let self, liveIsland.board.state.effectiveUsageProvider == .antigravity {
+            liveIsland.board.state.onRefreshUsage = { [weak self, weak quotaStatusStore] provider in
+                guard let self, !preferences.codexIslandPrivacy else { return }
+                switch provider {
+                case .codex:
+                    guard preferences.codexIntegrationEnabled else { return }
+                    await quotaStatusStore?.refresh()
+                case .claudeCode:
+                    claudeCode.refreshUsage()
+                case .antigravity:
                     await antigravity.refreshAntigravityAccount(manual: true)
                     await antigravity.refreshAntigravityUsage()
-                } else if let self, liveIsland.board.state.effectiveUsageProvider.quotaSource != nil {
-                    await agentQuotas.refresh(liveIsland.board.state.effectiveUsageProvider)
-                } else { await quotaStatusStore?.refresh() }
+                default:
+                    await agentQuotas.refreshUsage(provider)
+                }
             }
             islandUsage = quotaStatusStore.islandUsage
             quotaStatusCancellable = quotaStatusStore.$islandUsage
@@ -492,11 +506,13 @@ final class CodexActivityRuntime: ObservableObject {
         reconcileOnLaunch()
         claudeCode.start()
         agentQuotas.start()
+        zCode.start(); pi.start(); qoder.start()
         dsh.start(); kimiCode.start(); cursor.start(); geminiCLI.start(); openCode.start(); antigravity.start(); copilotCLI.start(); devinDesktop.start(); devinCLI.start()
     }
 
     var permissionHookEnabled: Bool {
-        isRunning && decisionBridge != nil && !isChangingDataDirectory && preferences.allowsIslandInteraction(for: .codex)
+        isRunning && decisionBridge != nil && !isChangingDataDirectory && !preferences.codexIslandPrivacy
+            && preferences.allowsIslandInteraction(for: .codex)
             && compatibilityHookAdmissionEnabled
             && nativeHookTrusted && hookOperation != .removing
     }
@@ -506,19 +522,7 @@ final class CodexActivityRuntime: ObservableObject {
         guard permissionHookEnabled, UUID(uuidString: message.eventID) != nil,
               let payload = (try? JSONSerialization.jsonObject(with: message.payload)) as? [String: Any],
               payload["installation"] as? String == installer.installationIdentifier,
-              let session = payload["session"] as? String, let turn = payload["turn"] as? String,
-              let command = payload["command"] as? String, !command.isEmpty else {
-            bridge.resolve(eventID: message.eventID, decision: nil)
-            return
-        }
-        var params: [String: Any] = ["threadId": session, "turnId": turn, "itemId": message.eventID,
-            "codexPermissionHook": true, "command": command, "availableDecisions": ["accept", "decline"]]
-        params["cwd"] = payload["cwd"] as? String
-        params["reason"] = payload["reason"] as? String
-        let envelope: [String: Any] = ["id": "codex-hook:" + message.eventID,
-            "method": "item/commandExecution/requestApproval", "params": params]
-        guard let data = try? JSONSerialization.data(withJSONObject: envelope),
-              let wire = try? IslandCodexApprovalRequest(data: data) else {
+              let wire = try? IslandCodexApprovalRequest(permissionHook: payload, eventID: message.eventID) else {
             bridge.resolve(eventID: message.eventID, decision: nil)
             return
         }
@@ -533,7 +537,7 @@ final class CodexActivityRuntime: ObservableObject {
 
     private func canAnswerPermissionHook(_ wire: IslandCodexApprovalRequest) -> Bool {
         guard permissionHookEnabled, let pending = permissionRequests[wire.params["itemId"].text] else { return false }
-        return pending.raw == wire.raw
+        return pending.raw == wire.raw && pending.contextItem == wire.contextItem
     }
 
     private func answerPermissionHook(_ wire: IslandCodexApprovalRequest, result: IslandApprovalJSON) throws {
@@ -927,6 +931,10 @@ final class CodexActivityRuntime: ObservableObject {
         liveIsland.model.updateSharedQuestionCapabilities(handles: [])
         returnPendingPermissionHooks()
         decisionBridge?.stop(); decisionBridge = nil
+        orca.setEnabled(false)
+        workBuddy.setEnabled(false)
+        zCode.stop(); pi.stop(); qoder.stop()
+        t3Code.setEnabled(false)
         agentQuotas.stop()
         claudeCode.stop()
         dsh.stop(); kimiCode.stop(); cursor.stop(); geminiCLI.stop(); openCode.stop(); antigravity.stop(); copilotCLI.stop(); devinDesktop.stop(); devinCLI.stop()
@@ -1344,6 +1352,9 @@ final class CodexActivityRuntime: ObservableObject {
         let enabled = true
         let observesCodex = preferences.codexIntegrationEnabled
         if !observesCodex, answerLaunchState != .idle { cancelAnswerLaunch() }
+        orca.setEnabled(preferences.orcaEnabled && !preferences.codexIslandPrivacy)
+        workBuddy.setEnabled(preferences.workBuddyEnabled && !preferences.codexIslandPrivacy)
+        t3Code.setEnabled(preferences.t3CodeEnabled && !preferences.codexIslandPrivacy)
         liveIsland.model.setProviderEnabled(.codex, enabled: observesCodex)
         liveIsland.model.setProviderEnabled(.claudeCode, enabled: preferences.claudeCodeEnabled)
         if observationsEnabled != observesCodex {
@@ -1371,11 +1382,11 @@ final class CodexActivityRuntime: ObservableObject {
             liveIsland.model.setTitle(store.title(for: entry.snapshot.sessionHash), for: entry.snapshot.sessionHash,
                                       source: store.titleSource(for: entry.snapshot.sessionHash))
         }
-        let current = islandUsage.state.isCurrent ? islandUsage.snapshot : nil
+        let displayedQuota = islandUsage.snapshot
         liveIsland.update(english: preferences.resolvedLanguage.usesLatinLayout,
-            remaining: current?.remainingPercent, enabled: enabled, privacy: preferences.codexIslandPrivacy,
-            weeklyRemaining: current?.weeklyRemainingPercent,
-            quotaResetsAt: current?.resetsAt, usageSnapshot: islandUsage.snapshot, usageState: islandUsage.state,
+            remaining: displayedQuota?.remainingPercent, enabled: enabled, privacy: preferences.codexIslandPrivacy,
+            weeklyRemaining: displayedQuota?.weeklyRemainingPercent,
+            quotaResetsAt: displayedQuota?.resetsAt, usageSnapshot: displayedQuota, savedCodexStatistics: islandUsage.savedStatistics, usageState: islandUsage.state,
             usageOptions: .init(preferences: preferences), cardOptions: .init(preferences: preferences), progressEffect: preferences.codexActivityProgressEffect,
             automaticPopupEnabled: preferences.codexActivityAutomaticPopupEnabled,
             automaticPopupDuration: preferences.codexActivityAutomaticPopupDuration,

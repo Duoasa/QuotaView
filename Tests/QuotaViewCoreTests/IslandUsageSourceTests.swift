@@ -27,6 +27,41 @@ final class IslandUsageSourceTests: XCTestCase {
         XCTAssertFalse(board.showsReset)
     }
 
+    @MainActor func testHistoryRefreshFollowsSelectionWhileCapsulesStayOnQuota() async throws {
+        let name = "IslandHistorySource-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let prefs = AppPreferences(defaults: defaults)
+        prefs.codexIntegrationEnabled = true
+        prefs.piEnabled = true
+        prefs.moveAgentInSettings(.pi, to: .codex)
+        let board = IslandBoardState()
+        var refreshed: [IslandAgentProvider] = []
+        board.onRefreshUsage = { refreshed.append($0) }
+        var display = CodexMultitaskDisplay(state: .init(tasks: [], selectedID: 0, allCompleted: false, compact: false),
+                                           english: true, effect: .dropField)
+        display.islandFloatingUsageEnabled = true
+        display.usageOptions = IslandUsageOptions(preferences: prefs)
+        display.agentTokenDays[.pi] = [.init(date: Date(), tokens: 123)]
+        board.update(display, reduceMotion: true)
+        board.openUsage()
+        XCTAssertEqual(board.usageProvider, .pi)
+        XCTAssertEqual(board.leadingQuota?.provider, .codex)
+        board.openReset()
+        XCTAssertFalse(board.showsReset)
+        await board.refreshUsage()
+        XCTAssertEqual(refreshed, [.pi])
+
+        display.agentTokenDays.removeAll()
+        board.update(display, reduceMotion: true)
+        XCTAssertEqual(board.usageProvider, .codex)
+        await board.refreshUsage()
+        display.privacyMode = true
+        board.update(display, reduceMotion: true)
+        await board.refreshUsage()
+        XCTAssertEqual(refreshed, [.pi, .codex])
+    }
+
     func testConnectedSourcesMatchTheTabOrderAndDropDisabledSources() {
         var options = IslandUsageOptions()
         options.claudeEnabled = true

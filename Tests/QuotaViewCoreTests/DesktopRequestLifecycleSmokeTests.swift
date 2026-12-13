@@ -141,7 +141,9 @@ final class DesktopRequestLifecycleSmokeTests: XCTestCase {
         let raw: [String: Any] = ["id": "file-approval", "method": "item/fileChange/requestApproval",
             "params": ["threadId": "conversation", "turnId": "turn", "itemId": "file", "reason": "Apply the requested changes",
                        "grantRoot": "/fixture/project"]]
-        let fixture = CodexDesktopIPCFixture(state: CodexDesktopIPCClientTests.state(requests: [raw]))
+        let item: [String: Any] = ["id": "file", "type": "fileChange", "status": "inProgress",
+            "changes": [["path": "src/sample.swift", "kind": ["type": "add"], "diff": "+let sample = 1"]]]
+        let fixture = CodexDesktopIPCFixture(state: CodexDesktopIPCClientTests.state(requests: [raw], items: [item]))
         let (client, _, snapshot) = try await fixture.connectedClient()
         let model = model(snapshot, client: client); try apply(model, snapshot)
         let pending = try XCTUnwrap(model.tasks[0].requests.first)

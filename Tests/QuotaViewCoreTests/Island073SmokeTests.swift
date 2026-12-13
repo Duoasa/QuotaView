@@ -95,7 +95,7 @@ final class Island073SmokeTests: XCTestCase {
         let started = expectation(description: "Refresh started")
         var finish: CheckedContinuation<Void, Never>?
         var refreshes = 0
-        board.onRefreshUsage = {
+        board.onRefreshUsage = { _ in
             refreshes += 1
             await withCheckedContinuation { continuation in
                 finish = continuation
@@ -332,9 +332,9 @@ final class Island073SmokeTests: XCTestCase {
             DailyTokenActivity(date: march.addingTimeInterval(86_400), tokens: 101)
         ]
         let before = cache.models(provider: .codex, activity: activity, lifetimeTokens: nil,
-                                  endingAt: march.addingTimeInterval(-0.25))
-        let first = cache.models(provider: .codex, activity: activity, lifetimeTokens: nil, endingAt: march)
-        let updated = cache.models(provider: .codex, activity: activity, lifetimeTokens: 40, endingAt: march)
+                                  endingAt: march.addingTimeInterval(-0.25), timeZone: .gmt)
+        let first = cache.models(provider: .codex, activity: activity, lifetimeTokens: nil, endingAt: march, timeZone: .gmt)
+        let updated = cache.models(provider: .codex, activity: activity, lifetimeTokens: 40, endingAt: march, timeZone: .gmt)
         XCTAssertEqual(before.cost.days.last?.date, leapDay)
         XCTAssertEqual(first.cost.days.suffix(2).map(\.tokens), [9, 0])
         XCTAssertEqual(first.cost.periodTokens, 9)
@@ -362,7 +362,7 @@ final class Island073SmokeTests: XCTestCase {
         let neon = chart(.antigravity)
         XCTAssertEqual(neon.days.suffix(4).map(\.estimatedCost), [nil, 9, 0, 4.5])
         XCTAssertEqual(neon.periodCost, 13.5)
-        XCTAssertEqual(chart(.codex).todayCost, 0.25)
+        XCTAssertEqual(chart(.codex).todayCost, 3.00)
         XCTAssertEqual(chart(.antigravity), neon)
         let empty = cache.models(provider: .antigravity, activity: [], lifetimeTokens: nil, endingAt: today)
         XCTAssertNil(empty.cost.periodCost)
@@ -838,10 +838,15 @@ final class Island073SmokeTests: XCTestCase {
             let text = IslandScrollingTextHost(frame: NSRect(x: 0, y: 0, width: width, height: 20)); window.contentView = text
             text.configure(text: "Thinking about the next step", font: .systemFont(ofSize: 11), color: IslandTextPalette.detail, visible: true, reduceMotion: false, shimmer: true)
             let animation = try XCTUnwrap(text.shimmerAnimation)
-            let first = try XCTUnwrap((animation.values as? [[NSNumber]])?.first)
-            XCTAssertEqual((first.last!.doubleValue - first.first!.doubleValue) * Double(width), 85, accuracy: 0.01)
+            XCTAssertEqual(text.shimmerBandWidth, 85, accuracy: 0.01)
+            XCTAssertEqual(animation.keyPath, "position.x")
+            let positions = try XCTUnwrap(animation.values as? [CGFloat])
+            let end = min(width, IslandScrollingTextHost.width(of: "Thinking about the next step", font: .systemFont(ofSize: 11)))
+            XCTAssertEqual(positions, [-text.shimmerBandWidth, end, end])
+            let times = try XCTUnwrap(animation.keyTimes)
+            XCTAssertEqual(times[1].doubleValue * animation.duration, 2.4, accuracy: 0.001)
             XCTAssertEqual(animation.duration, 4)
-            XCTAssertTrue(text.shimmerColorAlphas.allSatisfy { $0 == 1 })
+            XCTAssertEqual(text.textColorAlpha, 1)
             text.configure(text: "Thinking", font: .systemFont(ofSize: 11), color: IslandTextPalette.detail, visible: true, reduceMotion: true, shimmer: true)
             XCTAssertNil(text.shimmerAnimation)
         }
@@ -1084,10 +1089,36 @@ final class Island073SmokeTests: XCTestCase {
         XCTAssertEqual(board.approvalDraftBinding(for: request.id).wrappedValue.values, draft.values)
         let view = IslandApprovalView(task: task, metadata: display.sessionMetadata[task.id],
             request: request, metrics: metrics, english: false, visible: false, playbackEnabled: false,
-            reduceMotion: true, scrollLink: .init(), draft: .constant(draft), onDecision: { _, _ in XCTFail() })
+            reduceMotion: true, draft: .constant(draft), onDecision: { _, _ in XCTFail() })
         let host = NSHostingView(rootView: view.requestContent.frame(width: metrics.contentWidth).fixedSize(horizontal: false, vertical: true))
         host.layoutSubtreeIfNeeded()
-        XCTAssertEqual(host.fittingSize.height, metrics.contentHeight - IslandBoardLayout.rowSpacing, accuracy: 3)
+        XCTAssertEqual(host.fittingSize.height, metrics.viewportHeight, accuracy: 3)
+    }
+
+    @MainActor
+    func testLateFileChangeUpdateIsScopedAndRetainsOriginalRequest() throws {
+        let model = IslandLiveStore()
+        start(model, "patch-thread", "patch-turn", at: Date())
+        let params: [String: Any] = ["threadId": "patch-thread", "turnId": "patch-turn", "itemId": "patch"]
+        model.receive(json("item/fileChange/requestApproval", params, id: 1))
+        let original = try XCTUnwrap(model.tasks.first?.requests.first?.value)
+        XCTAssertTrue(original.protocolRequest?.contextUnavailable == true)
+        let changes = [["path": "src/file", "diff": "+new", "kind": ["type": "add"]] as [String: Any]]
+        var wrong = params
+        wrong["turnId"] = "other"
+        wrong["changes"] = changes
+        model.receive(json("item/fileChange/patchUpdated", wrong))
+        XCTAssertTrue(model.tasks.first?.requests.first?.value.protocolRequest?.contextUnavailable == true)
+        var update = params
+        update["changes"] = changes
+        model.receive(json("item/fileChange/patchUpdated", update))
+        let current = try XCTUnwrap(model.tasks.first?.requests.first?.value)
+        XCTAssertEqual(current.id, original.id)
+        XCTAssertTrue(current.protocolRequest?.hasReviewableFileChanges == true)
+        XCTAssertFalse(current.canRespond, "A diff update supplies content, never an owner")
+        update["changes"] = []
+        model.receive(json("item/fileChange/patchUpdated", update))
+        XCTAssertTrue(model.tasks.first?.requests.first?.value.protocolRequest?.contextUnavailable == true)
     }
 
     @MainActor
@@ -1105,10 +1136,10 @@ final class Island073SmokeTests: XCTestCase {
             let metrics = IslandApprovalMetrics(request: request, width: width, english: false, maximumViewportHeight: 300)
             XCTAssertLessThanOrEqual(metrics.viewportHeight, 300)
             let view = IslandApprovalView(task: task, metadata: display.sessionMetadata[task.id], request: request, metrics: metrics,
-                english: false, visible: false, playbackEnabled: false, reduceMotion: true, scrollLink: .init(), draft: .constant(.init()), onDecision: { _, _ in })
+                english: false, visible: false, playbackEnabled: false, reduceMotion: true, draft: .constant(.init()), onDecision: { _, _ in })
             let host = NSHostingView(rootView: view.requestContent.frame(width: width).fixedSize(horizontal: false, vertical: true))
             host.layoutSubtreeIfNeeded()
-            XCTAssertEqual(host.fittingSize.height, metrics.contentHeight - IslandBoardLayout.rowSpacing, accuracy: 3, name)
+            XCTAssertEqual(host.fittingSize.height, metrics.viewportHeight, accuracy: 3, name)
         }
         let missing = try IslandCodexApprovalRequest(data: json("item/commandExecution/requestApproval", ["threadId": "a", "command": "build"], id: 42))
         XCTAssertTrue(missing.actions.isEmpty, "No invented choices when the source omits availableDecisions")

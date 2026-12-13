@@ -32,8 +32,9 @@ enum ClaudeCodeApproval {
             method = "item/fileChange/requestApproval"
             params["availableDecisions"] = decisions(hasSuggestions)
             let path = toolInput["file_path"] as? String ?? toolInput["notebook_path"] as? String ?? ""
+            guard !path.isEmpty else { throw Failure.unsupportedInput }
             params["reason"] = toolName
-            context = ["changes": [["path": path, "diff": diff(toolName, input: toolInput)]]]
+            context = ["changes": [["path": path, "diff": try diff(toolName, input: toolInput)]]]
         case "Bash":
             method = "item/commandExecution/requestApproval"
             params["availableDecisions"] = decisions(hasSuggestions)
@@ -102,32 +103,35 @@ enum ClaudeCodeApproval {
         return toolName + "\n" + String(decoding: data, as: UTF8.self)
     }
 
-    private static func diff(_ toolName: String, input: [String: Any]) -> String {
+    private static func diff(_ toolName: String, input: [String: Any]) throws -> String {
         func lines(_ prefix: String, _ text: String) -> String {
-            text.split(separator: "\n", omittingEmptySubsequences: false).map { prefix + $0 }.joined(separator: "\n")
+            text.components(separatedBy: "\n").map { prefix + $0 }.joined(separator: "\n")
         }
-        let body: String
+        func edit(_ change: [String: Any]) throws -> String {
+            guard let old = change["old_string"] as? String, let new = change["new_string"] as? String else {
+                throw Failure.unsupportedInput
+            }
+            let scope = change["replace_all"] as? Bool == true ? "@@ replace_all=true @@\n" : ""
+            return scope + lines("-", old) + "\n" + lines("+", new)
+        }
         switch toolName {
-        case "Edit":
-            body = lines("-", input["old_string"] as? String ?? "") + "\n" + lines("+", input["new_string"] as? String ?? "")
+        case "Edit": return try edit(input)
         case "MultiEdit":
-            body = (input["edits"] as? [[String: Any]] ?? []).map {
-                lines("-", $0["old_string"] as? String ?? "") + "\n" + lines("+", $0["new_string"] as? String ?? "")
-            }.joined(separator: "\n@@\n")
+            guard let edits = input["edits"] as? [[String: Any]], !edits.isEmpty else { throw Failure.unsupportedInput }
+            return try edits.map(edit).joined(separator: "\n@@\n")
         case "Write":
-            body = lines("+", input["content"] as? String ?? "")
+            guard let content = input["content"] as? String else { throw Failure.unsupportedInput }
+            return lines("+", content)
         default:
-            body = lines("+", input["new_source"] as? String ?? "")
+            var fields = input
+            for key in ["notebook_path", "file_path", "new_source"] { fields.removeValue(forKey: key) }
+            let mode = input["edit_mode"] as? String ?? "replace"
+            fields["edit_mode"] = mode
+            let metadata = try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys, .withoutEscapingSlashes])
+            let header = "@@ " + String(decoding: metadata, as: UTF8.self) + " @@"
+            if mode == "delete" { return header }
+            guard let source = input["new_source"] as? String else { throw Failure.unsupportedInput }
+            return header + "\n" + lines("+", source)
         }
-        return ClaudeCodeTextBound.prefix(body, bytes: 65_536)
-    }
-}
-
-enum ClaudeCodeTextBound {
-    static func prefix(_ value: String, bytes: Int) -> String {
-        guard value.utf8.count > bytes else { return value }
-        var text = String(decoding: value.utf8.prefix(bytes), as: UTF8.self)
-        if text.hasSuffix("\u{FFFD}") { text.removeLast() }
-        return text
     }
 }

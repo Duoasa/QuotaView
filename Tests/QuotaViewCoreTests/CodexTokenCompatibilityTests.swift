@@ -52,6 +52,16 @@ final class CodexTokenCompatibilityTests: XCTestCase {
         )
     }
 
+    func testNumericCountersPreserveExactIntegersAndRejectUnrepresentableValues() {
+        XCTAssertEqual(CodexActivityNumeric.nonnegativeInteger(NSNumber(value: Int64.max)), Int64.max)
+        XCTAssertEqual(CodexActivityNumeric.nonnegativeInteger(NSNumber(value: UInt64(9_007_199_254_740_993))), 9_007_199_254_740_993)
+        XCTAssertEqual(CodexActivityNumeric.nonnegativeInteger(NSDecimalNumber(string: "9223372036854775807")), Int64.max)
+        XCTAssertNil(CodexActivityNumeric.nonnegativeInteger(NSNumber(value: UInt64(Int64.max) + 1)))
+        XCTAssertNil(CodexActivityNumeric.nonnegativeInteger(NSNumber(value: -3)))
+        XCTAssertNil(CodexActivityNumeric.nonnegativeInteger(NSNumber(value: 3.5)))
+        XCTAssertNil(CodexActivityNumeric.nonnegativeInteger(NSNumber(value: true)))
+    }
+
     func testDirectRecordRequiresActiveMatchingTurnAndDropsPrivateFields() throws {
         var decoder = CodexLocalRolloutLineDecoder(sessionHash: session)
         XCTAssertNil(decoder.decode(line: try directLine(151_228)))

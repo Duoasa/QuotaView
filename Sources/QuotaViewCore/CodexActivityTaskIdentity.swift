@@ -30,13 +30,13 @@ public enum CodexActivitySessionKind: String, Codable, Sendable {
                 sourceKind = tags.isEmpty ? .unknown : .internalTask
             }
         } else if let text = source as? String {
-            if let data = text.data(using: .utf8),
-               let object = try? JSONSerialization.jsonObject(with: data), object is [String: Any] {
+            if ["cli", "exec", "vscode", "appServer", "app-server"].contains(text) {
+                sourceKind = .user
+            } else if let data = text.data(using: .utf8),
+                      let object = try? JSONSerialization.jsonObject(with: data), object is [String: Any] {
                 sourceKind = classify(source: object)
             } else if text.lowercased().contains("subagent") {
                 sourceKind = .internalTask
-            } else if ["cli", "exec", "vscode", "appServer", "app-server"].contains(text) {
-                sourceKind = .user
             } else { sourceKind = .unknown }
         } else { sourceKind = .unknown }
         let threadKind: Self
@@ -343,7 +343,12 @@ public struct CodexActivityTaskRegistry {
 public actor CodexActivitySessionClassifier {
     private var cache: [String: (CodexActivitySessionKind, Date)] = [:]
     private var executionIdentities: [CodexLocalExecutionMetadata.Identity] = []
-    private var executionCheckedAtByExecution: [CodexLocalExecutionMetadata.Execution: TimeInterval] = [:]
+    private struct ReadTimes {
+        var thread = -Double.infinity
+        var discovery = -Double.infinity
+        var latest: Double { max(thread, discovery) }
+    }
+    private var executionChecks: [CodexLocalExecutionMetadata.Execution: ReadTimes] = [:]
     private let codexHome: URL?
     private let executionMetadataService: CodexLocalExecutionMetadata.Service
     public init(codexHome: URL? = nil, executionMetadataService: CodexLocalExecutionMetadata.Service? = nil) {
@@ -357,38 +362,44 @@ public actor CodexActivitySessionClassifier {
         (await classification(for: event)).kind
     }
 
-    public func classification(for event: CodexActivityEvent, forceExecutionMetadataRead: Bool = false) async -> CodexActivitySessionClassification {
+    public func classification(for event: CodexActivityEvent, forceExecutionMetadataRead: Bool = false,
+                               nativeThreadID: String? = nil) async -> CodexActivitySessionClassification {
         let now = Date()
-        if event.source != .hook, let kind = event.sessionKind, kind != .unknown {
-            return await classification(remember(kind, for: event.sessionHash, at: now), event: event, at: now, forceRead: forceExecutionMetadataRead)
+        let kind: CodexActivitySessionKind
+        if event.source != .hook, let reported = event.sessionKind, reported != .unknown {
+            kind = remember(reported, for: event.sessionHash, at: now)
+        } else if let (cached, date) = cache[event.sessionHash],
+                  now.timeIntervalSince(date) < (cached == .unknown || cached == .user ? 1 : 60) {
+            kind = cached
+        } else {
+            // Hook cannot assert its own origin. Read the local thread metadata.
+            kind = remember(CodexActivitySessionKind.localKind(sessionHash: event.sessionHash, codexHome: codexHome),
+                            for: event.sessionHash, at: now)
         }
-        // Hook cannot assert its own execution kind. It may inherit validated
-        // native/rollout metadata for the same hashed thread or read SQLite.
-        if let (kind, date) = cache[event.sessionHash],
-           now.timeIntervalSince(date) < (kind == .unknown || kind == .user ? 1 : 60) {
-            return await classification(kind, event: event, at: now, forceRead: forceExecutionMetadataRead)
-        }
-        let kind = CodexActivitySessionKind.localKind(sessionHash: event.sessionHash, codexHome: codexHome)
-        return await classification(remember(kind, for: event.sessionHash, at: now), event: event, at: now, forceRead: forceExecutionMetadataRead)
-    }
-
-    private func classification(_ kind: CodexActivitySessionKind, event: CodexActivityEvent,
-                                at now: Date, forceRead: Bool = false) async -> CodexActivitySessionClassification {
         // Origin and execution trigger are independent. An exact native start
         // can label this turn even when sparse thread metadata says user.
         guard kind == .unknown || kind == .user || kind == .subagent,
               let turn = event.turnHash else { return .init(kind: kind) }
         let execution = CodexLocalExecutionMetadata.Execution(sessionHash: event.sessionHash, turnHash: turn)
         let uptime = ProcessInfo.processInfo.systemUptime
-        if forceRead || uptime - (executionCheckedAtByExecution[execution] ?? -.infinity) >= 1 {
-            let result = await executionMetadataService.read(preferred: [execution], now: now)
+        let threadID = event.source == .localRollout || event.source == .appServer ? nativeThreadID : nil
+        let previous = executionChecks[execution] ?? ReadTimes()
+        if forceExecutionMetadataRead || uptime - (threadID == nil ? previous.discovery : previous.thread) >= 1 {
+            let result: CodexLocalExecutionMetadata.ReadResult
+            if let threadID, let exact = await executionMetadataService.readThread(threadID, sessionHash: event.sessionHash, now: now) {
+                result = exact
+            } else {
+                result = await executionMetadataService.read(preferred: [execution], now: now)
+                executionChecks[execution, default: ReadTimes()].discovery = ProcessInfo.processInfo.systemUptime
+            }
+            // A reentrant call must not see a fresh timestamp before the evidence is available.
+            if threadID != nil { executionChecks[execution, default: ReadTimes()].thread = ProcessInfo.processInfo.systemUptime }
             executionIdentities.removeAll { result.resolvedSessions.contains($0.sessionHash) }
             executionIdentities.append(contentsOf: result.identities)
             if executionIdentities.count > 128 { executionIdentities.removeFirst(executionIdentities.count - 128) }
-            executionCheckedAtByExecution[execution] = uptime
-            while executionCheckedAtByExecution.count > 128,
-                  let oldest = executionCheckedAtByExecution.min(by: { $0.value < $1.value })?.key {
-                executionCheckedAtByExecution.removeValue(forKey: oldest)
+            while executionChecks.count > 128,
+                  let oldest = executionChecks.min(by: { $0.value.latest < $1.value.latest })?.key {
+                executionChecks.removeValue(forKey: oldest)
             }
         }
         // A stronger identity can arrive while the service is awaited.

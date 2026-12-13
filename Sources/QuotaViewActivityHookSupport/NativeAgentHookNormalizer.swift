@@ -5,6 +5,9 @@ import Foundation
 /// Prompts, tool arguments/results, transcripts and credentials never cross IPC.
 public enum NativeAgentHookNormalizer {
     public static func normalize(_ object: [String: Any], provider: String, event override: String? = nil) -> [String: Any]? {
+        if provider == "cursor", object["conversation_id"] == nil, let session = object["sessionId"] as? String {
+            return grokTerminal(object, session: session, event: override)
+        }
         let sourceEvent = override ?? object["hook_event_name"] as? String ?? ""
         let sessionKey = provider == "antigravity" ? "conversationId" : provider == "cursor" ? "conversation_id" : provider == "copilotCLI" ? "sessionId" : "session_id"
         guard let session = object[sessionKey] as? String, !session.isEmpty, session.utf8.count <= 256 else { return nil }
@@ -93,7 +96,24 @@ public enum NativeAgentHookNormalizer {
             case "PostCompaction": name = "PostCompact"
             default: return nil
             }
-        case "kimiCode", "openCode":
+        case "qoder":
+            switch sourceEvent {
+            case "SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse",
+                 "PreCompact", "PostCompact", "Stop", "StopFailure", "SessionEnd": name = sourceEvent
+            case "PostToolUseFailure": name = object["is_interrupt"] as? Bool == true ? "Interrupt" : sourceEvent
+            case "PermissionDenied": name = "PermissionResult"
+            case "SubagentStart", "SubagentStop":
+                guard let child = object["agent_id"] as? String, !child.isEmpty, child != "main", child.utf8.count <= 256 else { return nil }
+                name = sourceEvent == "SubagentStart" ? "TurnStarted" : "Stop"
+            default: return nil
+            }
+        case "zCode":
+            switch sourceEvent {
+            case "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Stop": name = sourceEvent
+            case "PostToolUseFailure": name = object["is_interrupt"] as? Bool == true ? "Interrupt" : sourceEvent
+            default: return nil
+            }
+        case "kimiCode", "openCode", "pi":
             let allowed = ["SessionStart", "SessionEnd", "UserPromptSubmit", "TurnStarted", "PreToolUse", "PostToolUse", "PostToolUseFailure",
                            "PermissionRequest", "PermissionResult", "PreCompact", "PostCompact", "Stop", "StopFailure", "Interrupt", "Metadata", "Usage"]
             guard allowed.contains(sourceEvent) else { return nil }
@@ -108,6 +128,10 @@ public enum NativeAgentHookNormalizer {
         put("tool_name", object[provider == "copilotCLI" ? "toolName" : "tool_name"])
         for key in ["tool_use_id", "tool_call_id", "model"] { put(key, object[key]) }
         if provider == "devinDesktop" || provider == "devinCLI" { put("turn_id", object["prompt_id"]) }
+        if provider == "qoder" {
+            put("agent_id", object["agent_id"])
+            if sourceEvent == "SubagentStart" { put("session_title", object["agent_type"]) }
+        }
         if provider == "cursor" { put("turn_id", object["generation_id"]); put("model", object["model_id"] ?? object["model"]) }
         if provider == "geminiCLI" { put("model", (object["llm_request"] as? [String: Any])?["model"]) }
         if provider == "antigravity" {
@@ -142,13 +166,55 @@ public enum NativeAgentHookNormalizer {
                 put("usage_id", response["responseId"])
             }
         }
-        if provider == "openCode", name == "Usage" {
+        if provider == "pi" {
+            put("turn_id", object["turn_id"])
+            put("source_epoch", object["source_epoch"])
+            if let sequence = object["source_sequence"] as? Int, sequence > 0 { payload["source_sequence"] = sequence }
+            if name == "Usage", let total = AgentRateObservation.integer(object["tokens"]), total > 0 {
+                payload["tokens"] = total
+            }
+        }
+        if ["openCode", "pi"].contains(provider), name == "Usage" {
             put("usage_id", object["usage_id"])
             for field in ["output_tokens", "rate_start_ms", "rate_end_ms"] {
                 if let value = object[field] as? NSNumber { payload[field] = value }
             }
         }
         return payload
+    }
+
+    // Grok Build TUI also loads desktop hooks. Its wire format is camelCase and
+    // the actual event may be StopFailure even when the desktop hook is "stop".
+    private static func grokTerminal(_ object: [String: Any], session: String, event: String?) -> [String: Any]? {
+        guard !session.isEmpty, session.utf8.count <= 240 else { return nil }
+        let name: String
+        switch object["hookEventName"] as? String ?? event {
+        case "sessionStart", "SessionStart": name = "SessionStart"
+        case "sessionEnd", "SessionEnd": name = "SessionEnd"
+        case "beforeSubmitPrompt", "UserPromptSubmit": name = "UserPromptSubmit"
+        case "PreToolUse": name = "PreToolUse"
+        case "postToolUse", "PostToolUse": name = "PostToolUse"
+        case "postToolUseFailure", "PostToolUseFailure": name = "PostToolUseFailure"
+        case "preCompact", "PreCompact": name = "PreCompact"
+        case "PostCompact": name = "PostCompact"
+        case "StopFailure": name = "StopFailure"
+        case "Stop", "stop":
+            switch object["status"] as? String {
+            case "aborted", "cancelled": name = "Interrupt"
+            case "error", "failed": name = "StopFailure"
+            case nil, "completed": name = "Stop"
+            default: return nil
+            }
+        default: return nil
+        }
+        // Keep terminal sessions separate even if an editor uses the same UUID.
+        var result: [String: Any] = ["session_id": "tui:" + session, "hook_event_name": name,
+                                    "rate_event_ms": Date().timeIntervalSince1970 * 1000]
+        for (key, target) in [("toolName", "tool_name"), ("toolUseId", "tool_use_id"), ("toolCallId", "tool_call_id"),
+                              ("model", "model"), ("turnId", "turn_id")] {
+            if let value = object[key] as? String, !value.isEmpty { result[target] = String(value.prefix(256)) }
+        }
+        return result
     }
 
     /// No tool or permission decision. Cursor's prompt hook requires `continue`;

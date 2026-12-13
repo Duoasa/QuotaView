@@ -1,5 +1,6 @@
 import Foundation
 import CoreFoundation
+import CryptoKit
 #if canImport(Darwin)
 import Darwin
 #endif
@@ -52,6 +53,7 @@ public struct CodexDesktopIPCRequestHandle: Equatable, Sendable {
     public let method: String
     public let revision: Int64
     public let rawRequest: Data
+    fileprivate let contextDigest: Data?
     fileprivate let nonce: UUID
 }
 
@@ -723,18 +725,22 @@ public actor CodexDesktopIPCClient {
                   let method = request["method"]?.string, Self.submittableMethods.contains(method),
                   request["completed"]?.bool != true, request["params"]?["threadId"]?.string == conversation,
                   let projected = projection.requests.first(where: { $0.requestID == id && $0.method == method }) else { continue }
+            // This follower did not negotiate the native requiredHumanApproval capability.
+            if method == "item/commandExecution/requestApproval",
+               let kind = request["params"]?["kind"]?.string, !["command", "writeStdin"].contains(kind) { continue }
             let raw = try request.encode(), turn = projected.turnID
-            let oldHandle = old.first { $0.kind == .serverRequest && $0.requestID == id && $0.method == method && $0.turnID == turn && $0.rawRequest == raw }
+            let digest = projected.contextItemData.map { Data(SHA256.hash(data: $0)) }
+            let oldHandle = old.first { $0.kind == .serverRequest && $0.requestID == id && $0.method == method && $0.turnID == turn && $0.rawRequest == raw && $0.contextDigest == digest }
             handles.append(.init(kind: .serverRequest, connectionEpoch: run, ownerClientID: source, conversationID: conversation,
                 turnID: turn, requestID: id, method: method, revision: oldHandle?.revision ?? revision,
-                rawRequest: raw, nonce: oldHandle?.nonce ?? UUID()))
+                rawRequest: raw, contextDigest: digest, nonce: oldHandle?.nonce ?? UUID()))
         }
         for question in projection.asyncQuestions where projection.pendingRequestsAreAuthoritative && projection.authoritativeAsyncQuestionIDs.contains(question.questionItemID) {
             let raw = try question.asyncRequestEnvelopeData(conversationID: conversation), id = CodexDesktopIPCRequestID.string(question.questionItemID)
             let oldHandle = old.first { $0.kind == .asynchronousQuestion && $0.requestID == id && $0.turnID == question.turnID && $0.rawRequest == raw }
             handles.append(.init(kind: .asynchronousQuestion, connectionEpoch: run, ownerClientID: source, conversationID: conversation,
                 turnID: question.turnID, requestID: id, method: "desktop/tool/requestUserInputAsync", revision: oldHandle?.revision ?? revision,
-                rawRequest: raw, nonce: oldHandle?.nonce ?? UUID()))
+                rawRequest: raw, contextDigest: nil, nonce: oldHandle?.nonce ?? UUID()))
         }
         if projection.pendingRequestsAreAuthoritative {
             let live = Set(handles.map(AttemptIdentity.init))

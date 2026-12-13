@@ -553,24 +553,31 @@ else {
     exit(0)
 }
 
-// The command and reason travel only on a live, authenticated decision socket.
-// Queue replay retains the sanitized activity and can never answer a prompt.
-private func interactiveCommandDecision(input: Data, activity: SanitizedActivity,
-                                        arguments: Arguments, eventID: String) -> Bool {
-    guard activity.event == .permissionRequest, activity.toolCategory == .shell,
-          let turn = activity.turnHash,
+// Approval arguments travel only on the live decision socket. The observer queue
+// contains activity metadata and never retains a patch or MCP arguments.
+private func interactivePermissionDecision(input: Data, activity: SanitizedActivity,
+                                          arguments: Arguments, eventID: String) -> Bool {
+    guard activity.event == .permissionRequest, let turn = activity.turnHash,
           let event = (try? JSONSerialization.jsonObject(with: input)) as? [String: Any],
-          let toolInput = event["tool_input"] as? [String: Any],
-          let command = toolInput["command"] as? String, !command.isEmpty else { return false }
-    // Unknown argument fields can change what is being authorized. Defer them
-    // to Codex until their semantics can be rendered in full.
-    guard Set(toolInput.keys).isSubset(of: ["command", "description"]),
-          toolInput["description"] == nil || toolInput["description"] is NSNull || toolInput["description"] is String
-    else { return false }
+          let tool = event["tool_name"] as? String, !tool.isEmpty,
+          let toolInput = event["tool_input"] as? [String: Any] else { return false }
     var details: [String: Any] = ["installation": arguments.installationIdentifier,
-        "session": activity.sessionHash, "turn": turn, "command": command]
+        "session": activity.sessionHash, "turn": turn, "toolName": tool]
+    switch activity.toolCategory {
+    case .shell, .fileEdit:
+        guard Set(toolInput.keys).isSubset(of: ["command", "description"]),
+              let command = toolInput["command"] as? String, !command.isEmpty,
+              toolInput["description"] == nil || toolInput["description"] is NSNull || toolInput["description"] is String
+        else { return false }
+        details["command"] = command
+        details["reason"] = toolInput["description"] as? String
+    case .mcp:
+        guard let data = try? JSONSerialization.data(withJSONObject: toolInput, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        else { return false }
+        details["command"] = String(decoding: data, as: UTF8.self)
+    default: return false
+    }
     details["cwd"] = event["cwd"] as? String
-    details["reason"] = toolInput["description"] as? String
     details["call"] = activity.toolCallHash
     let envelope: [String: Any] = ["authenticationToken": arguments.authenticationToken,
         "kind": "hook", "awaitDecision": true, "eventID": eventID, "payload": details]
@@ -595,7 +602,7 @@ private func interactiveCommandDecision(input: Data, activity: SanitizedActivity
     return true
 }
 
-if interactiveCommandDecision(input: input, activity: activity, arguments: arguments, eventID: eventID) {
+if interactivePermissionDecision(input: input, activity: activity, arguments: arguments, eventID: eventID) {
     exit(0)
 }
 

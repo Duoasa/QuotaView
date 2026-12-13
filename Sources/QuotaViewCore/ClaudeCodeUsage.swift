@@ -1,5 +1,7 @@
 import Foundation
 import CoreFoundation
+import CryptoKit
+import SQLite3
 
 /// Official Claude Code subscription windows captured by the QuotaView status line.
 public struct ClaudeCodeRateLimits: Equatable, Sendable {
@@ -50,7 +52,7 @@ public struct ClaudeCodeRateLimits: Equatable, Sendable {
             guard raw > 0 else { return nil }
             return Date(timeIntervalSince1970: raw > 100_000_000_000 ? raw / 1_000 : raw)
         }
-        return ClaudeCodeTranscriptDecoder.timestamp(value)
+        return LocalLogTimestamp.date(value)
     }
 }
 
@@ -130,14 +132,91 @@ public struct ClaudeCodeUsageSummary: Equatable, Sendable {
     public let updatedAt: Date
 }
 
+/// Projects timestamps onto the UTC labels used by the daily usage charts.
+/// Calendar owns the local day boundaries, including short days and skipped dates.
+public struct LocalUsageDayLabels: Sendable {
+    private struct Day: Sendable {
+        let range: DateInterval
+        let label: Date
+    }
+    private let calendar: Calendar
+    private var daysByUTCBucket: [Double: [Day]] = [:]
+
+    public init(calendar: Calendar) { self.calendar = calendar }
+
+    public mutating func day(for date: Date) -> Date {
+        let bucket = (date.timeIntervalSinceReferenceDate / 86_400).rounded(.down)
+        if let cached = daysByUTCBucket[bucket]?.first(where: { $0.range.start <= date && date < $0.range.end }) {
+            // Foundation can round a sub-millisecond timestamp onto the adjacent date.
+            if date.timeIntervalSince(cached.range.start) < 0.001 || cached.range.end.timeIntervalSince(date) < 0.001 {
+                return ClaudeCodeUsageScanner.localDay(date, calendar: calendar)
+            }
+            return cached.label
+        }
+        let label = ClaudeCodeUsageScanner.localDay(date, calendar: calendar)
+        if label != date, let range = calendar.dateInterval(of: .day, for: date),
+           date.timeIntervalSince(range.start) >= 0.001, range.end.timeIntervalSince(date) >= 0.001 {
+            daysByUTCBucket[bucket, default: []].append(Day(range: range, label: label))
+        }
+        return label
+    }
+}
+
 public actor ClaudeCodeUsageScanner {
-    private struct Entry { let day: Date; let model: String; let usage: ClaudeCodeTokenUsage }
+    // File reads and bounded parallel decoding run outside the cooperative task pool.
+    private let queue = DispatchSerialQueue(label: "QuotaView.ClaudeUsage", qos: .utility)
+    public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
+    private struct Entry { let date: Date; let model: String; let usage: ClaudeCodeTokenUsage }
     private struct FileState {
-        var size: UInt64
-        var modified: Date
+        var stamp: LocalLogFileStamp
         var tail: ClaudeCodeTranscriptTail
         var entries: [String: Entry] = [:]
         var invalidUsage = false
+    }
+
+    private struct DayTotals {
+        var tokens: Int64 = 0
+        var usageByModel: [String: ClaudeCodeTokenUsage] = [:]
+
+        var cost: Double? {
+            var sum = 0.0
+            for model in usageByModel.keys.sorted() {
+                guard let usage = usageByModel[model], usage.total != 0 else { continue }
+                guard let cost = TokenHistoryPricing.estimate(usage.total ?? 0, model: model) else { return nil }
+                sum += cost
+            }
+            return sum
+        }
+    }
+
+    // Normal appends touch a single response, model and day. Keep the source entries so
+    // deletion, file replacement, conflicting copies and calendar changes can be replayed.
+    private struct Totals {
+        var owners: [String: String] = [:]
+        var days: [Date: DayTotals] = [:]
+        var rejected: Set<Date> = []
+        var lifetime: Int64 = 0
+
+        mutating func add(_ entry: Entry, labels: inout LocalUsageDayLabels) {
+            let day = labels.day(for: entry.date)
+            guard let total = entry.usage.total, total <= Int64.max - lifetime else {
+                rejected.insert(day)
+                return
+            }
+            let modelUsage = days[day]?.usageByModel[entry.model] ?? .init()
+            guard let combined = modelUsage + entry.usage else { rejected.insert(day); return }
+            days[day, default: DayTotals()].usageByModel[entry.model] = combined
+            days[day, default: DayTotals()].tokens += total
+            lifetime += total
+        }
+
+        func dailySummary() -> [ClaudeCodeUsageSummary.Day] {
+            days.keys.sorted().map { day in
+                let row = days[day]!
+                return .init(date: day, tokens: row.tokens, estimatedCost: rejected.contains(day) ? nil : row.cost)
+            }
+        }
     }
 
     public static let maximumFiles = 20_000
@@ -145,83 +224,177 @@ public actor ClaudeCodeUsageScanner {
     private let readBudgetBytes: Int
     private var files: [String: FileState] = [:]
 
-    public init(projectsURL: URL, readBudgetBytes: Int = 67_108_864) {
+    private var totals = Totals()
+    private var cachedDays: [ClaudeCodeUsageSummary.Day] = []
+    private var cachedCalendar: Calendar?
+
+    private let archiveURL: URL?
+    private var archivedSummary: ClaudeCodeUsageSummary?
+    public init(projectsURL: URL, readBudgetBytes: Int = 67_108_864, archiveURL: URL? = nil) {
+        self.archiveURL = archiveURL
         self.projectsURL = projectsURL
         self.readBudgetBytes = readBudgetBytes
     }
 
     public func scan(now: Date = Date()) -> ClaudeCodeUsageSummary {
+        let archive = archiveURL.flatMap { UsageArchive($0) }
+        var savedNewEntries = false
         var budget = readBudgetBytes
-        var seen = Set<String>()
+        var seen: Set<String> = []
         var complete = true
-        for (path, size, modified) in transcriptFiles() {
+        let calendar = Calendar.current
+        var labels = LocalUsageDayLabels(calendar: calendar)
+        var rebuild = cachedCalendar.map { $0 != calendar } ?? false
+        var changed = false
+        let enumeration = transcriptFiles()
+        for (path, stamp) in enumeration.files {
             seen.insert(path)
-            var state = files[path] ?? FileState(size: 0, modified: .distantPast, tail: .init(path: path))
-            guard state.size != size || state.modified != modified || state.tail.offset < size else { continue }
-            if size < state.tail.offset { state = FileState(size: 0, modified: .distantPast, tail: .init(path: path)) }
-            while budget > 0, state.tail.offset < size {
-                let before = state.tail.offset
-                for line in state.tail.readLines(maximumBytes: min(budget, 8_388_608)) {
-                    for record in ClaudeCodeTranscriptDecoder.records(line, includeSidechain: true) {
-                        if case .invalidUsage = record { state.invalidUsage = true }
-                        guard case let .usage(key, model, usage, timestamp) = record, state.entries[key] == nil else { continue }
-                        state.entries[key] = Entry(day: Self.localDay(timestamp ?? modified), model: model, usage: usage)
+            if let current = files[path], current.stamp == stamp && current.tail.offset == stamp.size { continue }
+            var state = files.removeValue(forKey: path) ?? FileState(stamp: stamp, tail: .init(path: path))
+            if !stamp.continues(state.stamp) {
+                state = FileState(stamp: stamp, tail: .init(path: path))
+                rebuild = true
+            }
+            state.stamp = stamp
+            if state.tail.offset < stamp.size && budget > 0 {
+                var fresh: [(String, Entry)] = []
+                let consumed = state.tail.readUsage(maximumBytes: budget, expected: stamp) { record in
+                    switch record {
+                    case .invalidUsage:
+                        state.invalidUsage = true
+                    case let .usage(key, model, usage, timestamp) where state.entries[key] == nil:
+                        let entry = Entry(date: timestamp ?? stamp.modified, model: model, usage: usage)
+                        state.entries[key] = entry
+                        fresh.append((key, entry))
+                        if !rebuild {
+                            if let owner = totals.owners[key] {
+                                if path < owner { rebuild = true }
+                            } else {
+                                totals.owners[key] = path
+                                totals.add(entry, labels: &labels)
+                                changed = true
+                                if !totals.rejected.isEmpty { rebuild = true }
+                            }
+                        }
+                    default: break
                     }
                 }
-                let consumed = Int(state.tail.offset - before)
-                guard consumed > 0 else { break }
+                if let archive {
+                    for (key, entry) in fresh {
+                        if let count = entry.usage.total,
+                           archive.insert(key: key, date: labels.day(for: entry.date), tokens: count,
+                                          cost: TokenHistoryPricing.estimate(count, model: entry.model)) {
+                            savedNewEntries = true
+                        }
+                    }
+                }
                 budget -= consumed
             }
-            if state.tail.offset < size { complete = false }
-            state.size = size; state.modified = modified
+            if state.tail.offset < stamp.size { complete = false }
             files[path] = state
         }
-        files = files.filter { seen.contains($0.key) }
-        return summarize(complete: complete, now: now)
+        for path in files.keys where (enumeration.complete || enumeration.files.count == Self.maximumFiles) && !seen.contains(path) {
+            files.removeValue(forKey: path)
+            rebuild = true
+        }
+        if rebuild {
+            rebuildTotals(labels: &labels)
+            changed = true
+        }
+        cachedCalendar = calendar
+        if changed { cachedDays = totals.dailySummary() }
+        if let archive, archive.commit(), savedNewEntries || archivedSummary == nil {
+            archivedSummary = archive.summary(now: now)
+        }
+        if let archivedSummary {
+            return .init(days: archivedSummary.days, lifetimeTokens: archivedSummary.lifetimeTokens,
+                         complete: complete && enumeration.complete && totals.rejected.isEmpty, updatedAt: now)
+        }
+        return .init(days: cachedDays, lifetimeTokens: totals.lifetime,
+                     complete: complete && enumeration.complete && totals.rejected.isEmpty && !files.values.contains { $0.invalidUsage },
+                     updatedAt: now)
     }
 
-    private func summarize(complete: Bool, now: Date) -> ClaudeCodeUsageSummary {
-        var complete = complete && !files.values.contains { $0.invalidUsage }
-        var unique: [String: Entry] = [:]
-        for state in files.values {
-            for (key, entry) in state.entries where unique[key] == nil { unique[key] = entry }
-        }
-        var tokens: [Date: Int64] = [:], costs: [Date: Double] = [:], unpriced = Set<Date>()
-        var lifetime: Int64 = 0
-        for key in unique.keys.sorted() {
-            let entry = unique[key]!
-            guard let total = entry.usage.total else { complete = false; unpriced.insert(entry.day); continue }
-            let daySum = tokens[entry.day, default: 0].addingReportingOverflow(total)
-            let lifetimeSum = lifetime.addingReportingOverflow(total)
-            guard !daySum.overflow, !lifetimeSum.overflow else {
-                complete = false; unpriced.insert(entry.day); continue
+    public func savedUsage() -> ClaudeCodeUsageSummary? {
+        guard let archiveURL, FileManager.default.fileExists(atPath: archiveURL.path) else { return nil }
+        if archivedSummary == nil { archivedSummary = UsageArchive(archiveURL)?.summary(now: Date()) }
+        return archivedSummary
+    }
+
+    private final class UsageArchive {
+        let db: OpaquePointer
+        let statement: OpaquePointer
+        init?(_ url: URL) {
+            do { try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true) } catch { return nil }
+            var connection: OpaquePointer?
+            guard sqlite3_open_v2(url.path, &connection, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK, let connection else {
+                sqlite3_close(connection); return nil
             }
-            tokens[entry.day] = daySum.partialValue
-            lifetime = lifetimeSum.partialValue
-            if let cost = ClaudeCodePricing.cost(model: entry.model, usage: entry.usage) { costs[entry.day, default: 0] += cost }
-            else if total > 0 { unpriced.insert(entry.day) }
+            sqlite3_busy_timeout(connection, 250)
+            let schema = "CREATE TABLE IF NOT EXISTS usage(id TEXT PRIMARY KEY,day INTEGER,tokens INTEGER,cost REAL) WITHOUT ROWID; BEGIN"
+            var insert: OpaquePointer?
+            guard sqlite3_exec(connection,schema,nil,nil,nil) == SQLITE_OK,
+                  sqlite3_prepare_v2(connection,"INSERT INTO usage VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET tokens=excluded.tokens,cost=excluded.cost WHERE excluded.tokens>usage.tokens",-1,&insert,nil) == SQLITE_OK,
+                  let insert else { sqlite3_close(connection); return nil }
+            db = connection; statement = insert
         }
-        let days = tokens.keys.sorted().map {
-            ClaudeCodeUsageSummary.Day(date: $0, tokens: tokens[$0] ?? 0,
-                                       estimatedCost: unpriced.contains($0) ? nil : (costs[$0] ?? 0))
+        deinit { sqlite3_finalize(statement); sqlite3_close(db) }
+        func commit() -> Bool { sqlite3_exec(db,"COMMIT",nil,nil,nil) == SQLITE_OK }
+        func insert(key: String, date: Date, tokens: Int64, cost: Double?) -> Bool {
+            sqlite3_reset(statement)
+            let digest = Data(SHA256.hash(data: Data(key.utf8))).base64EncodedString()
+            sqlite3_bind_text(statement,1,digest,-1,unsafeBitCast(-1, to: sqlite3_destructor_type.self))
+            sqlite3_bind_int64(statement,2,Int64(date.timeIntervalSince1970))
+            sqlite3_bind_int64(statement,3,tokens)
+            if let cost { sqlite3_bind_double(statement,4,cost) } else { sqlite3_bind_null(statement,4) }
+            return sqlite3_step(statement) == SQLITE_DONE && sqlite3_changes(db) > 0
         }
-        return .init(days: days, lifetimeTokens: lifetime, complete: complete, updatedAt: now)
+        func summary(now: Date) -> ClaudeCodeUsageSummary? {
+            var stmt: OpaquePointer?
+            defer { sqlite3_finalize(stmt) }
+            guard sqlite3_prepare_v2(db,"SELECT day,SUM(tokens),CASE WHEN COUNT(cost)=COUNT(*) THEN SUM(cost) END FROM usage GROUP BY day ORDER BY day",-1,&stmt,nil) == SQLITE_OK else { return nil }
+            var days: [ClaudeCodeUsageSummary.Day] = [], total: Int64 = 0
+            while true {
+                switch sqlite3_step(stmt) {
+                case SQLITE_ROW:
+                    let tokens = sqlite3_column_int64(stmt,1)
+                    let sum = total.addingReportingOverflow(tokens)
+                    guard !sum.overflow else { return nil }
+                    total = sum.partialValue
+                    days.append(.init(date: Date(timeIntervalSince1970: sqlite3_column_double(stmt,0)), tokens: tokens,
+                                      estimatedCost: sqlite3_column_type(stmt,2) == SQLITE_NULL ? nil : sqlite3_column_double(stmt,2)))
+                case SQLITE_DONE: return days.isEmpty ? nil : .init(days: days, lifetimeTokens: total, complete: true, updatedAt: now)
+                default: return nil
+                }
+            }
+        }
     }
 
-    private func transcriptFiles() -> [(String, UInt64, Date)] {
-        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
-        guard let enumerator = FileManager.default.enumerator(at: projectsURL, includingPropertiesForKeys: keys,
-                                                              options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
-        var result: [(String, UInt64, Date)] = []
-        for case let url as URL in enumerator {
-            guard url.pathExtension == "jsonl",
-                  let values = try? url.resourceValues(forKeys: Set(keys)),
-                  values.isRegularFile == true, values.isSymbolicLink != true,
-                  let size = values.fileSize else { continue }
-            result.append((url.path, UInt64(size), values.contentModificationDate ?? .distantPast))
-            if result.count >= Self.maximumFiles { break }
+    private func rebuildTotals(labels: inout LocalUsageDayLabels) {
+        totals = Totals()
+        for path in files.keys.sorted() {
+            for key in files[path]!.entries.keys where totals.owners[key] == nil { totals.owners[key] = path }
         }
-        return result
+        // Preserve stable inclusion order even when a corrupt transcript exceeds Int64.
+        for key in totals.owners.keys.sorted() {
+            if let owner = totals.owners[key], let entry = files[owner]?.entries[key] { totals.add(entry, labels: &labels) }
+        }
+    }
+
+    private func transcriptFiles() -> (files: [(String, LocalLogFileStamp)], complete: Bool) {
+        var root = stat()
+        if stat(projectsURL.path, &root) != 0 { return ([], errno == ENOENT) }
+        var complete = true
+        guard let enumerator = FileManager.default.enumerator(at: projectsURL, includingPropertiesForKeys: [],
+                options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { _, _ in complete = false; return true })
+        else { return ([], false) }
+        var files: [(String, LocalLogFileStamp)] = []
+        for case let url as URL in enumerator where url.pathExtension == "jsonl" {
+            guard let stamp = LocalLogFileStamp(url, owned: true) else { continue }
+            if files.count == Self.maximumFiles { complete = false; break }
+            files.append((url.path, stamp))
+        }
+        return (files, complete)
     }
 
     public static func localDay(_ date: Date, calendar: Calendar = .current) -> Date {
@@ -266,7 +439,7 @@ public struct ClaudeCodeAccountProfile: Equatable, Sendable {
         var extraPercent: Double?
         if let cache,
            let fetched = ClaudeCodeRateLimits.number(cache["fetchedAtMs"]), fetched > 0,
-           cache["accountUuid"] == nil || cacheMatchesAccount,
+           cacheMatchesAccount,
            let utilization = cache["utilization"] as? [String: Any] {
             let value = ClaudeCodeRateLimits(fiveHour: ClaudeCodeRateLimits.window(utilization["five_hour"]),
                 sevenDay: ClaudeCodeRateLimits.window(utilization["seven_day"]), capturedAt: Date(timeIntervalSince1970: fetched / 1_000))

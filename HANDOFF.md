@@ -8,6 +8,8 @@
 |---|---|
 | macOS 正式版 | [1.0.0 Build 184](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.0-build.184) 已发布至[官网](https://quotaview.app/)和正式版自动更新源。首发提供试用和邀请。[购买状态](https://quotaview.app/pricing) · [版本与回滚](VERSION_HISTORY.md#当前最新版本) |
 | macOS 开源稳定版 | 0.9.9 Build 5（内部 297）已发布至 [GitHub Release](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5) 和开源 Sparkle 更新源。回滚至 `v0.9.9-build.4`（`3026498`）。[发布证据](VERSION_HISTORY.md#macos-099-build-5) |
+| macOS 开源开发版 | 0.9.9 Build 6（内部 302），基于公开 main 的 `9a67f21`，分支 `codex/oss-shared-agent-upgrade`。已获准合并、发布并加入开源更新源，发布前仍以 Build 5 为准 |
+| 开源开发运行包 | `~/Library/Developer/QuotaView/oss-shared-099b6/DevelopmentRuntime/QuotaView.app`，开发身份 `com.quotaview.development073` |
 | Build 4 工作区 | `codex/0.9.9-build.4`，基于公开 `main` 的 `09d7dd8`，本次发布使用独立工作区 |
 | Build 4 开发运行包 | `~/Library/Developer/QuotaView/0.9.9-Build4/DevelopmentRuntime/QuotaView.app`，开发身份 `com.quotaview.development073` |
 | 历史开发工作区 | `/Users/sukduoasa/.codex/worktrees/quotaview-073/widget` |
@@ -16,6 +18,20 @@
 | 当时的运行包 | `.build/DevelopmentRuntime/QuotaView.app`，本地未提交工作树构建，签名、版本、构建输入与实际加载路径见 `.build/macos-architecture/codex-question-hit-test/runtime-result.json` |
 | Widget 试点保存点 | 本地分支 `spike/swift6-build35`，提交 `f841624`。Build 41 已恢复兼容夹具、验证 Swift 6 包模块及 App/Widget 的原生编译归属 |
 | 工作进度 | Build 13 的前台单题已实测一次确认送达。审批与问答使用本机 560 pt 展开宽度，外观待用户验收。DSH 接单协议已完成对照复测 |
+
+## macOS 开源 0.9.9 Build 6 / 发布准备
+
+2026-12-13 按用户确认的版本号，将未发布的本地功能与公告迭代（内部 298–301）合并为 Build 6，内部更新序号递增至 302。Build 6 是开源版最后一次功能更新。源码将继续保留在 GitHub 公开仓库，后续仅修复问题。新功能和新 Agent 仅在闭源正式版开发。
+
+[中文 README](README.zh-CN.md#editions) 和 [English README](README.md#editions) 并列展示两个 Mac 版本，区分开源版四张任务卡、正式版免费模式两张任务卡及 Pro 权益。下载分别指向官网两个稳定渠道，开源版当前仍为 Build 5。保留原截图。已获准推送并合并源码、发布 [Build 6](docs/specs/release-0.9.9.md#build-6) 和同步开源版 appcast。
+
+[随包公告](docs/specs/brand-announcement.md#099-build-6-公告)首次启动时展示维护说明和正式版引导，保留官网、下载正式版与继续使用开源版三个入口。旧回执不影响本次展示。原四条更新说明保留。未改动远程公告、更新渠道、正式安装或仓库可见性。
+
+2026-12-13 本机已从开源开发包 301 切换至 302。核对了实际加载路径、460 × 580 公告窗口、App 与 Widget 的版本、开发签名和共享组。四项公告冒烟通过，覆盖六种语言、版本选择、独立回执和启动策略。两个 README 的接入名称、链接和本地图片均已核对。视觉与交互待用户验收。
+
+基于 1.0.0 Build 184 的共用实现，更新[Agent 接入](docs/specs/agent-integrations.md#开源版-099-build-6)、任务详情与审批、用量读取、历史统计、滚动和布局。仍为开源版的八个设置页、[四张顶层任务卡](docs/specs/task-card-settings.md#开源版-099-build-6)及[首位额度胶囊](docs/specs/island-floating-usage.md#开源版-099-build-6)，保留原更新源和反馈页。无正式版授权、试用、邀请或引导页面。
+
+2026-12-12 已启动本批源码对应的 arm64 Debug 运行包，正式版正常退出，安装及固定项保留。App 和 Widget 的版本、开发签名、开发 App Group 及主进程加载路径已核对。冒烟覆盖接入开关、用量来源、Claude Code Hook、Codex 隔离单题与多题回执、Orca 隔离运行时和 T3 Code 只读数据库。T3 在写入锁、文件替换和关闭客户端后的读取均已检查。未使用真实重置次数。实际账号、会话跳转和界面体验待用户验收，未发布或修改 appcast。
 
 ## macOS 0.9.9 Build 4 / 灵动岛与 Agent 用量
 

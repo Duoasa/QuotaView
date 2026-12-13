@@ -145,43 +145,65 @@ struct IslandCodexResetControls: View {
         }
     }
 
+    private var captionColor: Color { Color.white.opacity(0.50) }
+
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             if let preparation = confirmation {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(copy.text("确认额度重置", "Confirm quota reset"))
-                        .font(AstaSans.semiBold(13)).foregroundStyle(.white)
+                        .font(AstaSans.semiBold(13.5))
+                        .foregroundStyle(Color.white.opacity(0.98))
                     Text(preparation.isRetry
                         ? copy.text("上次提交结果未确认。将核对并重试同一次操作，不会改用另一张重置卡。", "The previous result is unknown. Retry the same operation without selecting another reset credit.")
                         : copy.text("将使用 1 次重置机会，重置符合条件的 Codex 用量周期。当前可用 \(preparation.availableCount) 次，操作无法撤销。", "Use one reset credit for eligible Codex usage windows. \(preparation.availableCount) available. This cannot be undone."))
-                        .font(AstaSans.regular(11)).foregroundStyle(Color(white: 0.84))
+                        .font(AstaSans.regular(12))
+                        .lineSpacing(3)
+                        .foregroundStyle(Color.white.opacity(0.70))
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
                         Button { controller.cancelConfirmation() } label: {
-                            Text(copy.text("取消", "Cancel")).frame(maxWidth: .infinity).frame(height: 36)
+                            Text(copy.text("取消", "Cancel"))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 36)
                         }
-                            .buttonStyle(IslandApprovalActionStyle(primary: false))
+                        .buttonStyle(IslandResetActionButtonStyle(destructive: false))
                         Button {
                             Task { await controller.confirm() }
                         } label: {
                             Text(preparation.isRetry ? copy.text("确认重试", "Confirm retry") : copy.text("确认使用 1 次", "Use one reset"))
-                                .frame(maxWidth: .infinity).frame(height: 36)
-                        }.buttonStyle(IslandApprovalActionStyle(primary: false, destructive: true, emphasized: true))
-                            .disabled(controller.usageDisabled)
-                    }.font(AstaSans.semiBold(12)).controlSize(.large)
-                }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-                    .islandGlass(RoundedRectangle(cornerRadius: 14, style: .continuous),
-                        tint: Color(white: 0.075).opacity(0.75), solidTint: Color(white: 0.075))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 36)
+                        }
+                        .buttonStyle(IslandResetActionButtonStyle(destructive: true))
+                        .disabled(controller.usageDisabled)
+                    }
+                    .font(AstaSans.semiBold(12.5))
+                    .controlSize(.large)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .islandCardSurface(RoundedRectangle(cornerRadius: 14, style: .continuous),
+                    fill: Color(white: 0.075, opacity: 0.72), solid: Color(white: 0.075))
             } else {
-                Button { Task { await controller.prepare() } } label: {
-                    Text(actionTitle).font(AstaSans.semiBold(13))
-                        .frame(maxWidth: .infinity).frame(height: IslandApprovalMetrics.buttonHeight)
-                }.buttonStyle(IslandApprovalActionStyle(primary: false, destructive: true, emphasized: true, followsGlassAppearance: true))
-                    .disabled(controller.usageDisabled || controller.busy || (!controller.hasPendingAttempt && (!data.canRequestReset || !isCurrent)))
-                    .accessibilityHint(copy.text("先检查重置卡，再由你确认使用。", "Checks reset credits before asking you to confirm."))
+                Button {
+                    Task { await controller.prepare() }
+                } label: {
+                    Text(actionTitle)
+                        .font(AstaSans.semiBold(13.5))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: IslandApprovalMetrics.buttonHeight)
+                }
+                .buttonStyle(IslandResetActionButtonStyle(destructive: true))
+                .disabled(controller.usageDisabled || controller.busy || (!controller.hasPendingAttempt && (!data.canRequestReset || !isCurrent)))
+                .accessibilityHint(copy.text("先检查重置卡，再由你确认使用。", "Checks reset credits before asking you to confirm."))
             }
-            Text(caption).font(AstaSans.regular(10.5)).lineSpacing(2)
-                .modifier(IslandGlassForeground()).fixedSize(horizontal: false, vertical: true)
+            Text(caption)
+                .font(AstaSans.regular(11))
+                .lineSpacing(2)
+                .foregroundStyle(captionColor)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -198,7 +220,9 @@ struct IslandCodexResetControls: View {
 
     private var caption: String {
         if controller.usageDisabled && !controller.busy {
-            return copy.text("已在设置 → 用量显示中禁用重置卡使用。", "Reset credit use is disabled in Settings → Usage display.")
+            let page = IslandSettingsPage.usage.title(copy)
+            let section = copy.text("操作保护", "Action protection")
+            return copy.text("设置 / \(page) / \(section)", "Settings / \(page) / \(section)")
         }
         switch controller.phase {
         case .finished(.reset), .finished(.alreadyRedeemed):
@@ -226,5 +250,86 @@ struct IslandCodexResetControls: View {
             if !isCurrent { return copy.text("请先刷新额度数据。", "Refresh quota data first.") }
             return data.caption(copy: copy)
         }
+    }
+}
+
+struct IslandResetActionButtonStyle: ButtonStyle {
+    let destructive: Bool
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.islandUsesNativeGlass) private var nativeGlass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var hovered = false
+
+    private func foreground(pressed: Bool) -> Color {
+        guard enabled else { return Color.white.opacity(0.36) }
+        if destructive {
+            return hovered || pressed ? .white : Color(red: 1, green: 0.88, blue: 0.86)
+        }
+        return hovered || pressed ? .white : Color.white.opacity(0.86)
+    }
+
+    private func glassTint(pressed: Bool) -> Color {
+        guard enabled else { return .white.opacity(0.04) }
+        if destructive {
+            if pressed { return Color(nsColor: .systemRed).opacity(0.56) }
+            if hovered { return Color(nsColor: .systemRed).opacity(0.46) }
+            return Color(nsColor: .systemRed).opacity(0.32)
+        }
+        if pressed { return .white.opacity(0.18) }
+        if hovered { return .white.opacity(0.14) }
+        return .white.opacity(0.06)
+    }
+
+    private func solidTint(pressed: Bool) -> Color {
+        guard enabled else { return Color(white: 0.12) }
+        if destructive {
+            if pressed { return Color(red: 0.56, green: 0.13, blue: 0.15) }
+            if hovered { return Color(red: 0.68, green: 0.16, blue: 0.18) }
+            return Color(red: 0.58, green: 0.14, blue: 0.16)
+        }
+        if pressed { return Color(white: 0.20) }
+        if hovered { return Color(white: 0.18) }
+        return Color(white: 0.14)
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: IslandApprovalAppearance.buttonRadius, style: .continuous)
+        let pressed = configuration.isPressed && enabled
+        let activeHover = hovered && enabled
+        configuration.label
+            .foregroundStyle(foreground(pressed: pressed))
+            .islandGlass(
+                shape,
+                tint: glassTint(pressed: pressed),
+                solidTint: solidTint(pressed: pressed),
+                // The regular material fallback carries the destructive tint on macOS 14–15.
+                clearSurface: nativeGlass || !destructive,
+                interactive: enabled
+            )
+            .overlay {
+                if activeHover || contrast == .increased {
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(contrast == .increased ? 0.34 : (destructive ? 0.30 : 0.26)),
+                                Color.white.opacity(contrast == .increased ? 0.16 : 0.06)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.5
+                    )
+                    .allowsHitTesting(false)
+                }
+            }
+            .scaleEffect(reduceMotion ? 1 : (pressed ? 0.985 : (activeHover ? 1.01 : 1)))
+            .contentShape(shape)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: pressed)
+            .onHover { hovered = enabled && $0 }
+            .onChange(of: enabled) { _, isEnabled in if !isEnabled { hovered = false } }
+            .onDisappear { hovered = false }
+            .environment(\.colorScheme, .dark)
     }
 }

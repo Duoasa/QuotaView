@@ -294,10 +294,10 @@ public struct CodexOutputRateSample: Equatable, Sendable {
     }
     public var symbolName: String {
         switch tokensPerSecond {
-        case ..<20: return "tortoise.circle"
-        case ..<60: return "hare.circle"
-        case ..<120: return "car.circle"
-        default: return "airplane.circle"
+        case ..<20: return "tortoise.circle.fill"
+        case ..<60: return "hare.circle.fill"
+        case ..<120: return "car.circle.fill"
+        default: return "airplane.circle.fill"
         }
     }
     public var title: String { String(format: "%.0f tok/s", tokensPerSecond) }
@@ -639,9 +639,17 @@ public enum CodexActivityReducer {
 }
 
 public enum CodexActivityPrivacy {
+    private static let hexDigits = Array("0123456789abcdef".utf8)
+
     public static func hashIdentifier(_ identifier: String) -> String {
         let digest = SHA256.hash(data: Data(identifier.utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(SHA256.Digest.byteCount * 2)
+        for byte in digest {
+            bytes.append(hexDigits[Int(byte >> 4)])
+            bytes.append(hexDigits[Int(byte & 0x0f)])
+        }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     public static func workspaceName(from path: String?) -> String? {
@@ -730,6 +738,12 @@ enum CodexActivityNumeric {
               CFGetTypeID(number) != CFBooleanGetTypeID()
         else {
             return nil
+        }
+        // JSON whole numbers already have an integer representation; converting each
+        // counter to decimal text and parsing it again is unnecessary.
+        if !CFNumberIsFloatType(number) {
+            let integer = number.int64Value
+            return integer >= 0 ? integer : nil
         }
         if let integer = Int64(number.stringValue) {
             return integer >= 0 ? integer : nil

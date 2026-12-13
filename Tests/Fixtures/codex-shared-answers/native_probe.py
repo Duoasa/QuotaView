@@ -40,6 +40,10 @@ class WS:
     return x['result']
  def init(self,experimental=False):
   r=self.rpc('initialize',{'clientInfo':{'name':'quotaview_isolated_probe','version':'1'},'capabilities':{'experimentalApi':experimental}});self.send({'method':'initialized','params':{}});return r
+grouped = '--group' in sys.argv[2:]
+questions = [{'title':'Fixture choice?', 'options':['A','B']}]
+if grouped:
+ questions.append({'title':'Second fixture choice?', 'options':['C','D']})
 hold=threading.Event();received=[]
 class Backend(BaseHTTPRequestHandler):
  def log_message(self,*a):pass
@@ -50,7 +54,7 @@ class Backend(BaseHTTPRequestHandler):
    self.wfile.write(b'data: '+json.dumps(obj).encode()+b'\n\n');self.wfile.flush()
   event({'type':'response.created','response':{'id':'fixture-response'}})
   if len(received)==1:
-   item={'type':'function_call','id':'fc_fixture','call_id':'fixture-call','name':'request_user_input_async','arguments':json.dumps({'questions':[{'title':'Fixture choice?','options':['A','B']}]})}
+   item={'type':'function_call','id':'fc_fixture','call_id':'fixture-call','name':'request_user_input_async','arguments':json.dumps({'questions':questions})}
    event({'type':'response.output_item.added','output_index':0,'item':item})
    event({'type':'response.output_item.done','output_index':0,'item':item})
    event({'type':'response.completed','response':{'id':'fixture-response','output':[item],'usage':{'input_tokens':1,'output_tokens':1,'total_tokens':2}}})
@@ -69,6 +73,8 @@ args=[cli]
 for k,v in config.items():args+=['-c',k+'='+toml(v)]
 args+=['app-server','--listen','unix://'+str(root/'server.sock')]
 fixture_environment = dict(os.environ)
+# Connect directly to the fixture backend even when macOS uses a system proxy.
+fixture_environment['NO_PROXY'] = fixture_environment['no_proxy'] = '127.0.0.1,localhost,::1'
 (root/'fixture-codex-home').mkdir(mode=0o700)
 fixture_environment['CODEX_HOME'] = str(root/'fixture-codex-home')
 log=(root/'server.log').open('wb');p=subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=log,stderr=log,env=fixture_environment)
@@ -86,8 +92,19 @@ try:
  tid=result['thread']['id'];print('isolated persisted thread created',flush=True)
  turn=owner.rpc('turn/start',{'threadId':tid,'input':[{'type':'text','text':'transport probe','text_elements':[]}]})['turn']['id']
  question=None
- for _ in range(100):
-  full=observer.rpc('thread/read',{'threadId':tid,'includeTurns':True})
+ for attempt in range(100):
+  try:
+   full=observer.rpc('thread/read',{'threadId':tid,'includeTurns':True})
+  except RuntimeError as e:
+   # The new thread can be visible before its turn history is ready.
+   error = e.args[0]
+   if not isinstance(error,dict) or error.get('code') != -32601 or error.get('message') != 'list_turns is not supported yet' or attempt == 99:
+    raise
+   time.sleep(.05)
+   continue
+  if not full['thread']['turns']:
+   time.sleep(.05)
+   continue
   latest=full['thread']['turns'][-1]
   for item in latest['items']:
    if item.get('questions'):question=item
@@ -101,7 +118,7 @@ try:
  rd=observer.rpc('thread/read',{'threadId':tid,'includeTurns':False});print('shared read status',rd['thread']['status'],flush=True)
  try:observer.rpc('turn/steer',{'threadId':tid,'expectedTurnId':'wrong-turn','input':[{'type':'text','text':'must reject','text_elements':[]}]});raise AssertionError('wrong turn accepted')
  except RuntimeError:pass
- descriptor=root/'fixture.json';descriptor.write_text(json.dumps({'thread':tid,'turn':turn}))
+ descriptor=root/'fixture.json';descriptor.write_text(json.dumps({'thread':tid,'turn':turn,'scenario':'group' if grouped else 'single'}))
  test_environment=dict(os.environ);test_environment['QV_SHARED_NATIVE_FIXTURE']=str(descriptor)
  with (evidence / 'native-client-tests.log').open('w') as output:
   tested=subprocess.run(['swift','test','--skip-build','--filter','SharedQuestionAnswerSmokeTests/testNativeIsolatedRuntimeQuestionAndAnswer'],env=test_environment,stdout=output,stderr=subprocess.STDOUT,timeout=30)
@@ -109,7 +126,16 @@ try:
  receipt=False
  for _ in range(30):
   accepted=observer.rpc('thread/read',{'threadId':tid,'includeTurns':True})['thread']['turns'][-1]['items']
-  receipt=any(i.get('type')=='userMessage' and any('<send_user_message_question_reply>' in c.get('text','') for c in i.get('content',[])) for i in accepted)
+  for item in accepted:
+   if item.get('type') != 'userMessage':
+    continue
+   for content in item.get('content',[]):
+    text = content.get('text','').strip()
+    tag = '<send_user_message_question_reply>'
+    if text.startswith(tag) and text.endswith('</send_user_message_question_reply>'):
+     replies = json.loads(text[len(tag):-len('</send_user_message_question_reply>')].strip())
+     expected = [(q['title'], q['options'][-1]) for q in questions]
+     receipt = [(r.get('question'),r.get('answer')) for r in replies] == expected
   if receipt:break
   time.sleep(.05)
  assert receipt, 'Original turn did not accept the question reply'

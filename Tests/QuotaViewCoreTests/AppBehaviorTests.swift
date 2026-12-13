@@ -204,6 +204,13 @@ final class AppBehaviorTests: XCTestCase {
         XCTAssertEqual(environment.availability, .available)
     }
 
+    func testOpenSourceUpdaterRejectsOtherFeeds() {
+        for url in ["https://duoasa.github.io/QuotaView/updates/macos-official/appcast.xml",
+                    "https://example.test/appcast.xml"] {
+            XCTAssertEqual(makeUpdateEnvironment(feedURLString: url).availability, .invalidConfiguration)
+        }
+    }
+
     func testAppUpdateEnvironmentRejectsUnsafeLaunchContexts() {
         let unsafeEnvironments: [(AppUpdateEnvironment, AppUpdateAvailability)] = [
             (
@@ -4100,7 +4107,7 @@ final class AppBehaviorTests: XCTestCase {
     }
 
     @MainActor
-    func testEstimatedCostChartUsesThirtyDaysAndCachedInputPrice()
+    func testEstimatedCostChartUsesThirtyDaysAndOfficialMeanPrice()
     throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale(identifier: "en_US_POSIX")
@@ -4139,14 +4146,14 @@ final class AppBehaviorTests: XCTestCase {
             to: endDate
         ))
         XCTAssertEqual(model.days.last?.date, endDate)
-        XCTAssertEqual(model.todayCost ?? -1, 37.50, accuracy: 0.000_001)
-        XCTAssertEqual(model.latestCost ?? -1, 37.50, accuracy: 0.000_001)
+        XCTAssertEqual(model.todayCost ?? -1, 450.00, accuracy: 0.000_001)
+        XCTAssertEqual(model.latestCost ?? -1, 450.00, accuracy: 0.000_001)
         XCTAssertEqual(
             model.periodCost ?? -1,
-            50.00,
+            600.00,
             accuracy: 0.000_001
         )
-        XCTAssertEqual(model.maximumCost, 37.50, accuracy: 0.000_001)
+        XCTAssertEqual(model.maximumCost, 450.00, accuracy: 0.000_001)
         XCTAssertEqual(model.periodTokens, 100_000_000)
 
         let noTodayBucket = EstimatedCostChartModel(
@@ -4158,7 +4165,7 @@ final class AppBehaviorTests: XCTestCase {
         XCTAssertNil(noTodayBucket.todayCost)
         XCTAssertEqual(
             noTodayBucket.latestCost ?? -1,
-            12.50,
+            150.00,
             accuracy: 0.000_001
         )
     }
@@ -4309,21 +4316,302 @@ final class AppBehaviorTests: XCTestCase {
         await store.stop()
     }
 
+    @MainActor
+    func testCodexStatusStorePersistsCacheAcrossRestartsAndUsesFastBackoff() async {
+        let suiteName = "QuotaViewTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent("QuotaViewCacheTest-\(UUID().uuidString)", isDirectory: true)
+        let cacheURL = cacheDir.appendingPathComponent("codex-usage-cache.json")
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: cacheDir)
+        }
+
+        // First run succeeds and persists snapshot to disk cache.
+        let writer = CodexStatusStore(
+            provider: AppStubProvider { _ in Self.makeFetchResult(resetCredits: 2, lifetimeTokens: 123, accountID: "A", capturedAt: Date()) },
+            diagnostics: defaults,
+            widgetSnapshotWriter: Self.disabledWidgetWriter(),
+            cacheURL: cacheURL
+        )
+        await writer.refresh()
+        let saved = writer.snapshot
+        XCTAssertNotNil(saved)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cacheURL.path))
+        await writer.stop()
+
+        // A new process has no verified account until its first live read.
+        let sequence = IslandUsageFetchSequence()
+        let reader = CodexStatusStore(
+            provider: AppStubProvider { _ in
+                switch await sequence.next() {
+                case 0: throw ProviderError.transient(SanitizedErrorSummary("temporary hiccup"))
+                default: throw ProviderError.permissionDenied
+                }
+            },
+            diagnostics: defaults,
+            widgetSnapshotWriter: Self.disabledWidgetWriter(),
+            cacheURL: cacheURL
+        )
+        XCTAssertNil(reader.islandUsage.snapshot)
+        XCTAssertEqual(reader.islandUsage.state, .loading)
+        XCTAssertFalse(reader.hasCurrentCodexStatus)
+        XCTAssertFalse(reader.hasAvailableResetCredit)
+
+        // A transient failure preserves the private cache without presenting it.
+        await reader.refresh()
+        XCTAssertNil(reader.islandUsage.snapshot)
+        XCTAssertFalse(reader.islandUsage.state.isStale)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cacheURL.path))
+
+        // Authorization failures hide private statistics without erasing historical records.
+        await reader.refresh()
+        XCTAssertNil(reader.islandUsage.snapshot)
+        XCTAssertEqual(reader.islandUsage.state, .unavailable(.permissionDenied))
+        XCTAssertNil(reader.islandUsage.savedStatistics)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cacheURL.path))
+        await reader.stop()
+
+        // Fast exponential backoff intervals for Codex and external agents.
+        XCTAssertEqual((0...5).map { CodexStatusStore.retryIntervalSeconds(consecutiveFailures: $0) }, [60, 3, 8, 20, 60, 60])
+        XCTAssertEqual((0...5).map { AgentQuotaStore.retryIntervalSeconds(consecutiveFailures: $0) }, [300, 5, 15, 45, 300, 300])
+    }
+
+    @MainActor
+    func testOptionalUsageFailurePreservesPreviousCodexTokenHistoryInDetailsAndCache() async {
+        let suiteName = "QuotaViewTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        let cacheDir = FileManager.default.temporaryDirectory.appendingPathComponent("QuotaViewUsageCarryTest-\(UUID().uuidString)", isDirectory: true)
+        let cacheURL = cacheDir.appendingPathComponent("codex-usage-cache.json")
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: cacheDir)
+        }
+
+        let day = Date(timeIntervalSince1970: 1_785_000_000)
+        let observation = MetricObservation(
+            definitionID: CodexDomainCatalog.dailyTokensID,
+            entity: CodexDomainCatalog.providerEntity,
+            value: .count(42_000_000),
+            interval: DateInterval(start: day, duration: 86_400),
+            observedAt: day,
+            receivedAt: day,
+            source: .providerHistoricalBucket,
+            precision: .exact
+        )
+        let sequence = IslandUsageFetchSequence()
+        let store = CodexStatusStore(
+            provider: AppStubProvider { _ in
+                let step = await sequence.next()
+                if step == 0 {
+                    return Self.makeFetchResult(resetCredits: 1, historicalObservations: [observation], accountID: "A", capturedAt: Date().addingTimeInterval(-60 * 86_400))
+                }
+                // Simulate rateLimits succeeding while optional account/usage/read timed out.
+                let base = Self.makeFetchResult(resetCredits: 1, accountID: step < 2 ? "A" : "B", capturedAt: Date())
+                if step == 3 { return base }
+                return ProviderFetchResult(
+                    snapshot: base.snapshot,
+                    historicalObservations: [],
+                    diagnostics: SanitizedFetchDiagnostics(
+                        sourceLabel: "codex-app-server",
+                        duration: 0.2,
+                        optionalIssues: [SanitizedErrorSummary("account/usage/read unavailable")]
+                    )
+                )
+            },
+            diagnostics: defaults,
+            widgetSnapshotWriter: Self.disabledWidgetWriter(),
+            cacheURL: cacheURL
+        )
+
+        await store.refresh()
+        XCTAssertEqual(store.snapshot?.tokenActivity.count, 1)
+        XCTAssertEqual(store.snapshot?.tokenActivity.first?.tokens, 42_000_000)
+
+        let originalCache = try? Data(contentsOf: cacheURL)
+        // Second refresh succeeds for rateLimits but optional usage/read is unavailable:
+        // Codex token history must be preserved for the selected account.
+        await store.refresh()
+        XCTAssertEqual(store.islandUsage.state, .current)
+        XCTAssertEqual(store.snapshot?.tokenActivity.count, 1)
+        XCTAssertEqual(store.snapshot?.tokenActivity.first?.tokens, 42_000_000)
+        XCTAssertEqual(store.islandUsage.snapshot?.tokenActivity.first?.tokens, 42_000_000)
+        XCTAssertEqual(try? Data(contentsOf: cacheURL), originalCache)
+        XCTAssertTrue(store.lastFetchHadMissingOptionalUsage)
+        await store.refresh()
+        XCTAssertEqual(store.snapshot?.tokenActivity.count, 0)
+        XCTAssertNil(store.snapshot?.lifetimeTokens)
+        await store.refresh()
+        XCTAssertEqual(store.snapshot?.tokenActivity.count, 0)
+        XCTAssertFalse(store.lastFetchHadMissingOptionalUsage)
+        await store.stop()
+    }
+
+    @MainActor
+    func testCodexHistoryRestoresBeforeNetworkOnlyForSameWorkspace() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = directory.appendingPathComponent("archive.json")
+        let original = try Self.historyAccount("one")
+        let other = try Self.historyAccount("two")
+        let remote = try JSONDecoder().decode(CodexResetAccountResponse.self, from:
+            Data(#"{"account":{"type":"chatgpt","email":"fixture@example.test","planType":"plus"}}"#.utf8))
+        let scope = try XCTUnwrap(remote.historyScope(plan: "plus"))
+        let writer = CodexStatusStore(provider: AppStubProvider { _ in
+            Self.makeFetchResult(resetCredits: 2, lifetimeTokens: 123, accountID: scope)
+        }, widgetSnapshotWriter: Self.disabledWidgetWriter(), cacheURL: cache, localHistoryAccount: { original })
+        await writer.refresh()
+        await writer.stop()
+
+        for owner in [other, try Self.historyAccount("one", email: "another@example.test"), nil, original] {
+            let offline = CodexStatusStore(provider: AppStubProvider { _ in throw ProviderError.timedOut(stage: .fetch) },
+                widgetSnapshotWriter: Self.disabledWidgetWriter(), cacheURL: cache, localHistoryAccount: { owner })
+            let expected: Int64? = owner == original ? 123 : nil
+            XCTAssertEqual(offline.islandUsage.savedStatistics?.lifetime, expected)
+            XCTAssertEqual(offline.islandUsage.snapshot?.remainingPercent, owner == original ? 75 : nil)
+            XCTAssertNil(offline.snapshot)
+            XCTAssertNil(offline.islandUsage.snapshot?.availableResetCredits)
+            XCTAssertFalse(offline.hasAvailableResetCredit)
+            await offline.refresh()
+            XCTAssertEqual(offline.islandUsage.snapshot?.remainingPercent, owner == original ? 75 : nil)
+            XCTAssertEqual(offline.islandUsage.savedStatistics?.lifetime, expected)
+            await offline.stop()
+        }
+    }
+
+    private static func workspaceScope(_ id: String) throws -> String {
+        let account = ["type":"chatgpt", "email":"fixture@example.test", "workspaceId":id, "planType":"team"]
+        let response = try JSONDecoder().decode(CodexResetAccountResponse.self,
+            from: JSONSerialization.data(withJSONObject: ["account":account]))
+        return try XCTUnwrap(response.historyScope(plan:"team"))
+    }
+
+    @MainActor
+    func testSwitchWhileCodexRequestIsRunningDiscardsLateQuotaAndHistory() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let a = try Self.historyAccount("one"), b = try Self.historyAccount("two")
+        final class Selection: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: CodexLocalHistoryAccount?
+            func set(_ new: CodexLocalHistoryAccount?) { lock.withLock { value = new } }
+            func read() -> CodexLocalHistoryAccount? { lock.withLock { value } }
+        }
+        let selected = Selection()
+        selected.set(a)
+        let resultA = Self.makeFetchResult(resetCredits: 2, primaryRemaining: 24, lifetimeTokens: 111,
+                                           accountID: try Self.workspaceScope("one"))
+        let resultB = Self.makeFetchResult(resetCredits: 1, primaryRemaining: 87, lifetimeTokens: 222,
+                                           accountID: try Self.workspaceScope("two"))
+        let cache = directory.appendingPathComponent("cache.json")
+        let gate = AsyncStream<Void>.makeStream()
+        let recorder = FetchRequestRecorder(), started = expectation(description: "A pending")
+        let store = CodexStatusStore(provider: AppStubProvider { request in
+            if selected.read() == a {
+                await recorder.record(request)
+                started.fulfill()
+                for await _ in gate.stream { break }
+                return resultA
+            }
+            return resultB
+        }, widgetSnapshotWriter: Self.disabledWidgetWriter(), cacheURL: cache, localHistoryAccount: { selected.read() })
+        let pending = Task { await store.refresh(reason: .startup, policy: .coalesce) }
+        await fulfillment(of:[started], timeout: 3)
+        selected.set(b)
+        await store.refresh(reason: .systemWake, policy: .coalesce)
+        gate.continuation.finish()
+        await pending.value
+        let captured = await recorder.lastRequest
+        let old = try XCTUnwrap(captured)
+        old.onQuotaReady?(resultA)
+        old.onHistoryOnly?(try Self.workspaceScope("one"), 999, [])
+        XCTAssertEqual(store.islandUsage.snapshot?.remainingPercent, 87)
+        XCTAssertEqual(store.islandUsage.savedStatistics?.lifetime, 222)
+        await store.stop()
+        let mismatch = CodexStatusStore(provider: AppStubProvider { _ in resultA }, widgetSnapshotWriter: Self.disabledWidgetWriter(),
+            cacheURL: cache, localHistoryAccount: { b })
+        XCTAssertEqual(mismatch.islandUsage.snapshot?.remainingPercent, 87)
+        await mismatch.refresh()
+        XCTAssertNil(mismatch.islandUsage.snapshot)
+        XCTAssertNil(mismatch.islandUsage.savedStatistics)
+        await mismatch.stop()
+    }
+
+    private static func historyAccount(_ workspace: String, email: String = "fixture@example.test", plan: String? = "plus") throws -> CodexLocalHistoryAccount {
+        var identity = ["chatgpt_account_id": workspace]
+        identity["chatgpt_plan_type"] = plan
+        let claims: [String: Any] = ["sub": "subject-" + email, "email": email, "https://api.openai.com/auth": identity]
+        let payload = try JSONSerialization.data(withJSONObject: claims).base64EncodedString()
+        let document = ["tokens": ["id_token": "header." + payload + ".signature", "account_id": workspace]]
+        return try XCTUnwrap(CodexLocalHistoryAccount.decode(JSONSerialization.data(withJSONObject: document)))
+    }
+
+    func testSharedWorkspaceOrUnknownPlanRequiresExplicitWorkspaceToArchiveQuota() throws {
+        let rpc = try JSONDecoder().decode(CodexResetAccountResponse.self, from:
+            Data(#"{"account":{"type":"chatgpt","email":"fixture@example.test","planType":"plus"}}"#.utf8))
+        let userOnly = try XCTUnwrap(rpc.historyScope(plan:"plus"))
+        for plan in [nil, "team", "enterprise", "plus"] as [String?] {
+            let account = try Self.historyAccount("one", plan:plan)
+            XCTAssertEqual(account.canBindQuota(to:userOnly), plan == "plus")
+            XCTAssertTrue(account.canBindQuota(to:try Self.workspaceScope("one")))
+            XCTAssertFalse(account.canBindQuota(to:try Self.workspaceScope("two")))
+        }
+    }
+
+    @MainActor
+    func testOldOrUnreadableArchiveCannotInventQuota() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at:folder, withIntermediateDirectories:true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = folder.appendingPathComponent("cache.json")
+        let owner = try Self.historyAccount("one")
+        let legacy = Data("{\"accounts\":{\"\(owner.key)\":{\"lifetime\":123,\"days\":[]}},\"blocked\":[]}".utf8)
+        var damaged = try XCTUnwrap(JSONSerialization.jsonObject(with:legacy) as? [String:Any])
+        damaged["quotas"] = ["future-format"]
+        let damagedQuota = try JSONSerialization.data(withJSONObject:damaged)
+        for bytes in [nil, legacy, damagedQuota, Data("broken".utf8)] as [Data?] {
+            try bytes?.write(to:cache)
+            let store = CodexStatusStore(provider: AppStubProvider { _ in throw ProviderError.unavailable },
+                widgetSnapshotWriter: Self.disabledWidgetWriter(), cacheURL:cache, localHistoryAccount:{owner})
+            XCTAssertNil(store.islandUsage.snapshot)
+            XCTAssertEqual(store.islandUsage.savedStatistics?.lifetime, (bytes == legacy || bytes == damagedQuota) ? 123 : nil)
+            await store.stop()
+        }
+    }
+
+    func testCodexHistoryMergesSparseAndRepeatedDatesWithoutLosingCounts() {
+        let day = Date(timeIntervalSince1970: 0)
+        let next = day.addingTimeInterval(86_400)
+        let last = next.addingTimeInterval(86_400)
+        let initial = CodexTokenStatistics(lifetime: 200, days: [.init(date: day, tokens: 80), .init(date: next, tokens: 20)])
+        let partial = CodexTokenStatistics(lifetime: 150, days: [.init(date: next, tokens: 12), .init(date: last, tokens: 0)])
+        let merged = initial.merging(partial)
+        XCTAssertEqual(merged.lifetime, 200)
+        XCTAssertEqual(merged.days.map(\.tokens), [80, 20, 0])
+        XCTAssertEqual(merged.merging(partial), merged)
+        let newer = merged.merging(.init(lifetime: 220, days: [.init(date: next, tokens: 30)]))
+        XCTAssertEqual(newer.days.map(\.tokens), [80, 30, 0])
+        XCTAssertEqual(newer.lifetime, 220)
+    }
+
     private static func makeFetchResult(
         resetCredits: Int?,
+        primaryRemaining: Int = 75,
         secondaryUsedPercent: Int? = nil,
         sparkUsedPercent: Int? = nil,
-        historicalObservations: [MetricObservation] = []
+        lifetimeTokens: Int64? = nil,
+        historicalObservations: [MetricObservation] = [],
+        accountID: String? = nil,
+        capturedAt: Date = Date(timeIntervalSince1970: 1_785_000_000)
     ) -> ProviderFetchResult {
-        let capturedAt = Date(timeIntervalSince1970: 1_785_000_000)
         let window = RateWindow(
             id: CodexDomainCatalog.primaryRateWindowID,
             titleKey: "codex.quota.primary",
             period: .duration(minutes: 10_080),
             startsAt: nil,
             resetsAt: capturedAt.addingTimeInterval(3_600),
-            usedFraction: 0.25,
-            remainingFraction: 0.75,
+            usedFraction: Double(100 - primaryRemaining) / 100,
+            remainingFraction: Double(primaryRemaining) / 100,
             sourcePrecision: .providerRounded,
             quotaRisk: .normal
         )
@@ -4361,6 +4649,11 @@ final class AppBehaviorTests: XCTestCase {
             )
         }
         var metrics: [MetricSample] = []
+        if let lifetimeTokens {
+            metrics.append(MetricSample(definitionID: CodexDomainCatalog.lifetimeTokensID,
+                entity: CodexDomainCatalog.providerEntity, value: .count(lifetimeTokens),
+                availability: .available, observedAt: capturedAt))
+        }
         if let resetCredits {
             metrics.append(
                 MetricSample(
@@ -4377,7 +4670,7 @@ final class AppBehaviorTests: XCTestCase {
             providerID: CodexDomainCatalog.providerID,
             capturedAt: capturedAt,
             availability: .available,
-            accountScope: nil,
+            accountScope: accountID.map { AccountScope(pseudonymousID: $0, stability: .stable) },
             plan: PlanDescriptor(
                 rawValue: "plus",
                 displayName: "plus"

@@ -2,7 +2,7 @@ import AppKit
 import QuotaViewCore
 import SwiftUI
 
-/// Bundled Figma snapshots replace the settings page's live shader previews.
+/// Bundled wallpaper and fallback artwork for unavailable Metal renderers.
 private enum SettingsIslandPreviewAssets {
     static var bundle: Bundle {
         #if SWIFT_PACKAGE
@@ -29,15 +29,18 @@ private enum SettingsPreviewContour {
     static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 20, style: .continuous) }
 }
 
-// The single live card preview reuses the bounded 24 fps renderer; option tiles stay images.
+// The main card and effect thumbnails share the bounded 24 fps renderer.
 private struct SettingsLiveEffectPreview: NSViewRepresentable {
     let effect: AppPreferences.CodexActivityProgressEffect
+    var cornerRadius: CGFloat = IslandBoardLayout.rowRadius
+    var progressFraction: Double = CodexActivityStateSmokeContract.previewProgressFraction
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeNSView(context: Context) -> CodexActivityStateSmokePreviewHostView {
-        CodexActivityStateSmokePreviewHostView(effect: effect)
+        CodexActivityStateSmokePreviewHostView(effect: effect, progressFraction: progressFraction)
     }
     func updateNSView(_ view: CodexActivityStateSmokePreviewHostView, context: Context) {
-        view.update(effect: effect, reduceMotion: reduceMotion, cornerRadius: IslandBoardLayout.rowRadius)
+        view.update(effect: effect, reduceMotion: reduceMotion, cornerRadius: cornerRadius,
+                    progressFraction: progressFraction)
         if !view.isRendererAvailable {
             view.setFallbackImage(SettingsIslandPreviewAssets.bundle.image(forResource:
                 "SettingsIslandPreview" + SettingsIslandPreviewAssets.effectName(effect)))
@@ -48,67 +51,99 @@ private struct SettingsLiveEffectPreview: NSViewRepresentable {
     }
 }
 
-/// Static Light / Dark / Auto illustrations, following macOS Appearance settings.
-/// Auto combines two halves of the same miniature desktop, without live windows.
+/// Abstract Light / Dark / Auto thumbnails depicting a minimalist cropped window.
 struct SettingsGlassAppearanceThumbnail: View {
     let appearance: AppPreferences.IslandGlassAppearance
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         ZStack {
             if appearance == .automatic {
-                desktop(dark: false).mask {
+                abstractWindowTile(dark: false).mask {
                     HStack(spacing: 0) { Rectangle(); Color.clear }
                 }
-                desktop(dark: true).mask {
+                abstractWindowTile(dark: true).mask {
                     HStack(spacing: 0) { Color.clear; Rectangle() }
                 }
             } else {
-                desktop(dark: appearance == .dark)
+                abstractWindowTile(dark: appearance == .dark)
             }
-        }.accessibilityHidden(true)
+        }
+        .clipShape(shape)
+        .overlay {
+            shape.strokeBorder(
+                Color.black.opacity(colorScheme == .dark ? 0.28 : 0.08),
+                lineWidth: 0.5
+            )
+        }
+        .accessibilityHidden(true)
     }
 
-    private func desktop(dark: Bool) -> some View {
+    private func abstractWindowTile(dark: Bool) -> some View {
         GeometryReader { geometry in
+            let w = max(1, geometry.size.width)
+            let h = max(1, geometry.size.height)
+            let insetX = max(12, w * 0.14)
+            let insetY = max(9, h * 0.18)
+            let windowShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+
+            let canvasColors: [Color] = dark
+                ? [Color(white: 0.245), Color(white: 0.205)]
+                : [Color(white: 0.93), Color(white: 0.89)]
+            let titlebarFill = dark ? Color(white: 0.155) : Color(white: 0.965)
+            let bodyFill = dark ? Color(white: 0.115) : Color.white
+            let windowRim = dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06)
+            let hairline = dark ? Color.white.opacity(0.07) : Color.black.opacity(0.06)
+            let dotFill = dark ? Color.white.opacity(0.28) : Color.black.opacity(0.20)
+            let primaryBarFill = dark ? Color.white.opacity(0.32) : Color.black.opacity(0.20)
+            let secondaryBarFill = dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10)
+
             ZStack(alignment: .topLeading) {
-                SettingsIslandPreviewAssets.image("Wallpaper")
-                    .resizable().scaledToFill()
-                    .frame(width: geometry.size.width, height: geometry.size.height).clipped()
-                    .overlay(dark ? Color.indigo.opacity(0.35) : Color.white.opacity(0.08))
-                Rectangle().fill(dark ? Color.black.opacity(0.35) : Color.white.opacity(0.5))
-                    .frame(height: 10)
-                    .overlay(alignment: .leading) {
-                        Image(systemName: "apple.logo").font(.system(size: 7)).foregroundStyle(.white)
-                            .padding(.leading, 5)
+                LinearGradient(colors: canvasColors, startPoint: .top, endPoint: .bottom)
+
+                // Oversized minimalist window cropped cleanly past the right and bottom edges.
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 3.5) {
+                        ForEach(0..<3, id: \.self) { _ in
+                            Circle()
+                                .fill(dotFill)
+                                .frame(width: 4, height: 4)
+                        }
+                        Spacer(minLength: 0)
                     }
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(dark ? Color(white: 0.16) : Color(white: 0.94))
-                    .overlay(alignment: .top) {
-                        UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4)
-                            .fill(Color.blue).frame(height: 8).padding(3)
+                    .padding(.leading, 8)
+                    .frame(height: 15)
+                    .background(titlebarFill)
+
+                    Rectangle()
+                        .fill(hairline)
+                        .frame(height: 0.5)
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Capsule()
+                            .fill(primaryBarFill)
+                            .frame(width: 34, height: 4.5)
+                        Capsule()
+                            .fill(secondaryBarFill)
+                            .frame(width: 22, height: 3.5)
+                        Spacer(minLength: 0)
                     }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .strokeBorder(.white.opacity(0.5), lineWidth: 0.5)
-                    }
-                    .frame(width: geometry.size.width * 0.55, height: 23)
-                    .offset(x: 6, y: 15)
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(dark ? Color(white: 0.055) : Color(white: 0.97))
-                    .overlay(alignment: .topLeading) {
-                        HStack(spacing: 4) {
-                            ForEach([Color.red, .yellow, .green].indices, id: \.self) { index in
-                                Circle().fill([Color.red, .yellow, .green][index]).frame(width: 6, height: 6)
-                            }
-                        }.padding(9)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(.white.opacity(dark ? 0.16 : 0.65), lineWidth: 0.5)
-                    }
-                    .frame(width: geometry.size.width * 0.76, height: 48)
-                    .offset(x: geometry.size.width * 0.25, y: 42)
-            }.clipped()
+                    .padding(.leading, 8)
+                    .padding(.top, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(bodyFill)
+                }
+                .frame(width: w + 16, height: h + 16, alignment: .topLeading)
+                .clipShape(windowShape)
+                .overlay {
+                    windowShape.strokeBorder(windowRim, lineWidth: 0.5)
+                }
+                .shadow(color: Color.black.opacity(dark ? 0.34 : 0.10), radius: dark ? 5 : 4, y: 1.5)
+                .offset(x: insetX, y: insetY)
+            }
+            .frame(width: w, height: h)
+            .clipped()
         }
     }
 }
@@ -215,7 +250,7 @@ struct SettingsIslandPreview: View {
     private var header: some View {
         HStack(spacing: 8) {
             HStack(spacing: 6) {
-                SettingsIslandPreviewAssets.image("QuotaRing").frame(width: IslandChromeMetrics.quotaRingDiameter, height: IslandChromeMetrics.quotaRingDiameter)
+                IslandQuotaRing(remainingPercent: 46)
                 Text(copy.text("46% · 4 天", "46% · 4 d"))
                     .font(IslandChromeMetrics.font).foregroundStyle(.white).fixedSize()
             }
@@ -227,27 +262,37 @@ struct SettingsIslandPreview: View {
                 icon("pin")
                 icon("chevron.up")
             }
+            .islandGlassGroup(spacing: 8)
             .frame(height: IslandChromeMetrics.buttonSize)
         }
-        .padding(.horizontal, IslandChromeMetrics.horizontalInset).frame(height: IslandBoardLayout.headerHeight)
+        .padding(.horizontal, IslandChromeMetrics.horizontalInset)
+        .frame(height: IslandBoardLayout.headerHeight)
     }
 
     private var taskCard: some View {
-        VStack(spacing: IslandBoardLayout.lineGap) {
+        let appearance = IslandTaskCardAppearance(visualState: .working, hovered: false, selected: true)
+        return VStack(spacing: IslandBoardLayout.lineGap) {
             HStack(spacing: 6) {
                 Text(taskTitle)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: IslandBoardLayout.titleFont, weight: .semibold))
                     .foregroundStyle(.white)
-                    .fixedSize()
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .truncationMode(.tail)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 if preferences.cardShowsModel {
-                    Text("6 Sol · High").font(.system(size: 10, weight: .semibold)).fixedSize()
+                    Text("6 Sol · High")
+                        .font(.system(size: IslandBoardLayout.metadataFont, weight: .regular))
+                        .foregroundStyle(Color.white.opacity(0.58))
+                        .fixedSize()
                     if preferences.cardShowsDuration {
-                        Rectangle().fill(Color(white: 61.0 / 255)).frame(width: 1, height: 9)
+                        Rectangle().fill(Color.white.opacity(0.20)).frame(width: 1, height: 9)
                     }
                 }
                 if preferences.cardShowsDuration {
-                    Text("2m").font(.system(size: 10, weight: .semibold)).fixedSize()
+                    Text("2m")
+                        .font(.system(size: IslandBoardLayout.metadataFont, weight: .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.white.opacity(0.52))
+                        .fixedSize()
                 }
                 Image(systemName: "archivebox").font(.system(size: 12, weight: .medium))
                     .frame(width: 16, height: 16, alignment: .topLeading)
@@ -255,31 +300,41 @@ struct SettingsIslandPreview: View {
             .frame(height: IslandBoardLayout.textRowHeight)
             HStack(spacing: 8) {
                 Text(copy.text("工作中", "Working"))
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Color(white: 0.93)).fixedSize()
-                Text("·").foregroundStyle(Color(white: 0.60))
+                    .font(.system(size: IslandBoardLayout.operationFont, weight: .semibold)).foregroundStyle(IslandBoardStyle.statusColor(.working)).fixedSize()
+                Text("·").font(.system(size: IslandBoardLayout.operationFont, weight: .medium)).foregroundStyle(Color.white.opacity(0.38))
                 Text(taskOperation)
-                    .foregroundStyle(Color(white: 0.80))
-                    .fixedSize()
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.system(size: IslandBoardLayout.operationFont, weight: .regular))
+                    .foregroundStyle(Color(nsColor: IslandBoardStyle.runningDetailInk))
+                    .truncationMode(.tail)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 if preferences.cardShowsOutputRate || preferences.cardShowsTokens {
-                    HStack(spacing: 3) {
+                    HStack(spacing: 5) {
                         if preferences.cardShowsOutputRate {
-                            Image(systemName: "hare.circle")
-                            Text("34 tok/s")
+                            HStack(spacing: 4) {
+                                Image(systemName: "hare.circle.fill")
+                                    .font(.system(size: 12, weight: .regular))
+                                    .foregroundStyle(Color.white.opacity(0.60))
+                                Text("34 tok/s")
+                            }
                             if preferences.cardShowsTokens {
-                                Rectangle().fill(Color(white: 0.24)).frame(width: 1, height: 9)
+                                Rectangle().fill(Color.white.opacity(0.20)).frame(width: 1, height: 9)
                             }
                         }
                         if preferences.cardShowsTokens { Text("128K tok") }
-                    }.font(.system(size: 10, weight: .medium)).monospacedDigit().fixedSize()
+                    }
+                    .font(.system(size: IslandBoardLayout.metadataFont, weight: .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(Color.white.opacity(0.56))
+                    .fixedSize()
                 }
             }
-            .font(.system(size: 11)).frame(height: IslandBoardLayout.textRowHeight)
+            .frame(height: IslandBoardLayout.textRowHeight)
         }
         .lineLimit(1)
         .foregroundStyle(secondary)
         .padding(IslandBoardLayout.contentInset)
-        .frame(height: IslandBoardLayout.rowHeight)
+        .frame(width: max(0, islandWidth - 2 * IslandBoardLayout.listInset),
+               height: IslandBoardLayout.rowHeight)
         .background {
             GeometryReader { geometry in
                 SettingsLiveEffectPreview(effect: preferences.codexActivityProgressEffect)
@@ -287,17 +342,19 @@ struct SettingsIslandPreview: View {
                     .clipShape(IslandBoardLayout.rowShape)
             }
         }
-        .islandGlass(IslandBoardLayout.rowShape, tint: .black.opacity(0.42), solidTint: Color(white: 0.055))
+        .islandTaskCardGlass(appearance)
     }
 
     private var footer: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(copy.text("1 个会话", "1 session")).fixedSize()
+            Text(copy.text("1 个会话", "1 session")).fixedSize().modifier(IslandGlassTextShadow())
                 .padding(.leading, IslandChromeMetrics.labelInset)
             Spacer(minLength: 0)
-            Text(copy.text("1 工作中", "1 working")).fixedSize()
-            icon("arrow.clockwise")
-            icon("gearshape")
+            Text(copy.text("1 工作中", "1 working")).fixedSize().modifier(IslandGlassTextShadow())
+            HStack(spacing: 8) {
+                icon("arrow.clockwise")
+                icon("gearshape")
+            }.islandGlassGroup(spacing: 8)
         }
         .font(IslandChromeMetrics.font).modifier(IslandGlassForeground())
         .frame(height: IslandChromeMetrics.buttonSize)
@@ -310,11 +367,10 @@ struct SettingsIslandPreview: View {
         Button {} label: {
             Image(systemName: name).font(IslandChromeMetrics.iconFont)
                 .frame(width: IslandChromeMetrics.buttonSize, height: IslandChromeMetrics.buttonSize)
-        }.buttonStyle(IslandUtilityButtonStyle(clearSurface: true))
+        }.buttonStyle(IslandUtilityButtonStyle())
     }
 
 }
-
 private struct SettingsIslandNavigationButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false
@@ -345,19 +401,43 @@ struct SettingsEffectOptionStyle: ButtonStyle {
     let selected: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovered = false
+
+    // Calibrate each shader's front parameter on the compact 44 pt swatch so all
+    // three live previews visually occupy ~60% of the tile width consistently.
+    private static func thumbnailProgress(for effect: AppPreferences.CodexActivityProgressEffect) -> Double {
+        switch effect {
+        case .stateSmoke: 0.45
+        case .dropField: 0.64
+        case .sloshFlow: 0.60
+        }
+    }
+
     func makeBody(configuration: Configuration) -> some View {
+        let appearance = IslandTaskCardAppearance(
+            visualState: .working,
+            hovered: hovered,
+            selected: true
+        )
         VStack(spacing: 5) {
-            // The grid owns the viewport width; an aspect-fill image must not
-            // enlarge that width when the preview height changes.
-            GeometryReader { geometry in
-                SettingsIslandPreviewAssets.image(SettingsIslandPreviewAssets.effectName(effect))
-                    .resizable().scaledToFill()
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .background(Color(red: 0.065, green: 0.052, blue: 0.080))
-                    .clipped()
-            }
+            Color.clear
                 .frame(height: SettingsEffectPreviewMetrics.height)
-                .clipShape(RoundedRectangle(cornerRadius: SettingsEffectPreviewMetrics.previewCornerRadius, style: .continuous))
+                .background {
+                    GeometryReader { geometry in
+                        SettingsLiveEffectPreview(
+                            effect: effect,
+                            cornerRadius: SettingsEffectPreviewMetrics.previewCornerRadius,
+                            progressFraction: Self.thumbnailProgress(for: effect)
+                        )
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipShape(IslandBoardLayout.rowShape)
+                    }
+                }
+                .islandTaskCardGlass(appearance)
+                .environment(\.colorScheme, .dark)
+                .environment(\.islandGlassColorScheme, .dark)
+                // The effect thumbnails keep their glass finish across island material choices.
+                .environment(\.islandGlassActive, true)
+                .environment(\.islandLiquidGlassEnabled, true)
                 .padding(SettingsEffectPreviewMetrics.inset)
                 .background(Color.primary.opacity(configuration.isPressed ? 0.10 : hovered ? 0.06 : 0.025),
                             in: RoundedRectangle(cornerRadius: SettingsEffectPreviewMetrics.outerCornerRadius, style: .continuous))

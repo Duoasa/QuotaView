@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import OSLog
 import Foundation
 import QuotaViewCore
@@ -108,6 +109,19 @@ enum AntigravityHistory {
         return .child(parent: parent.uuidString.lowercased(), role: nil)
     }
 
+    private static let plannerType = Data(#""PLANNER_RESPONSE""#.utf8)
+    private static let unicodeEscape = Data(#"\u"#.utf8)
+
+    /// A UTF-8 row must contain the literal type or a Unicode escape that spells it.
+    /// UTF-16/32 records and potential matches go through the original Foundation parser.
+    static func plannerResponse(_ line: Data) -> [String: Any]? {
+        guard line.range(of: plannerType) != nil || line.range(of: unicodeEscape) != nil
+                || line.prefix(4).contains(0) || line.first == 0xFE || line.first == 0xFF,
+              let row = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              row["type"] as? String == "PLANNER_RESPONSE" else { return nil }
+        return row
+    }
+
     struct Focus: Equatable, Sendable {
         let step: Int
         let call: Int
@@ -136,12 +150,10 @@ enum AntigravityHistory {
             }
             let lines = tail?.readLines() ?? []
             guard !lines.isEmpty else { return result }
-            let clock = ISO8601DateFormatter()
             for line in lines {
-                guard let row = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-                      row["type"] as? String == "PLANNER_RESPONSE", row["status"] as? String == "DONE",
+                guard let row = AntigravityHistory.plannerResponse(line), row["status"] as? String == "DONE",
                       let step = row["step_index"] as? Int, step >= (first ?? 0),
-                      let stamp = row["created_at"] as? String, let date = clock.date(from: stamp),
+                      let stamp = row["created_at"] as? String, let date = LocalLogTimestamp.wholeSecondsDate(stamp),
                       date.timeIntervalSince1970 >= floor(start.timeIntervalSince1970) - (first == nil ? 0 : 1),
                       date <= Date(), let calls = row["tool_calls"] as? [[String: Any]] else { continue }
                 for (index, call) in calls.enumerated() {
@@ -180,13 +192,11 @@ enum AntigravityHistory {
         let file = logs.appendingPathComponent("transcript_full.jsonl")
         guard safe(file), let size = ClaudeCodeTranscriptTail.fileSize(file.path) else { return [] }
         var reader = ClaudeCodeTranscriptTail(path: file.path, offset: size > 4_194_304 ? size - 4_194_304 : 0)
-        let clock = ISO8601DateFormatter()
         var result: [Int: Reply] = [:]
         for line in reader.readLines() {
-            guard let row = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-                  row["type"] as? String == "PLANNER_RESPONSE", row["status"] as? String == "DONE",
+            guard let row = AntigravityHistory.plannerResponse(line), row["status"] as? String == "DONE",
                   let index = row["step_index"] as? Int, firstStep.map({ index >= $0 }) ?? true,
-                  let stamp = row["created_at"] as? String, let date = clock.date(from: stamp),
+                  let stamp = row["created_at"] as? String, let date = LocalLogTimestamp.wholeSecondsDate(stamp),
                   date.timeIntervalSince1970 >= floor(start.timeIntervalSince1970) - (firstStep == nil ? 0 : 1), date <= end,
                   let raw = row["content"] as? String, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             let prefix = String(raw.prefix(65_536))
@@ -222,61 +232,381 @@ actor AntigravityUsageScanner {
         let tokens: Int64
         let timestamp: Date
     }
-    private struct Cached {
-        let modified: Date
-        let size: UInt64
-        let samples: [Int: Sample]
+    private struct Source: Equatable {
+        let file: URL
+        let revision: LocalLogFileStamp
     }
-    private var cache: [URL: Cached] = [:]
+    private struct Append {
+        let previous: LocalLogFileStamp
+        var samples: [Int: Sample] = [:]
+    }
+    private struct Transcript {
+        var revision: LocalLogFileStamp?
+        var tail = VerifiedLocalLogTail()
+        var samples: [Int: Sample] = [:]
 
-    func scan(root: URL) -> AntigravityUsage {
-        var seen = Set<URL>(), days: [Date: Int64] = [:]
+        mutating func read(_ source: Source, labels: inout LocalUsageDayLabels, append: inout Append?) -> Bool {
+            let success = tail.read(source.file, revision: source.revision, reset: {
+                samples = [:]
+                append = nil
+            }) { line in
+                guard let row = AntigravityHistory.plannerResponse(line),
+                      let index = row["step_index"] as? Int, let count = AntigravityHistory.tokens(row),
+                      let stamp = row["created_at"] as? String, let date = LocalLogTimestamp.wholeSecondsDate(stamp) else { return }
+                let sample = Sample(day: labels.day(for: date), tokens: count, timestamp: date)
+                samples[index] = sample
+                append?.samples[index] = sample
+                // A large catch-up can reuse the full aggregation without duplicating its history.
+                if let count = append?.samples.count, count > 2048 { append = nil }
+            }
+            if success { revision = source.revision }
+            return success
+        }
+    }
+    private struct Conversation: Sendable {
+        var sources: [Source] = []
+        var transcripts: [URL: Transcript] = [:]
+        var days: [Date: Int64] = [:]
         var latest: Date?
-        let fm = FileManager.default
-        let clock = ISO8601DateFormatter()
-        var conversations: [String: [Int: Sample]] = [:]
-        for client in AntigravityHistory.clients {
-            let brain = root.appendingPathComponent(client + "/brain")
-            for folder in (try? fm.contentsOfDirectory(at: brain, includingPropertiesForKeys: nil)) ?? [] {
-                guard !Task.isCancelled, let uuid = UUID(uuidString: folder.lastPathComponent) else { continue }
-                let logs = folder.appendingPathComponent(".system_generated/logs")
-                let chunks = logs.appendingPathComponent("chunks/transcript_full")
-                let history = ((try? fm.contentsOfDirectory(at: chunks, includingPropertiesForKeys: nil)) ?? [])
-                    .filter { $0.pathExtension == "jsonl" }.sorted { $0.path < $1.path }
-                for file in history + [logs.appendingPathComponent("transcript_full.jsonl")] {
-                    guard !Task.isCancelled, AntigravityHistory.safe(file), let size = ClaudeCodeTranscriptTail.fileSize(file.path),
-                          let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { continue }
-                    seen.insert(file)
-                    if cache[file]?.modified != modified || cache[file]?.size != size {
-                        var reader = ClaudeCodeTranscriptTail(path: file.path)
-                        var samples: [Int: Sample] = [:]
-                        while reader.offset < size && !Task.isCancelled {
-                            let before = reader.offset
-                            for line in reader.readLines(maximumBytes: 1_048_576) {
-                                guard let row = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-                                      row["type"] as? String == "PLANNER_RESPONSE",
-                                      let index = row["step_index"] as? Int, let count = AntigravityHistory.tokens(row),
-                                      let stamp = row["created_at"] as? String, let date = clock.date(from: stamp) else { continue }
-                                samples[index] = Sample(day: ClaudeCodeUsageScanner.localDay(date), tokens: count, timestamp: date)
-                            }
-                            if reader.offset == before { break }
-                        }
-                        if !Task.isCancelled { cache[file] = Cached(modified: modified, size: size, samples: samples) }
+        var maximumStep: Int?
+
+        mutating func read(_ files: [Source], calendar: Calendar) {
+            var labels = LocalUsageDayLabels(calendar: calendar)
+            let hasTranscriptState = !transcripts.isEmpty
+            var available: [Source] = []
+            var appends: [URL: Append] = [:]
+            for source in files {
+                guard !Task.isCancelled else { return }
+                let file = source.file
+                if transcripts[file]?.revision != source.revision {
+                    var transcript: Transcript
+                    var append: Append?
+                    if let existing = transcripts.removeValue(forKey: file) {
+                        transcript = existing
+                        append = existing.revision.map { Append(previous: $0) }
+                    } else if let mirror = available.last, mirror.revision.size == source.revision.size,
+                              let previous = transcripts[mirror.file] {
+                        // The cursor verifies every byte before reusing an exact chunk mirror.
+                        transcript = previous
+                    } else { transcript = Transcript() }
+                    guard transcript.read(source, labels: &labels, append: &append) else {
+                        // Preserve the published days and the other files' verified cursors.
+                        // Discard this partial read; a fresh enumeration will retry it.
+                        return
                     }
-                    if let samples = cache[file]?.samples {
-                        conversations[uuid.uuidString, default: [:]].merge(samples) { _, latest in latest }
+                    transcripts[file] = transcript
+                    if let append { appends[file] = append }
+                }
+                available.append(source)
+            }
+            guard !Task.isCancelled else { return }
+            if transcripts.count != available.count {
+                let retained = Set(available.map(\.file))
+                transcripts = transcripts.filter { retained.contains($0.key) }
+            }
+            if hasTranscriptState && advance(to: available, appends: appends) { return }
+            sources = available
+            days.removeAll(keepingCapacity: true)
+            latest = nil
+            maximumStep = nil
+            var counted = Set<Int>()
+            // Later clients and live rows take precedence over older chunks.
+            for source in available.reversed() {
+                if let transcript = transcripts[source.file] {
+                    for (index, sample) in transcript.samples where counted.insert(index).inserted {
+                        include(sample, at: index)
                     }
                 }
             }
         }
-        cache = cache.filter { seen.contains($0.key) }
-        for steps in conversations.values {
-            for sample in steps.values {
-                days[sample.day, default: 0] += sample.tokens
-                latest = max(latest ?? sample.timestamp, sample.timestamp)
+
+        mutating func include(_ sample: Sample, at index: Int) {
+            days[sample.day, default: 0] += sample.tokens
+            latest = max(latest ?? sample.timestamp, sample.timestamp)
+            maximumStep = max(maximumStep ?? index, index)
+        }
+
+        mutating func advance(to files: [Source], appends: [URL: Append]) -> Bool {
+            guard files.count == sources.count else { return false }
+            var added: [Int: Sample] = [:]
+            for (old, new) in zip(sources, files) where old != new {
+                guard old.file == new.file, let append = appends[new.file], append.previous == old.revision else { return false }
+                for (index, sample) in append.samples {
+                    if let maximumStep, index <= maximumStep { return false }
+                    // Sources are ordered from archive to live, matching the full merge.
+                    added[index] = sample
+                }
+            }
+            for (index, sample) in added { include(sample, at: index) }
+            sources = files
+            return true
+        }
+    }
+    private struct SavedDays: Codable {
+        let days: [Date: Int64]
+        let latest: Date?
+    }
+    private struct Checkpoint: Codable {
+        let version: Int
+        let calendar: Calendar
+        let timeZoneVersion: String
+        let systemVersion: String
+        let entries: [Data: SavedDays]
+    }
+
+    private let checkpointURL: URL?
+    private var lastCheckpointWrite: TimeInterval?
+
+    private let archiveURL: URL?
+    private var archiveRoot: URL?
+    private var savedConversations: [String: SavedDays] = [:]
+    private var archiveDirty = false
+
+    init(checkpointURL: URL? = nil, archiveURL: URL? = nil) {
+        self.archiveURL = archiveURL
+        self.checkpointURL = checkpointURL
+    }
+
+    private func durableFile(root: URL) -> URL? {
+        archiveURL?.appendingPathComponent(String(CodexActivityPrivacy.hashIdentifier(root.standardizedFileURL.path).prefix(20)) + ".plist")
+    }
+
+    func savedUsage(root: URL) -> AntigravityUsage {
+        if archiveRoot != root {
+            archiveRoot = root
+            savedConversations = durableFile(root: root).flatMap { try? Data(contentsOf: $0) }
+                .flatMap { try? PropertyListDecoder().decode([String: SavedDays].self, from: $0) } ?? [:]
+            archiveDirty = false
+        }
+        var totals: [Date: Int64] = [:], latest: Date?
+        for session in savedConversations.values {
+            for (day, count) in session.days {
+                let sum = totals[day, default: 0].addingReportingOverflow(count)
+                totals[day] = sum.overflow ? .max : sum.partialValue
+            }
+            if let date = session.latest { latest = max(latest ?? date, date) }
+        }
+        return .init(days: totals.keys.sorted().map { .init(date: $0, tokens: totals[$0]!) }, updatedAt: latest)
+    }
+
+    private func archive(_ conversations: [UUID: Conversation], root: URL) {
+        guard let file = durableFile(root: root) else { return }
+        for (id, conversation) in conversations where !conversation.days.isEmpty {
+            let key = CodexActivityPrivacy.hashIdentifier(id.uuidString)
+            let previous = savedConversations[key]
+            let days = (previous?.days ?? [:]).merging(conversation.days, uniquingKeysWith: max)
+            let latest = [previous?.latest, conversation.latest].compactMap { $0 }.max()
+            if days != previous?.days || latest != previous?.latest {
+                savedConversations[key] = SavedDays(days: days, latest: latest)
+                archiveDirty = true
             }
         }
-        return .init(days: days.keys.sorted().map { .init(date: $0, tokens: days[$0]!, modelPriced: true) }, updatedAt: latest)
+        guard archiveDirty else { return }
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try PropertyListEncoder().encode(savedConversations).write(to: file, options: .atomic)
+            archiveDirty = false
+        } catch { return }
+    }
+
+    private func signature(of files: [Source]) -> Data {
+        var bytes = Data()
+        for source in files {
+            bytes.append(contentsOf: source.file.path.utf8)
+            bytes.append(0)
+            source.revision.appendRevisionBytes(to: &bytes)
+        }
+        return Data(SHA256.hash(data: bytes))
+    }
+
+    private func loadCheckpoint(calendar: Calendar) -> [Data: SavedDays] {
+        guard let file = checkpointURL, let stamp = LocalLogFileStamp(file, owned: true),
+              stamp.size > 32, stamp.size <= 8_388_608, let handle = try? FileHandle(forReadingFrom: file) else { return [:] }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: Int(stamp.size) + 1), data.count == Int(stamp.size) else { return [:] }
+        let payload = data.dropFirst(32)
+        guard data.prefix(32).elementsEqual(SHA256.hash(data: payload)),
+              let saved = try? PropertyListDecoder().decode(Checkpoint.self, from: payload),
+              saved.version == 1, saved.calendar == calendar, saved.timeZoneVersion == TimeZone.timeZoneDataVersion,
+              saved.systemVersion == ProcessInfo.processInfo.operatingSystemVersionString
+        else { return [:] }
+        return saved.entries
+    }
+
+    private func saveCheckpoint(calendar: Calendar, discovered: [UUID: [Source]]) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let file = checkpointURL, now - (lastCheckpointWrite ?? -.infinity) >= 60 else { return }
+        var entries: [Data: SavedDays] = [:]
+        for (id, state) in conversations where discovered[id] == state.sources {
+            entries[signature(of: state.sources)] = SavedDays(days: state.days, latest: state.latest)
+        }
+        let saved = Checkpoint(version: 1, calendar: calendar, timeZoneVersion: TimeZone.timeZoneDataVersion,
+                               systemVersion: ProcessInfo.processInfo.operatingSystemVersionString, entries: entries)
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        guard let payload = try? encoder.encode(saved), payload.count <= 8_388_608 - 32 else { return }
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try (Data(SHA256.hash(data: payload)) + payload).write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            lastCheckpointWrite = now
+        } catch { return }
+    }
+
+    private var conversations: [UUID: Conversation] = [:]
+    private var previousUsage = AntigravityUsage()
+    private var totalsCurrent = true
+    private var previousRoot: URL?
+    private var previousCalendar: Calendar?
+
+    private var scanning = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    private func archivedSources(in directory: URL) -> [Source] {
+        guard let stream = opendir(directory.path) else { return [] }
+        defer { closedir(stream) }
+        guard AntigravityHistory.safe(directory) else { return [] }
+        var entries: [(name: String, stamp: LocalLogFileStamp)] = []
+        while !Task.isCancelled {
+            errno = 0
+            guard let entry = readdir(stream) else { break }
+            let type = Int32(entry.pointee.d_type)
+            guard type == DT_REG || type == DT_UNKNOWN else { continue }
+            let length = Int(entry.pointee.d_namlen)
+            let name = withUnsafeBytes(of: &entry.pointee.d_name) { bytes in
+                FileManager.default.string(withFileSystemRepresentation: bytes.bindMemory(to: CChar.self).baseAddress!, length: length)
+            }
+            guard (name as NSString).pathExtension == "jsonl",
+                  let stamp = LocalLogFileStamp(ownedEntry: name, inDirectory: dirfd(stream)) else { continue }
+            entries.append((name, stamp))
+        }
+        guard errno == 0 else { return [] }
+        return entries.sorted { $0.name < $1.name }.map {
+            Source(file: directory.appendingPathComponent($0.name, isDirectory: false), revision: $0.stamp)
+        }
+    }
+
+    func scan(root: URL) async -> AntigravityUsage {
+        // Another caller can enter the actor while its conversation reads are running.
+        if scanning { await withCheckedContinuation { waiters.append($0) } }
+        scanning = true
+        defer {
+            if waiters.isEmpty { scanning = false }
+            else { waiters.removeFirst().resume() }
+        }
+        var needsRetry = false
+        let usage = await scanOnce(root: root, needsRetry: &needsRetry)
+        guard needsRetry, !Task.isCancelled else { return usage }
+        do { try await Task.sleep(for: .milliseconds(100)) } catch { return usage }
+        return await scanOnce(root: root, needsRetry: &needsRetry)
+    }
+
+    private func scanOnce(root: URL, needsRetry: inout Bool) async -> AntigravityUsage {
+        let calendar = Calendar.current
+        if Task.isCancelled { return root == previousRoot && previousCalendar == calendar ? previousUsage : .init() }
+        let opening = root != previousRoot || previousCalendar != calendar
+        if opening {
+            lastCheckpointWrite = nil
+            conversations.removeAll()
+            previousUsage = savedUsage(root: root)
+            previousRoot = nil
+            previousCalendar = nil
+        }
+        let fm = FileManager.default
+        var sources: [UUID: [Source]] = [:]
+        for client in AntigravityHistory.clients {
+            let brain = root.appendingPathComponent(client + "/brain")
+            for folder in (try? fm.contentsOfDirectory(at: brain, includingPropertiesForKeys: nil)) ?? [] {
+                guard !Task.isCancelled else { return previousUsage }
+                guard let uuid = UUID(uuidString: folder.lastPathComponent) else { continue }
+                let logs = folder.appendingPathComponent(".system_generated/logs")
+                let chunks = logs.appendingPathComponent("chunks/transcript_full")
+                let archived = archivedSources(in: chunks)
+                if !archived.isEmpty { sources[uuid, default: []].append(contentsOf: archived) }
+                let live = logs.appendingPathComponent("transcript_full.jsonl")
+                if let stamp = LocalLogFileStamp(live, owned: true), AntigravityHistory.safe(live) {
+                    sources[uuid, default: []].append(Source(file: live, revision: stamp))
+                }
+            }
+        }
+        guard !Task.isCancelled else { return previousUsage }
+        if sources.isEmpty {
+            if opening || !conversations.isEmpty, let file = checkpointURL, LocalLogFileStamp(file, owned: true) != nil {
+                try? fm.removeItem(at: file)
+            }
+            conversations.removeAll()
+            previousUsage = savedUsage(root: root)
+            previousRoot = root
+            previousCalendar = calendar
+            totalsCurrent = true
+            return previousUsage
+        }
+        var restored = 0
+        var pruneCheckpoint = false
+        if opening {
+            let saved = loadCheckpoint(calendar: calendar)
+            if !saved.isEmpty {
+                for (id, files) in sources {
+                    if let value = saved[signature(of: files)], files.allSatisfy({ access($0.file.path, R_OK) == 0 }) {
+                        conversations[id] = Conversation(sources: files, days: value.days, latest: value.latest)
+                        restored += 1
+                    }
+                }
+                if restored > 0 { totalsCurrent = false }
+                pruneCheckpoint = saved.count > restored
+            }
+        }
+        let changed = sources.filter { conversations[$0.key]?.sources != $0.value }
+        if totalsCurrent, changed.isEmpty, conversations.count == sources.count { return previousUsage }
+        totalsCurrent = false
+        conversations = conversations.filter { sources[$0.key] != nil }
+        if changed.count > 1 {
+            await withTaskGroup(of: (UUID, Conversation).self) { group in
+                var running = 0
+                for (id, files) in changed {
+                    if running == 4, let (ready, state) = await group.next() {
+                        conversations[ready] = state
+                        running -= 1
+                    }
+                    guard !Task.isCancelled else { break }
+                    let prior = conversations.removeValue(forKey: id) ?? Conversation()
+                    group.addTask {
+                        var state = prior
+                        state.read(files, calendar: calendar)
+                        return (id, state)
+                    }
+                    running += 1
+                }
+                for await (id, state) in group { conversations[id] = state }
+            }
+        } else if let (id, files) = changed.first {
+            var state = conversations.removeValue(forKey: id) ?? Conversation()
+            state.read(files, calendar: calendar)
+            conversations[id] = state
+        }
+        guard !Task.isCancelled else {
+            // Interrupted reads can have advanced a cursor before updating its day totals.
+            for id in changed.keys { conversations.removeValue(forKey: id) }
+            return previousUsage
+        }
+        previousRoot = root
+        previousCalendar = calendar
+        needsRetry = changed.contains { conversations[$0.key]?.sources != $0.value }
+        var days: [Date: Int64] = [:]
+        var latest: Date?
+        for conversation in conversations.values {
+            for (day, tokens) in conversation.days { days[day, default: 0] += tokens }
+            if let date = conversation.latest { latest = max(latest ?? date, date) }
+        }
+        previousUsage = .init(days: days.keys.sorted().map { .init(date: $0, tokens: days[$0]!) }, updatedAt: latest)
+        if archiveURL != nil {
+            archive(conversations, root: root)
+            previousUsage = savedUsage(root: root)
+        }
+        totalsCurrent = true
+        if !needsRetry, restored < sources.count || pruneCheckpoint { saveCheckpoint(calendar: calendar, discovered: sources) }
+        return previousUsage
     }
 }
 
@@ -321,6 +651,11 @@ enum AntigravityCLI {
     }
 
     static func read(executable: URL) -> AntigravityAccount? {
+        guard let data = usageResponse(executable: executable) else { return nil }
+        return decode(data)
+    }
+
+    static func usageResponse(executable: URL) -> Data? {
         let manager = FileManager.default
         let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         do {
@@ -341,8 +676,8 @@ enum AntigravityCLI {
               let number = String(decoding: version, as: UTF8.self).range(of: #"\b[0-9]+\.[0-9]+\.[0-9]+\b"#, options: .regularExpression),
               String(decoding: version, as: UTF8.self)[number].compare("1.1.11", options: .numeric) != .orderedAscending,
               let data = BoundedStatusLineCommand.execute(executable.path, arguments: ["-p", "/usage", "--output-format", "json"],
-                timeoutSeconds: 30, environmentOverrides: environment, directory: directory) else { return nil }
-        return decode(data)
+                timeoutSeconds: 30, requireSuccess: false, environmentOverrides: environment, directory: directory) else { return nil }
+        return data
     }
 
     static func decode(_ data: Data) -> AntigravityAccount? {
@@ -377,8 +712,8 @@ enum AntigravityCLI {
 }
 
 /// Measured quota windows and subscription metadata for the active account.
-struct AntigravityAccount: Equatable, Sendable {
-    struct Window: Equatable, Sendable {
+struct AntigravityAccount: Equatable, Sendable, Codable {
+    struct Window: Equatable, Sendable, Codable {
         let title: String
         let remaining: Int
         let resetsAt: Date?
@@ -394,6 +729,32 @@ struct AntigravityAccount: Equatable, Sendable {
     let plan: String?
     let windows: [Window]
     let updatedAt: Date
+
+    enum ReadResult {
+        case current(AntigravityAccount)
+        case signedOut
+        case unavailable
+
+        func account(retaining previous: AntigravityAccount?, now: Date = Date()) -> AntigravityAccount? {
+            switch self {
+            case .current(let account): return account
+            case .signedOut: return nil
+            case .unavailable:
+                guard let previous, (0...7 * 86_400).contains(now.timeIntervalSince(previous.updatedAt)) else { return nil }
+                return previous
+            }
+        }
+    }
+
+    static func sample(manual: Bool, response: Data?, desktop: (Bool) -> Self? = AntigravityDesktopQuota.read) -> ReadResult {
+        if let account = read(manual: manual, cli: { response.flatMap(AntigravityCLI.decode) }, desktop: desktop) {
+            return .current(account)
+        }
+        if let response, let body = try? JSONSerialization.jsonObject(with: response) as? [String: Any],
+           body["status"] as? String == "ERROR", let error = body["error"] as? [String: Any],
+           (error["status"] as? String == "UNAUTHENTICATED" || error["code"] as? Int == 401) { return .signedOut }
+        return .unavailable
+    }
 
     static func read(manual: Bool = false, cli: () -> Self? = AntigravityCLI.read,
                      desktop: (Bool) -> Self? = AntigravityDesktopQuota.read) -> Self? {
@@ -439,6 +800,11 @@ enum AntigravityDesktopQuota {
                 if !text.isEmpty, text.count <= 64 { plan = text }
                 nextIsPlan = false
             }
+            if let label = ["Your plan: ", "Your Plan: ", "你的套餐：", "您的套餐："].first(where: { text.hasPrefix($0) && text.count > $0.count }) {
+                let name = text.dropFirst(label.count).trimmingCharacters(in: .whitespaces)
+                if !name.isEmpty, name.count <= 64 { plan = name }
+                continue
+            }
             if ["Your Plan:", "你的套餐：", "您的套餐："].contains(text) { nextIsPlan = true; continue }
             guard let family else { continue }
             if family.hasPrefix("Gemini "), text == family + " Weekly Limit" {
@@ -450,8 +816,15 @@ enum AntigravityDesktopQuota {
             case "five hour limit remaining", "5 小时剩余额度": cadence = "5-hour"; reset = nil
             default:
                 guard let period = cadence else { continue }
-                if text.hasPrefix("You have used "), let range = text.range(of: "fully refresh in ") {
-                    let duration = String(text[range.upperBound...]).trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                if text.hasPrefix("You have hit your "), text.contains("does not currently apply") {
+                    cadence = nil
+                    continue
+                }
+                if text.hasPrefix("You have used ") || text.hasPrefix("You have hit your "),
+                   let range = text.range(of: "fully refresh in ") ?? text.range(of: "it refreshes in ") {
+                    // Explanatory text may follow the reset time. The percentage
+                    // remains authoritative, including an explicit zero.
+                    let duration = String(text[range.upperBound...].prefix { $0 != "." })
                     let units = ["day": 86400, "hour": 3600, "minute": 60, "second": 1]
                     var seconds = 0
                     for part in duration.components(separatedBy: ",") {
@@ -541,16 +914,19 @@ enum AntigravityDesktopQuota {
 
     private static func refreshedAccount(in sheet: AXUIElement, page models: AXUIElement) -> AntigravityAccount? {
         let labels = ["Refresh quota and credits data", "刷新额度和点数数据"]
-        guard let refresh = button(models, labels) else { return nil }
-        if (value(refresh, kAXEnabledAttribute) as? Bool) == true, !press(refresh) { return nil }
+        // A remounted Models page starts loading on its own. Do not discard
+        // an already rendered reading just because the button is cooling down.
+        let initial = readPage(models)
+        if let refresh = button(models, labels), value(refresh, kAXEnabledAttribute) as? Bool == true {
+            guard press(refresh) else { return initial }
+        } else if let initial { return initial }
         let deadline = ProcessInfo.processInfo.systemUptime + 5
         repeat {
             Thread.sleep(forTimeInterval: 0.15)
-            guard !Task.isCancelled, let current = page(sheet) else { return nil }
-            if let control = button(current, labels), (value(control, kAXEnabledAttribute) as? Bool) == true,
-               let result = readPage(current) { return result }
+            guard !Task.isCancelled else { return nil }
+            if let current = page(sheet), let result = readPage(current) { return result }
         } while ProcessInfo.processInfo.systemUptime < deadline
-        return nil
+        return initial
     }
 
     static func read(manual: Bool = false) -> AntigravityAccount? {
@@ -562,29 +938,27 @@ enum AntigravityDesktopQuota {
         AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         let windows = value(root, kAXWindowsAttribute) as? [AXUIElement] ?? []
         for window in windows {
-            if let sheet = settings(window), let models = page(sheet), let account = refreshedAccount(in: sheet, page: models) { return account }
-        }
-        // When the user is working in the desktop app, never switch its page on a timer.
-        guard manual || !app.isActive else { return nil }
-        for window in windows {
-            let minimized = (value(window, kAXMinimizedAttribute) as? Bool) == true
-            var open = button(window, ["Settings", "设置"])
-            // Some desktop versions retain their accessible controls while
-            // minimized. Only an explicit refresh may restore a dormant window.
-            let restoreWindow = minimized && manual && open == nil
-            if restoreWindow {
+            guard !Task.isCancelled else { return nil }
+            let minimized = value(window, kAXMinimizedAttribute) as? Bool == true
+            // Electron can expose a stale tree while minimized. Only explicit
+            // refreshes may wake a window. Never press dormant controls on a timer.
+            if minimized {
+                if !manual {
+                    if let sheet = settings(window), let models = page(sheet), let reading = readPage(models) { return reading }
+                    continue
+                }
                 guard AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success else { continue }
                 Thread.sleep(forTimeInterval: 0.35)
-                open = button(window, ["Settings", "设置"])
             }
             defer {
-                if restoreWindow { AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanTrue) }
+                if minimized { AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanTrue) }
             }
             if let sheet = settings(window) {
                 if let models = page(sheet) { return refreshedAccount(in: sheet, page: models) }
                 continue
             }
-            guard let open, press(open) else { continue }
+            // Never switch the page of a foreground app on a timer.
+            guard manual || !app.isActive, let open = button(window, ["Settings", "设置"]), press(open) else { continue }
             var ownedSheet: AXUIElement?
             defer {
                 if let ownedSheet, let current = settings(window), CFEqual(ownedSheet, current),

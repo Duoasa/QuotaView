@@ -550,7 +550,7 @@ final class CodexActivityStore: ObservableObject {
         }
         if kind == .subagent {
             await receiveSubagentPublicMessage(data, envelope: envelope, method: method, params: params,
-                status: status, session: session, epoch: epoch, generation: run, at: now)
+                status: status, session: session, threadID: threadID, epoch: epoch, generation: run, at: now)
             return
         }
 
@@ -563,11 +563,11 @@ final class CodexActivityStore: ObservableObject {
                 let start = CodexActivityEvent(event: .userPromptSubmit, sessionHash: session, turnHash: hash,
                     sessionKind: kind, source: .appServer,
                     occurredAt: Self.publicEventDate(current["startedAtMs"], fallback: date))
-                await receiveClassified(.init(source: .liveSocket, activity: start), generation: run,
+                await receiveClassified(.init(source: .liveSocket, activity: start), generation: run, nativeThreadID: threadID,
                                         selectionEvidenceAt: date, confirmedCurrentTurn: true)
             }
         } else if let event = CodexAppServerActivityNotificationDecoder.decode(data: data, now: now) {
-            await receiveClassified(.init(source: .liveSocket, activity: event.classified(as: kind)), generation: run)
+            await receiveClassified(.init(source: .liveSocket, activity: event.classified(as: kind)), generation: run, nativeThreadID: threadID)
         } else if let id = turnID, !id.isEmpty,
                   ((envelope["id"] != nil && ["item/commandExecution/requestApproval", "item/fileChange/requestApproval",
                     "item/permissions/requestApproval", "item/tool/requestUserInput", "mcpServer/elicitation/request"].contains(method))
@@ -581,7 +581,7 @@ final class CodexActivityStore: ObservableObject {
                 sessionKind: kind, source: .appServer,
                 waitReason: blocking ? .approval : nil,
                 toolCallHash: (params["itemId"] as? String).map(CodexActivityPrivacy.hashIdentifier), occurredAt: date)
-            await receiveClassified(.init(source: .liveSocket, activity: event), generation: run)
+            await receiveClassified(.init(source: .liveSocket, activity: event), generation: run, nativeThreadID: threadID)
         }
         guard run == nativeGeneration, nativePublicEpoch == epoch,
               closedNativePublicEpoch.map({ epoch > $0 }) ?? true else { return }
@@ -627,7 +627,7 @@ final class CodexActivityStore: ObservableObject {
                     let waiting = CodexActivityEvent(event: .permissionRequest, sessionHash: session,
                         turnHash: identity.turnHash, sessionKind: .user, source: .appServer,
                         waitReason: reason, occurredAt: date)
-                    await receiveClassified(.init(source: .liveSocket, activity: waiting), generation: run)
+                    await receiveClassified(.init(source: .liveSocket, activity: waiting), generation: run, nativeThreadID: threadID)
                     guard run == nativeGeneration, nativePublicEpoch == epoch else { return }
                 }
                 nativeWaitEvidence[session] = .init(identity: identity, epoch: epoch, reason: reason)
@@ -636,7 +636,7 @@ final class CodexActivityStore: ObservableObject {
                 let continued = CodexActivityEvent(event: .postToolUse, sessionHash: session,
                     turnHash: identity.turnHash, sessionKind: .user, source: .appServer,
                     waitReason: prior.reason, occurredAt: date)
-                await receiveClassified(.init(source: .liveSocket, activity: continued), generation: run)
+                await receiveClassified(.init(source: .liveSocket, activity: continued), generation: run, nativeThreadID: threadID)
                 guard run == nativeGeneration, nativePublicEpoch == epoch else { return }
             }
         }
@@ -721,7 +721,8 @@ final class CodexActivityStore: ObservableObject {
                 workspaceName: projection.title, sessionKind: kind, source: .appServer,
                 occurredAt: projection.startedAt ?? now)
             await receiveClassified(.init(source: .liveSocket, activity: start), generation: run,
-                                    selectionEvidenceAt: now, admissionAllowed: isCurrentReceipt, confirmedCurrentTurn: true)
+                                    nativeThreadID: desktop.conversationID, selectionEvidenceAt: now,
+                                    admissionAllowed: isCurrentReceipt, confirmedCurrentTurn: true)
         }
         guard isCurrentReceipt(),
               closedDesktopPublicEpoch.map({ epoch > $0 }) ?? true,
@@ -756,7 +757,7 @@ final class CodexActivityStore: ObservableObject {
                 // projection below. Forwarding a second legacy AppServer wait
                 // would lose its Desktop owner and strand its settlement.
                 await receiveClassified(.init(source: .liveSocket, activity: waiting), generation: run,
-                    admissionAllowed: isCurrentReceipt, forwardAdmittedActivity: false)
+                    nativeThreadID: desktop.conversationID, admissionAllowed: isCurrentReceipt, forwardAdmittedActivity: false)
                 guard isCurrentReceipt() else { return false }
                 desktopWaitEvidence[session] = .init(identity: identity, epoch: epoch, reason: waitReason)
             }
@@ -766,7 +767,7 @@ final class CodexActivityStore: ObservableObject {
                 sessionHash: session, turnHash: turnHash, sessionKind: kind,
                 source: .appServer, turnCompletionStatus: projection.status == "failed" ? .failed
                     : projection.status == "interrupted" ? .interrupted : .completed,
-                occurredAt: now)), generation: run, admissionAllowed: isCurrentReceipt)
+                occurredAt: now)), generation: run, nativeThreadID: desktop.conversationID, admissionAllowed: isCurrentReceipt)
             guard isCurrentReceipt() else { return false }
             desktopWaitEvidence.removeValue(forKey: session)
         }
@@ -1044,7 +1045,8 @@ final class CodexActivityStore: ObservableObject {
         case .activity(let event):
             let delivery = CodexActivityDelivery(eventID: record.eventID,
                 source: replay ? .startupReplay : .localRollout, activity: event)
-            await receiveClassified(delivery, generation: run, selectionEvidenceAt: selectionEvidenceAt)
+            await receiveClassified(delivery, generation: run, nativeThreadID: verifiedLocalRecordIdentity(record)?.threadID,
+                                    selectionEvidenceAt: selectionEvidenceAt)
         case .tokenUsage(let update): receiveNativeToken(update, generation: run)
         case .tokenUsageReplay(let updates): receiveNativeTokenReplay(updates, generation: run)
         case .sessionMetadata: break
@@ -1396,7 +1398,7 @@ final class CodexActivityStore: ObservableObject {
     }
 
     private func receiveSubagentPublicMessage(_ data: Data, envelope: [String: Any], method: String,
-            params: [String: Any], status: [String: Any]?, session: String,
+            params: [String: Any], status: [String: Any]?, session: String, threadID: String,
             epoch: UInt64, generation run: UInt64, at now: Date) async {
         let allowed = ["thread/started", "thread/snapshot", "thread/status/changed", "turn/started", "turn/completed",
             "item/started", "item/completed", "item/agentMessage/delta", "item/commandExecution/outputDelta"]
@@ -1413,7 +1415,7 @@ final class CodexActivityStore: ObservableObject {
             let start = CodexActivityEvent(event: .userPromptSubmit, sessionHash: session, turnHash: hash,
                 sessionKind: .subagent, source: .appServer,
                 occurredAt: Self.publicEventDate(current?["startedAtMs"], fallback: now))
-            await receiveClassified(.init(source: .liveSocket, activity: start), generation: run,
+            await receiveClassified(.init(source: .liveSocket, activity: start), generation: run, nativeThreadID: threadID,
                                     selectionEvidenceAt: now, confirmedCurrentTurn: true)
         } else if method == "thread/snapshot", let raw = current?["status"] as? String,
                   let completion = CodexActivityTurnCompletionStatus(rawValue: raw) {
@@ -1421,9 +1423,9 @@ final class CodexActivityStore: ObservableObject {
                 sessionHash: session, turnHash: hash, sessionKind: .subagent, source: .appServer,
                 turnCompletionStatus: completion,
                 occurredAt: Self.publicEventDate(current?["completedAtMs"], fallback: now))
-            await receiveClassified(.init(source: .liveSocket, activity: ended), generation: run)
+            await receiveClassified(.init(source: .liveSocket, activity: ended), generation: run, nativeThreadID: threadID)
         } else if let event = CodexAppServerActivityNotificationDecoder.decode(data: data, now: now) {
-            await receiveClassified(.init(source: .liveSocket, activity: event.classified(as: .subagent)), generation: run)
+            await receiveClassified(.init(source: .liveSocket, activity: event.classified(as: .subagent)), generation: run, nativeThreadID: threadID)
         }
         guard run == nativeGeneration, nativePublicEpoch == epoch,
               closedNativePublicEpoch.map({ epoch > $0 }) ?? true,
@@ -1473,7 +1475,7 @@ final class CodexActivityStore: ObservableObject {
         // Metadata or background lifecycle never grants question/RPC ownership.
     }
 
-    func receiveClassified(_ delivery: CodexActivityDelivery, generation expected: UInt64? = nil,
+    func receiveClassified(_ delivery: CodexActivityDelivery, generation expected: UInt64? = nil, nativeThreadID: String? = nil,
                            selectionEvidenceAt: Date? = nil, admissionAllowed: (() -> Bool)? = nil,
                            confirmedCurrentTurn: Bool = false, forceExecutionMetadataRead: Bool = false,
                            forwardAdmittedActivity: Bool = true) async {
@@ -1482,7 +1484,7 @@ final class CodexActivityStore: ObservableObject {
         let classification: CodexActivitySessionClassification
         if let sessionKindResolver { classification = .init(kind: await sessionKindResolver(delivery.activity)) }
         else { classification = await classifier.classification(for: delivery.activity,
-                                        forceExecutionMetadataRead: forceExecutionMetadataRead) }
+                                        forceExecutionMetadataRead: forceExecutionMetadataRead, nativeThreadID: nativeThreadID) }
         guard run == nativeGeneration, admissionAllowed?() ?? true else { return }
         if let id = delivery.eventID, acceptedEventIDs.contains(id) { return }
         if delivery.activity.source == .hook, delivery.source != .startupReplay {

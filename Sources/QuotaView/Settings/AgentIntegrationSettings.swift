@@ -108,6 +108,12 @@ struct AgentIntegrationSettings<Details: View>: View {
     @ObservedObject var copilotCLI: NativeAgentRuntime
     @ObservedObject var devinDesktop: NativeAgentRuntime
     @ObservedObject var devinCLI: NativeAgentRuntime
+    @ObservedObject var orca: DesktopTaskRuntime
+    @ObservedObject var zCode: NativeAgentRuntime
+    @ObservedObject var pi: NativeAgentRuntime
+    @ObservedObject var workBuddy: DesktopTaskRuntime
+    @ObservedObject var qoder: NativeAgentRuntime
+    @ObservedObject var t3Code: DesktopTaskRuntime
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragSource: IslandAgentProvider?
     @State private var dragPreview: AgentReorderPreview?
@@ -127,6 +133,9 @@ struct AgentIntegrationSettings<Details: View>: View {
         self.preferences = preferences; codex = runtime; claude = runtime.claudeCode; quotas = runtime.agentQuotas
         dsh = runtime.dsh; kimi = runtime.kimiCode; self.codexDetails = codexDetails
         cursor = runtime.cursor; geminiCLI = runtime.geminiCLI; openCode = runtime.openCode; antigravity = runtime.antigravity; copilotCLI = runtime.copilotCLI
+        zCode = runtime.zCode; pi = runtime.pi
+        workBuddy = runtime.workBuddy; qoder = runtime.qoder
+        orca = runtime.orca; t3Code = runtime.t3Code
         devinDesktop = runtime.devinDesktop; devinCLI = runtime.devinCLI
     }
     var body: some View {
@@ -143,7 +152,7 @@ struct AgentIntegrationSettings<Details: View>: View {
                 }
                 NativeSettingsDivider()
                 interactionRow(selected)
-                NativeSettingsDivider()
+                if !selected.readsDesktopTasks { NativeSettingsDivider() }
                 if selected == .codex {
                     codexDetails().disabled(!enabled.wrappedValue)
                 } else if selected == .claudeCode {
@@ -306,8 +315,9 @@ struct AgentIntegrationSettings<Details: View>: View {
             if isBusy(provider) { ProgressView().controlSize(.small) }
             else { Text(title) }
         }
-        .buttonStyle(.bordered).controlSize(.small).disabled(isBusy(provider))
-        .help(copy.text("连接额度和任务，启用支持的岛内审批与问答。", "Connect quota and tasks and enable supported approvals and replies in the island."))
+        .buttonStyle(.bordered).controlSize(.small)
+        .disabled(isBusy(provider) || (provider.readsDesktopTasks && preferences.codexIslandPrivacy))
+        .help((provider.readsDesktopTasks || [.qoder, .pi, .zCode].contains(provider)) ? title : copy.text("连接额度和任务，启用支持的岛内审批与问答。", "Connect quota and tasks and enable supported approvals and replies in the island."))
         .accessibilityLabel(Text(provider.displayName + " · " + title))
     }
 
@@ -315,6 +325,14 @@ struct AgentIntegrationSettings<Details: View>: View {
         if provider == .codex { return codex.hookOperation != .idle || codex.isChangingDataDirectory }
         if provider == .claudeCode, case .configuring = claude.status { return true }
         return nativeRuntime(provider)?.status == .configuring
+    }
+
+    private func desktopRuntime(_ provider: IslandAgentProvider) -> DesktopTaskRuntime {
+        switch provider {
+        case .workBuddy: workBuddy
+        case .orca: orca
+        default: t3Code
+        }
     }
 
     private func connect(_ provider: IslandAgentProvider) {
@@ -342,6 +360,8 @@ struct AgentIntegrationSettings<Details: View>: View {
                     codex.requestSharedAnswers()
                 }
             }
+        case .orca, .t3Code, .workBuddy:
+            if wasEnabled { desktopRuntime(provider).retry() }
         case .claudeCode:
             if wasEnabled, case .failed = claude.status { claude.retry() }
             else { claude.refreshUsage() }
@@ -357,8 +377,10 @@ struct AgentIntegrationSettings<Details: View>: View {
     @ViewBuilder private func taskAndQuotaRows(_ provider: IslandAgentProvider) -> some View {
         NativeSettingsDivider()
         NativeSettingsRow(title: copy.text("任务", "Tasks"), subtitle: taskConnection(provider).label(copy)) { EmptyView() }
-        NativeSettingsDivider()
-        NativeSettingsRow(title: copy.text("额度", "Quota"), subtitle: quotaStatusText(provider)) { EmptyView() }
+        if !provider.readsDesktopTasks && provider != .zCode && provider != .pi && provider != .qoder {
+            NativeSettingsDivider()
+            NativeSettingsRow(title: copy.text("额度", "Quota"), subtitle: quotaStatusText(provider)) { EmptyView() }
+        }
     }
 
     private func interactionBinding(_ provider: IslandAgentProvider) -> Binding<Bool>? {
@@ -469,7 +491,7 @@ struct AgentIntegrationSettings<Details: View>: View {
                 } else if provider.isDevin {
                     Text(copy.text("岛内仅支持 Devin 的 exec 权限请求，普通问题请在 Devin 回答。", "The island handles Devin exec approvals. Answer other questions in Devin."))
                 } else if provider == .dsh {
-                    Text(copy.text("重启 DSH 后在主会话发起 bash、文件修改审批或单题。子任务与计划审阅交回 DSH。", "Restart DSH and try a shell or file edit approval or a single question in the main session. DSH handles subtasks and plan reviews."))
+                    Text(copy.text("重启 DeepSeek Harness 后在主会话发起 bash、文件修改审批或单题。子任务与计划审阅交回 DeepSeek Harness。", "Restart DeepSeek Harness and try a shell or file edit approval or a single question in the main session. DeepSeek Harness handles subtasks and plan reviews."))
                 } else if provider == .antigravity {
                     Text(copy.text("通过辅助功能处理已打开的权限卡和单题。", "Use Accessibility to respond to open permission cards and single questions."))
                 } else if provider == .openCode {
@@ -607,7 +629,7 @@ struct AgentIntegrationSettings<Details: View>: View {
             description += " · " + copy.text("共享启动未完成。请检查 Codex 桌面版后重试。", "Shared launch did not finish. Check the Codex desktop app and retry.")
             return (description, .attention)
         }
-        if task == .failed || task == .needsTrust || quota == .needsLogin || quota == .unavailable {
+        if task == .failed || task == .sourceUnavailable || task == .needsTrust || quota == .needsLogin || quota == .unavailable {
             return (description, .attention)
         }
         return (description, task == .connected || quota == .ready ? .active : .waiting)
@@ -626,17 +648,25 @@ struct AgentIntegrationSettings<Details: View>: View {
         case .copilotCLI: $preferences.copilotCLIEnabled
         case .devinDesktop: $preferences.devinDesktopEnabled
         case .devinCLI: $preferences.devinCLIEnabled
+        case .orca: $preferences.orcaEnabled
+        case .zCode: $preferences.zCodeEnabled
+        case .pi: $preferences.piEnabled
+        case .workBuddy: $preferences.workBuddyEnabled
+        case .qoder: $preferences.qoderEnabled
+        case .t3Code: $preferences.t3CodeEnabled
         }
     }
 
     private enum TaskConnection {
-        case connected, waiting, configuring, needsTrust, failed
+        case connected, waiting, configuring, needsTrust, failed, privacy, sourceUnavailable
 
         func label(_ copy: AppCopy) -> String {
             switch self {
             case .connected: copy.text("已连接", "Connected")
             case .waiting: copy.text("已配置，等待新会话", "Configured, waiting for a new session")
             case .configuring: copy.text("配置中", "Configuring")
+            case .privacy: copy.text("隐私模式已开启", "Privacy mode is on")
+            case .sourceUnavailable: copy.text("本机任务来源不可用，请打开客户端后重新检查。", "Local tasks are unavailable. Open the client and check again.")
             case .needsTrust: copy.text("需要授权", "Authorization required")
             case .failed: copy.text("需要处理", "Needs attention")
             }
@@ -656,6 +686,13 @@ struct AgentIntegrationSettings<Details: View>: View {
             }
             if codex.localHealth.hasReadError { return .failed }
             return codex.isNativeActivityConnected || codex.hookConnectionStatus == .connected ? .connected : .waiting
+        case .orca, .t3Code, .workBuddy:
+            if preferences.codexIslandPrivacy { return .privacy }
+            switch desktopRuntime(provider).status {
+            case .connected: return .connected
+            case .unavailable: return .sourceUnavailable
+            case .waiting: return .waiting
+            }
         case .claudeCode:
             switch claude.status {
             case .connected: return .connected
@@ -682,7 +719,10 @@ struct AgentIntegrationSettings<Details: View>: View {
         case .copilotCLI: copilotCLI
         case .devinDesktop: devinDesktop
         case .devinCLI: devinCLI
-        case .codex, .claudeCode: nil
+        case .zCode: zCode
+        case .pi: pi
+        case .qoder: qoder
+        case .codex, .claudeCode, .orca, .t3Code, .workBuddy: nil
         }
     }
     private func failureMessage(_ failure: NativeAgentInstaller.Failure?) -> String {
@@ -721,7 +761,7 @@ struct AgentIntegrationSettings<Details: View>: View {
             if runtime.provider == .dsh {
                 NativeSettingsRow(title: copy.text("配置目录", "Configuration directories"),
                     subtitle: runtime.configuredHomes.isEmpty
-                        ? copy.text("自动识别 DSH 及兼容客户端，也可添加自定义目录。", "Detects DSH and compatible clients. Custom directories can also be added.")
+                        ? copy.text("自动识别 DeepSeek Harness 及兼容客户端，也可添加自定义目录。", "Detects DeepSeek Harness and compatible clients. Custom directories can also be added.")
                         : copy.text("已接入 \(runtime.configuredHomes.count) 个配置目录。", "Connected to \(runtime.configuredHomes.count) configuration directories.")) {
                     HStack(spacing: 8) {
                         Button(copy.text("重新检查", "Recheck")) { runtime.retry() }.disabled(!runtime.enabled)
@@ -737,8 +777,8 @@ struct AgentIntegrationSettings<Details: View>: View {
                     }
                 }
                 if runtime.directorySelectionFailed {
-                    NativeSettingsNote(text: copy.text("所选目录中没有找到有效的 DSH profile，请先启动一次客户端。",
-                        "No valid DSH profile was found in this directory. Open the client once first."))
+                    NativeSettingsNote(text: copy.text("所选目录中没有找到有效的 DeepSeek Harness profile，请先启动一次客户端。",
+                        "No valid DeepSeek Harness profile was found in this directory. Open the client once first."))
                 }
             } else {
                 NativeSettingsRow(title: copy.text("配置目录", "Configuration directory"), subtitle: runtime.installer.home.path) {
@@ -750,8 +790,8 @@ struct AgentIntegrationSettings<Details: View>: View {
             }
             NativeSettingsDivider()
             if runtime.provider == .dsh {
-                NativeSettingsNote(text: copy.text("更新接入后重启 DSH。待审批动作的参数仅在本机临时显示，不保存到任务历史；不支持的请求在 DSH 中处理。",
-                    "Restart DSH after updating the integration. Pending action parameters are shown locally and never saved to task history; handle unsupported requests in DSH."))
+                NativeSettingsNote(text: copy.text("更新接入后重启 DeepSeek Harness。待审批动作的参数仅在本机临时显示，不保存到任务历史；不支持的请求在 DeepSeek Harness 中处理。",
+                    "Restart DeepSeek Harness after updating the integration. Pending action parameters are shown locally and never saved to task history; handle unsupported requests in DeepSeek Harness."))
             } else if runtime.provider == .antigravity || runtime.provider.isDevin {
                 NativeSettingsNote(text: copy.text("新会话会自动连接；权限请求按上方设置处理。", "New sessions connect automatically. Permission requests follow the setting above."))
             } else if runtime.provider != .openCode {
@@ -807,8 +847,8 @@ private struct ConversationAccessibilitySettings: View {
         let hint = copy.text("在系统设置中管理权限", "Manage permission in System Settings")
         NativeSettingsCard {
             NativeSettingsRow(title: title,
-                subtitle: copy.text("辅助功能用于回答 Codex 前台原题、跳转 DSH 和 Antigravity 对话，以及读取 Antigravity 额度。",
-                                    "Accessibility lets QuotaView answer visible Codex questions, open DSH and Antigravity conversations, and read Antigravity quotas."),
+                subtitle: copy.text("辅助功能用于回答 Codex 前台原题、跳转 DeepSeek Harness 和 Antigravity 对话，以及读取 Antigravity 额度。",
+                                    "Accessibility lets QuotaView answer visible Codex questions, open DeepSeek Harness and Antigravity conversations, and read Antigravity quotas."),
                 symbol: "accessibility") {
                 HStack(spacing: 8) {
                     Text(status).font(.caption).foregroundStyle(.secondary)
@@ -901,7 +941,7 @@ private func openAccessibilitySettings(requestAccess: Bool) {
 struct AgentSettingsIcon: View {
     let provider: IslandAgentProvider
     private var background: Color {
-        provider == .claudeCode ? .clear : .white
+        provider == .claudeCode || provider.readsDesktopTasks ? .clear : .white
     }
     var body: some View {
         let size = SettingsLayoutMetrics.agentIconSize
@@ -909,9 +949,9 @@ struct AgentSettingsIcon: View {
             background
             if let icon = IslandProviderIcon.settingsMark(for: provider) {
                 // Official app artwork has a transparent margin around its tile.
-                let isAppIcon = [IslandAgentProvider.codex, .claudeCode, .antigravity].contains(provider)
+                let isAppIcon = provider.usesApplicationArtwork
                 let markSize = isAppIcon ? size * 1.25 : (provider == .kimiCode ? size : 19)
-                Image(nsImage: icon).resizable().scaledToFit()
+                Image(nsImage: icon).renderingMode(.original).resizable().scaledToFit()
                     .frame(width: markSize, height: markSize)
             }
         }
@@ -987,11 +1027,11 @@ private struct AgentQuotaSettings: View {
     private var loginHint: String {
         switch provider {
         case .dsh:
-            copy.text("自动使用环境变量或 DSH 已保存的 DeepSeek API Key 查询账户余额。也可手动添加。", "Reads the account balance using a DeepSeek API key from the environment or DSH. You can also add one manually.")
+            copy.text("自动使用环境变量或 DeepSeek Harness 已保存的 DeepSeek API Key 查询账户余额。也可手动添加。", "Reads the account balance using a DeepSeek API key from the environment or DeepSeek Harness. You can also add one manually.")
         case .devinCLI, .devinDesktop:
             copy.text("Devin 额度需要组织与访问凭据，请在手动配置中填写。", "Devin quota requires an organization and access credential in Manual configuration.")
         case .kimiCode:
-            copy.text("使用 Kimi Code 的有效登录；过期后请先在 Kimi 中更新登录。", "Uses a valid Kimi Code sign-in. Renew it in Kimi when it expires.")
+            copy.text("使用 Kimi Code CLI 的有效登录；过期后请先在 Kimi 中更新登录。", "Uses a valid Kimi Code CLI sign-in. Renew it in Kimi when it expires.")
         default:
             copy.text("优先保留已保存的凭据，否则读取客户端已有登录。登录后点重新检查。", "Keeps saved credentials first, otherwise reads the client's existing sign-in. Recheck after signing in.")
         }

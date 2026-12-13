@@ -149,6 +149,18 @@ public enum CodexDesktopRequestProjector {
                 // Native Desktop answers these service RPCs without presenting
                 // user confirmation. Their parameters are not thread-scoped.
                 if automaticServiceMethods.contains(method) { continue }
+                // The v1 host owns these replies. They have conversationId and callId,
+                // but no turnId or v2 follower response contract. Keep the pending
+                // identity without invalidating unrelated v2 requests in this snapshot.
+                if ["applyPatchApproval", "execCommandApproval"].contains(method) {
+                    guard object["params"]?.object?["conversationId"]?.string == conversationID,
+                          object["params"]?.object?["callId"]?.nonemptyString != nil,
+                          requestIDs.insert(requestID).inserted else {
+                        throw CodexDesktopRequestProjectionError.malformedRequests
+                    }
+                    identities.insert(.init(turnID: currentID, requestID: requestID, method: method))
+                    continue
+                }
                 guard let params = object["params"]?.object,
                       params["threadId"]?.string == conversationID else {
                     throw CodexDesktopRequestProjectionError.malformedRequests
@@ -170,7 +182,7 @@ public enum CodexDesktopRequestProjector {
                     publicParams["questions"] = .array(questions.map(sanitizeQuestion))
                 }
                 let publicEnvelope = PublicJSON.object(["id": object["id"]!, "method": .string(method), "params": .object(publicParams)])
-                let contextItem = fileContext(method: method, params: params, items: items)
+                let contextItem = requestContext(method: method, params: params, items: items)
                 requests.append(.init(requestID: requestID, method: method, turnID: currentID,
                     paramsData: try PublicJSON.object(publicParams).encoded(), envelopeData: try publicEnvelope.encoded(),
                     userInputMode: method == "item/tool/requestUserInput" ? .synchronous : nil,
@@ -199,14 +211,14 @@ public enum CodexDesktopRequestProjector {
     }
 
     private static let automaticServiceMethods: Set<String> = [
-        "account/chatgptAuthTokens/refresh", "attestation/generate", "currentTime/read"
+        "account/chatgptAuthTokens/refresh", "attestation/generate", "currentTime/read", "item/tool/call"
     ]
     private static let commonParams: Set<String> = ["threadId", "turnId", "itemId", "reason"]
     private static let allowedParams: [String: Set<String>] = [
         "item/commandExecution/requestApproval": commonParams.union(["command", "cwd", "kind", "commandActions", "availableDecisions", "proposedExecpolicyAmendment", "proposedNetworkPolicyAmendment", "proposedNetworkPolicyAmendments", "networkApprovalContext", "additionalPermissions"]),
         "item/fileChange/requestApproval": commonParams.union(["grantRoot", "availableDecisions"]),
         "item/permissions/requestApproval": commonParams.union(["environmentId", "cwd", "permissions"]),
-        "item/tool/requestUserInput": commonParams.union(["questions", "autoResolutionMs"]),
+        "item/tool/requestUserInput": commonParams.union(["questions", "autoResolutionMs", "isBlocking"]),
         "mcpServer/elicitation/request": commonParams.union(["serverName", "mode", "message", "description", "requestedSchema", "url", "elicitationId", "_meta"])
     ]
 
@@ -223,8 +235,13 @@ public enum CodexDesktopRequestProjector {
         return .object(result)
     }
 
-    private static func fileContext(method: String, params: [String: PublicJSON], items: [PublicJSON]) -> PublicJSON? {
-        guard method == "item/fileChange/requestApproval", let itemID = params["itemId"]?.string,
+    private static func requestContext(method: String, params: [String: PublicJSON], items: [PublicJSON]) -> PublicJSON? {
+        guard let itemID = params["itemId"]?.nonemptyString else { return nil }
+        if method == "item/tool/requestUserInput",
+           let tool = items.first(where: { $0.object?["id"]?.string == itemID && $0.object?["type"]?.string == "mcpToolCall" })?.object {
+            return .object(tool.filter { ["id", "type", "server", "tool", "arguments"].contains($0.key) })
+        }
+        guard method == "item/fileChange/requestApproval",
               let item = items.first(where: { $0.object?["id"]?.string == itemID && $0.object?["type"]?.string == "fileChange" })?.object else { return nil }
         var publicItem = item.filter { ["id", "type", "status"].contains($0.key) }
         if let changes = item["changes"]?.array {

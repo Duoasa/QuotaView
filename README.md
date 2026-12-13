@@ -1,24 +1,65 @@
-<p align="center"><img src="docs/media/readme/0.9.1/app-icon.png" alt="QuotaView" width="112"></p>
+<p align="center"><img src="docs/media/readme/0.9.1/app-icon.png" alt="QuotaView" width="96"></p>
 
 <h1 align="center">QuotaView</h1>
 
-<p align="center"><strong>Dynamic Island for AI agents.</strong><br>Tasks, approvals, and usage, together at the top of your desktop.</p>
+<p align="center"><strong>Dynamic Island for AI agents</strong><br>See which task needs your input, which just finished, and how much quota you have left without switching windows.</p>
 
-<p align="center"><a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5"><img src="https://img.shields.io/badge/macOS-v0.9.9_Build_5-blue" alt="0.9.9 Build 5"></a> <img src="https://img.shields.io/badge/macOS-14%2B-111111" alt="macOS 14+"> <a href="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml"><img src="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0--only-blue.svg" alt="GPL-3.0-only"></a></p>
-
-<p align="center"><a href="https://quotaview.app/en/">QuotaView official website</a> · <a href="https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.5/QuotaView-v0.9.9-build.5.zip"><strong>Download for macOS</strong></a> · <a href="#highlights">Highlights</a> · <a href="#supported-agents">Supported agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows notes</a></p>
+<p align="center"><a href="https://quotaview.app/en/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_nav">Website</a> · <a href="#highlights">Open-source features</a> · <strong><a href="https://quotaview.app/en/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_official">QuotaView 1.0 Official Edition ↗</a></strong> · <a href="#supported-agents">Agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows</a></p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-<p><strong>The images below are a preview of the 1.0 official release.</strong></p>
+<p align="center"><img src="https://img.shields.io/badge/macOS-14%2B-111111" alt="macOS 14+"> <a href="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml"><img src="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/Open_Source-GPL--3.0--only-blue.svg" alt="Open source · GPL-3.0-only"></a></p>
 
-<p>QuotaView brings your AI agents’ work and usage together at the top of your desktop. See who is working, who needs a decision, and who just finished. Expand the Island for task details, supported requests, or a closer look at your remaining quota.</p>
+<p align="center">
+  <a href="docs/media/readme/1.0/en/form-notch-en.png"><img src="docs/media/readme/1.0/en/form-notch-en.png" width="48%" alt="Tasks from multiple agents in QuotaView 1.0 Official Edition"></a>
+  <a href="docs/media/readme/1.0/en/usage-overview-en.png"><img src="docs/media/readme/1.0/en/usage-overview-en.png" width="48%" alt="Usage across agents in QuotaView 1.0 Pro"></a>
+  <br><sub><a href="https://quotaview.app/en/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_preview">QuotaView 1.0 Official Edition</a> · Task list and Pro usage overview · <a href="#in-action">More screenshots</a></sub>
+</p>
 
+<p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a> · <a href="https://quotaview.app/download/macos/official">Download QuotaView 1.0</a></strong> · <a href="#editions">Compare editions ↓</a></p>
+
+<a name="editions"></a>
+<h2>Choose your Mac edition</h2>
+
+<p>Both editions are free to use. The full source for the open-source edition stays on GitHub. The official edition is developed separately and includes a free mode and Pro.</p>
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<h3>QuotaView Open Source</h3>
+<p><strong>0.9.9 Build 6 · Free and open source</strong></p>
+<p>Build the app yourself or keep using the features you already have.</p>
+<ul>
+<li>Connect 17 agents and view up to <strong>4 task cards</strong>.</li>
+<li>Handle supported approvals and questions in the Island or jump back to a session.</li>
+<li>Check usage by agent and keep quota visible with desktop widgets.</li>
+</ul>
+<p>Build 6 is the last feature update. All current features stay free. Future updates will only fix bugs.</p>
+</td>
+<td width="50%" valign="top">
+<h3>QuotaView 1.0 Official Edition</h3>
+<p><strong>Closed source · Free mode or a one-time Pro purchase</strong></p>
+<p>Follow several projects at once and see usage across agents in one place.</p>
+<ul>
+<li><strong>Free mode</strong> shows <strong>2 task cards</strong>, task details, and usage by agent.</li>
+<li><strong>Pro</strong> adds the full task list, a combined usage overview, approvals and replies in the Island, and links back to conversations.</li>
+<li>Try Pro for 48 hours from first launch. No card required.</li>
+</ul>
+<p>New features and integrations will come exclusively to this edition. The initial 1.0 release does not include desktop widgets.</p>
+</td>
+</tr>
+<tr>
+<td align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a></strong> · <a href="#build">Build from source</a></td>
+<td align="center"><strong><a href="https://quotaview.app/download/macos/official">Download 1.0</a></strong> · <a href="https://quotaview.app/en/pricing?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_plans">Compare Free and Pro ↗</a></td>
+</tr>
+</table>
+
+<p><sub>The two editions update separately. You can keep using the open-source edition without switching or paying. After the 1.0 trial, use free mode or buy Pro once. Pro includes a year of in-app updates, with optional manual renewal.</sub></p>
 
 <a name="highlights"></a>
-<h2>Highlights</h2>
+<h2>Open-source highlights</h2>
 
-<p>A full feature overview of <strong>macOS 0.9.9</strong>. See the <a href="#windows">separate Windows notes</a> for its version and feature scope.</p>
+<p>These features apply to macOS 0.9.9 Build 6. See <a href="#windows">Windows</a> for its features and download.</p>
 
 <table class="highlights">
 <tr>
@@ -26,8 +67,8 @@
 <p><strong>👀 Every agent, at a glance</strong></p>
 <ul>
 <li>Follow multiple local sessions through thinking, working, waiting, completed, and failed states.</li>
-<li>See available task titles, models, Tokens, elapsed time, and active tools on each card.</li>
-<li>Expand task details and public completion content, with subagent activity when the source provides parent relationships.</li>
+<li>Each card shows the available task title, model, token count, elapsed time, and active tool.</li>
+<li>Open a card to read the result and follow subtasks when the agent reports them.</li>
 <li>Archive tasks, hover to expand, or pin the Island open to keep current work in view.</li>
 </ul>
 </td>
@@ -35,7 +76,7 @@
 <p><strong>✋ Approvals and answers in place</strong></p>
 <ul>
 <li>Review commands, working directories, reasons, and permission scopes before deciding.</li>
-<li>Allow or deny supported Codex, Claude Code, DSH, and Antigravity permission requests from the Island.</li>
+<li>Approve or deny requests from compatible clients such as Codex, Claude Code, DeepSeek Harness, and Antigravity.</li>
 <li>Answer supported Codex questions and Claude Code single-choice questions in place.</li>
 <li>Unsupported requests and forms return to the original client for confirmation.</li>
 </ul>
@@ -43,11 +84,11 @@
 </tr>
 <tr>
 <td width="50%" valign="top">
-<p><strong>📊 Quota, Tokens, and cost</strong></p>
+<p><strong>📊 Quota, tokens, and cost</strong></p>
 <ul>
 <li>Switch between Codex and Claude Code to see available five-hour and weekly limits and reset times.</li>
-<li>Explore Token history, estimated model costs, and activity heatmaps.</li>
-<li>See available Codex plan and Credits data; enable Claude official limit collection when needed.</li>
+<li>Explore 30 days of token usage and estimated costs per agent, along with activity heatmaps.</li>
+<li>Check your Codex plan and credits. Enable Claude quota tracking when you need it.</li>
 <li>Keep usage visible with a floating capsule and Small / Medium desktop widgets.</li>
 </ul>
 </td>
@@ -55,7 +96,7 @@
 <p><strong>🎟️ Reset credits before they expire</strong></p>
 <ul>
 <li>See available Codex reset credits and a time-ordered list of those expiring within a week.</li>
-<li>Scan a compact “Expiring soon + time” row; hover for the full date and time zone.</li>
+<li>Hover over an expiration time to see the full date and time zone.</li>
 <li>Protect credits with a usage switch, confirm each reset, and retry interrupted operations safely.</li>
 <li>Copy /limit-reset for Claude Code and run it in the original client.</li>
 </ul>
@@ -66,7 +107,7 @@
 <p><strong>🎨 Make it fit your desktop</strong></p>
 <ul>
 <li>Choose liquid glass or classic solid color, with live previews of state smoke, quantum noise, and liquid waves.</li>
-<li>Adjust expanded width, capsule visibility, privacy, and auto-expand; completed cards use a neutral background.</li>
+<li>Adjust expanded width, capsule visibility, privacy, and auto-expand. Completed cards use a neutral background.</li>
 <li>Follow the active window or pointer across displays, or keep the Island on a selected screen.</li>
 <li>Use Simplified Chinese, Traditional Chinese, English, Japanese, Korean, or Spanish.</li>
 </ul>
@@ -74,124 +115,128 @@
 <td width="50%" valign="top">
 <p><strong>⚡ Local processing, work on demand</strong></p>
 <ul>
-<li>Manage 11 agent integration entries with independent switches and connection status.</li>
-<li>Process task information locally through local APIs, session records, hooks, or plugins.</li>
+<li>Manage 17 agent integrations with independent switches and connection status.</li>
+<li>Read task status on your Mac via local APIs, session records, hooks, or plugins.</li>
 <li>Reduce repeated reads, parse Claude transcripts in the background, and load effect renderers on demand.</li>
-<li>Developer ID signed and Apple notarized; update checks are on by default, with downloads and installation confirmed by you.</li>
+<li>Turn off unused integrations and decide when to download and install updates.</li>
 </ul>
 </td>
 </tr>
 </table>
 
-<p><sub>Native liquid glass requires macOS 26+; macOS 14–15 uses translucent material. Quota and metadata depend on the source; missing data stays unknown. Costs are estimates.</sub></p>
-
+<p><sub>Native liquid glass requires macOS 26+. macOS 14–15 uses translucent material. Quota and metadata depend on the source. Missing data stays unknown. Costs are estimates.</sub></p>
 
 <a name="supported-agents"></a>
 <h2>Supported agents</h2>
 
-<p>Enable each integration in Settings → Agent integration. Every entry is managed independently.</p>
+<p>Choose from 17 integrations in Settings → Agent integration. Devin Desktop and Devin CLI have separate switches.</p>
 
 <table class="agents">
 <tr>
-<td align="center" width="20%" valign="top"><img src="Sources/QuotaView/Resources/CodexProviderIcon.png" alt="Codex official icon" width="44"><br><strong>Codex</strong><br><sub></sub></td>
-<td align="center" width="20%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/ClaudeApplicationIcon.imageset/ClaudeApplicationIcon.png" alt="Claude Code official icon" width="44"><br><strong>Claude Code</strong><br><sub></sub></td>
-<td align="center" width="20%" valign="top"><img src="docs/media/readme/agents/dsh.svg" alt="DSH official icon" width="44"><br><strong>DSH</strong><br><sub></sub></td>
-<td align="center" width="20%" valign="top"><img src="docs/media/readme/agents/kimi.svg" alt="Kimi Code official icon" width="44"><br><strong>Kimi Code</strong><br><sub></sub></td>
-<td align="center" width="20%" valign="top"><img src="docs/media/readme/agents/cursor.svg" alt="Cursor official icon" width="44"><br><strong>Cursor</strong><br><sub>Preview</sub></td>
+<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/CodexProviderIcon256.png" alt="" width="38"><br><strong>Codex</strong></td>
+<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/ClaudeApplicationIcon.imageset/ClaudeApplicationIcon.png" alt="" width="38"><br><strong>Claude Code</strong></td>
+<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/AntigravityApplicationIcon.imageset/Antigravity.png" alt="" width="38"><br><strong>Antigravity</strong></td>
+<td align="center" width="25%" valign="top"><img src="docs/media/readme/agents/dsh.svg" alt="" width="38"><br><strong>DeepSeek Harness</strong></td>
 </tr>
 <tr>
-<td align="center" width="20%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/GeminiCLIProviderMark.imageset/GeminiCLIProviderMark.svg" alt="Gemini CLI official icon" width="44"><br><strong>Gemini CLI</strong><br><sub>Preview</sub></td>
-<td align="center" width="20%" valign="top"><img src="docs/media/readme/agents/opencode.svg" alt="OpenCode official icon" width="44"><br><strong>OpenCode</strong><br><sub>Preview</sub></td>
-<td align="center" width="20%" valign="top"><img src="docs/media/readme/agents/copilot.svg" alt="GitHub Copilot CLI official icon" width="44"><br><strong>GitHub Copilot CLI</strong><br><sub>Preview</sub></td>
-<td align="center" width="20%" valign="top"><img src="docs/media/readme/agents/devin.svg" alt="Devin Desktop official icon" width="44"><br><strong>Devin Desktop</strong><br><sub>Preview</sub></td>
-<td align="center" width="20%" valign="top"><img src="docs/media/readme/agents/devin.svg" alt="Devin CLI official icon" width="44"><br><strong>Devin CLI</strong><br><sub>Preview</sub></td>
+<td align="center" width="25%" valign="top"><img src="docs/media/readme/agents/kimi.svg" alt="" width="38"><br><strong>Kimi Code CLI</strong></td>
+<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/GrokBuildProviderIcon.imageset/GrokBuild.png" alt="" width="38"><br><strong>Grok Build</strong></td>
+<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/GeminiCLIProviderMark.imageset/GeminiCLIProviderMark.svg" alt="" width="38"><br><strong>Gemini CLI</strong></td>
+<td align="center" width="25%" valign="top"><img src="docs/media/readme/agents/opencode.svg" alt="" width="38"><br><strong>OpenCode</strong></td>
 </tr>
 <tr>
-<td align="center" width="20%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/AntigravityApplicationIcon.imageset/Antigravity.png" alt="Antigravity" width="44"><br><strong>Antigravity</strong></td>
+<td align="center" width="25%" valign="top"><img src="docs/media/readme/agents/copilot.svg" alt="" width="38"><br><strong>GitHub Copilot CLI</strong></td>
+<td align="center" width="25%" valign="top"><img src="docs/media/readme/agents/devin.svg" alt="" width="38"><br><strong>Devin Desktop / CLI</strong></td>
+<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/OrcaApplicationIcon.imageset/Orca.png" alt="" width="38"><br><strong>Orca</strong></td>
+<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/T3CodeApplicationIcon.imageset/T3Code.png" alt="" width="38"><br><strong>T3 Code</strong></td>
+</tr>
+<tr>
+<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/WorkBuddyProviderMark.imageset/WorkBuddyProviderMark.svg" alt="" width="38"><br><strong>WorkBuddy</strong></td>
+<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/ZCodeProviderMark.imageset/ZCode.png" alt="" width="38"><br><strong>ZCode</strong></td>
+<td align="center" width="25%" valign="top"><img src="docs/media/readme/agents/pi.svg" alt="" width="38"><br><strong>Pi</strong></td>
+<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/QoderProviderIcon.imageset/Qoder.png" alt="" width="38"><br><strong>Qoder</strong></td>
 </tr>
 </table>
 
-<p><strong>Approvals and replies:</strong> Handle supported approvals from Codex, Claude Code, DSH, and Antigravity in the Island. Codex and Claude Code also support answering some questions.</p>
-<p><strong>Open conversation:</strong> When QuotaView can identify the original session, open it from task details in Codex, Claude Code desktop sessions, official DSH, Antigravity, Cursor, or Devin Desktop. DSH and Antigravity require Accessibility permission. Check its status at the top of Agent integration.</p>
-
-<p><strong>Devin:</strong> Desktop and CLI appear separately. Desktop covers local Devin Local sessions. Models and current-turn Tokens require compatible local records; start a new turn after updating.</p>
-
-<p><strong>Compatibility:</strong> Preview integrations are still being validated across client environments. OpenCode currently covers 1.x. Available data and interactions differ by client.</p>
+<p>Task details, approvals, and usage depend on the client version and permissions. Open the original window or terminal from task details when QuotaView can identify the session. Some DeepSeek Harness and Antigravity actions require Accessibility permission.</p>
+<p>Grok Build works with existing Cursor settings. When Orca or T3 Code uses Codex, QuotaView combines cards only if they refer to the same turn.</p>
 
 <details>
-<summary><strong>View integration capabilities</strong></summary>
+<summary><strong>Compare open-source integrations</strong></summary>
 
 <table>
-<thead><tr><th>Agent</th><th>Task state</th><th>Approvals and replies</th><th>Models and usage</th></tr></thead>
-<tbody><tr><td>Codex</td><td>Tasks, tools, and available parent/subagent activity</td><td>Supported approvals and questions in the Island</td><td>Models, Tokens, quota, Credits, history, and estimated cost</td></tr>
-<tr><td>Claude Code</td><td>Tasks, tools, and completion content</td><td>Supported approvals and single-choice questions in the Island</td><td>Models, Tokens, history, and estimated cost; optional official limits</td></tr>
-<tr><td>Antigravity</td><td>Local sessions and tool activity</td><td>Supported tool approvals in the Island</td><td>Token history from local logs. Live quotas from the official CLI or desktop app.</td></tr>
-<tr><td>DSH</td><td>Native plugin events, session titles, final answers, and available child sessions</td><td>Supported tool approvals in the Island; otherwise confirm in DSH</td><td>Models and Tokens supplied by events</td></tr>
-<tr><td>Kimi Code</td><td>Hook task, tool, and state events</td><td>Permission reminders; confirm in the client</td><td>Models supplied by events; no account quota panel</td></tr>
-<tr><td>Cursor · Preview</td><td>Local hook task and tool state</td><td>Confirm in the client; no permission reminders</td><td>Models supplied by events; no account quota panel</td></tr>
-<tr><td>Gemini CLI · Preview</td><td>Local hook task and tool state</td><td>Permission reminders; confirm in the client</td><td>Models supplied by events; no account quota panel</td></tr>
-<tr><td>OpenCode · Preview</td><td>1.x plugin tasks, tools, and child sessions</td><td>Permission reminders; confirm in the client</td><td>Models and titles supplied by events; no account quota panel</td></tr>
-<tr><td>GitHub Copilot CLI · Preview</td><td>Local hook task and tool state</td><td>Permission reminders; confirm in the client</td><td>Metadata supplied by events; no account quota panel</td></tr>
-<tr><td>Devin Desktop · Preview</td><td>Local Devin Local sessions; independent switch</td><td>Permission reminders; confirm in the client</td><td>Session model and current-turn Tokens from compatible local records</td></tr>
-<tr><td>Devin CLI · Preview</td><td>Local CLI sessions; independent switch</td><td>Permission reminders; confirm in the client</td><td>Session model and current-turn Tokens from compatible local records</td></tr>
-</tbody></table>
+<thead><tr><th>Agent</th><th>Task status</th><th>Approvals and replies</th><th>Models and usage</th></tr></thead>
+<tbody>
+<tr><td>Codex</td><td>Tasks, tools, and subtasks</td><td>Approvals and questions in the Island</td><td>Quota, credits, token history, and estimated costs</td></tr>
+<tr><td>Claude Code</td><td>Tasks, tools, plans, and results</td><td>Approvals and single-choice replies in the Island</td><td>Optional quota lookup, local tokens, and estimated costs</td></tr>
+<tr><td>Antigravity</td><td>Steps, tools, and subtasks</td><td>Supported requests in the Island</td><td>Live quota and local token history</td></tr>
+<tr><td>DeepSeek Harness</td><td>Plugin events, child sessions, and results</td><td>Supported requests in the Island</td><td>DeepSeek balance and local token history</td></tr>
+<tr><td>Kimi Code CLI</td><td>Tasks and tool status from hooks</td><td>Confirm in Kimi</td><td>Quota and local token history</td></tr>
+<tr><td>Grok Build</td><td>Local tasks and tool status</td><td>Use the original client</td><td>Quota for compatible accounts</td></tr>
+<tr><td>Gemini CLI</td><td>Tasks and tool status from hooks</td><td>Confirm in Gemini CLI</td><td>Quota and local token history</td></tr>
+<tr><td>OpenCode</td><td>Tasks, tools, and child sessions via the 1.x plugin</td><td>Supported requests in the Island</td><td>OpenCode Go quota and local token history</td></tr>
+<tr><td>GitHub Copilot CLI</td><td>Tasks and tool status from hooks</td><td>Confirm in Copilot CLI</td><td>Quota and local token history</td></tr>
+<tr><td>Devin Desktop</td><td>Local Devin sessions</td><td>Supported commands in the Island</td><td>Organization quota shared with the CLI and local usage records</td></tr>
+<tr><td>Devin CLI</td><td>Local CLI tasks</td><td>Supported commands in the Island</td><td>Organization quota shared with Desktop</td></tr>
+<tr><td>Orca</td><td>Workspace conversations and terminal tasks</td><td>Use the original client</td><td>Usage belongs to the agent running the task</td></tr>
+<tr><td>T3 Code</td><td>Local sessions and pending requests</td><td>Use the original client</td><td>Model and local token history</td></tr>
+<tr><td>WorkBuddy</td><td>Sessions, running tasks, and pending requests</td><td>Use WorkBuddy</td><td>Model and local token history</td></tr>
+<tr><td>ZCode</td><td>Tasks, tools, and interruptions</td><td>Confirm in ZCode</td><td>Model and local token history</td></tr>
+<tr><td>Pi</td><td>Tasks, tools, and context compaction</td><td>Use Pi</td><td>Model and local token history</td></tr>
+<tr><td>Qoder</td><td>Tasks, tools, and subtasks</td><td>Confirm in Qoder</td><td>Model and token counts from the client</td></tr>
+</tbody>
+</table>
 <p><a href="docs/specs/agent-integrations.md">Integration details and compatibility</a></p>
 </details>
 
-
 <a name="in-action"></a>
-<h2>In action</h2>
+<h2>QuotaView 1.0 in action</h2>
 
-<p><strong>Expanded state: tasks and details across agents</strong></p>
-<p><img src="docs/media/readme/1.0/en/form-notch-en.png" alt="Expanded state: tasks and details across agents"></p>
+<p>These screenshots show the <strong>1.0 Official Edition</strong>. After the trial, approvals in the Island, jumping to conversations, and using reset credits require Pro in 1.0. The open-source edition keeps its existing support for these actions.</p>
 
-<p><strong>Approvals: review the request before deciding</strong></p>
-<p><img src="docs/media/readme/1.0/en/flow-approval-en.png" alt="Approvals: review the request before deciding"></p>
+<table>
+<tr>
+<td width="33%" valign="top"><a href="docs/media/readme/1.0/en/flow-approval-en.png"><img src="docs/media/readme/1.0/en/flow-approval-en.png" alt="Review a request in QuotaView 1.0 Pro"></a><br><strong>Review a request</strong><br>Check the command and working directory before you approve it.</td>
+<td width="33%" valign="top"><a href="docs/media/readme/1.0/en/flow-jump-en.png"><img src="docs/media/readme/1.0/en/flow-jump-en.png" alt="Return to a conversation from QuotaView 1.0 Pro"></a><br><strong>Return to a conversation</strong><br>Read the result and jump back to the exact session.</td>
+<td width="33%" valign="top"><a href="docs/media/readme/1.0/en/usage-codex-en.png"><img src="docs/media/readme/1.0/en/usage-codex-en.png" alt="Codex usage and reset credits in QuotaView 1.0"></a><br><strong>Check Codex usage</strong><br>See the next reset, token counts, and estimated costs.</td>
+</tr>
+</table>
 
-<p><strong>Result: review the outcome and open the conversation</strong></p>
-<p><img src="docs/media/readme/1.0/en/flow-jump-en.png" alt="Result: review the outcome and open the conversation"></p>
-
-<p><strong>Usage overview: quota, Tokens, and activity across agents</strong></p>
-<p><img src="docs/media/readme/1.0/en/usage-overview-en.png" alt="Usage overview: quota, Tokens, and activity across agents"></p>
-
-<p><strong>Codex usage: quota, Tokens, cost, and reset credits</strong></p>
-<p><img src="docs/media/readme/1.0/en/usage-codex-en.png" alt="Codex usage: quota, Tokens, cost, and reset credits"></p>
-
+<p align="center"><strong><a href="https://quotaview.app/en/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_gallery">Explore QuotaView 1.0 on the website ↗</a></strong></p>
 
 <a name="installation"></a>
 <h2>Installation and updates</h2>
 
-<p><strong>macOS 14+</strong> · Universal Apple silicon + Intel · Developer ID signed · Apple notarized</p>
+<p>Both editions support Apple silicon and Intel Macs running macOS 14 or later. Each download link points to the latest published build of that edition. See <a href="VERSION_HISTORY.md">version history</a> for the current releases.</p>
 
-<ol><li>Download <a href="https://github.com/Duoasa/QuotaView/releases/download/v0.9.9-build.5/QuotaView-v0.9.9-build.5.zip">QuotaView 0.9.9 Build 5</a>, unzip it, and open <code>QuotaView.app</code>.</li><li>Open Settings → Agent integration and enable the agents installed and configured on your Mac.</li><li>Codex can discover local tasks automatically. After installing hooks or plugins, start a new session or restart the client as prompted.</li></ol>
+<ol>
+<li>Download the <a href="https://quotaview.app/download/macos">stable open-source edition</a>, unzip it, and open <code>QuotaView.app</code>. For the <a href="https://quotaview.app/download/macos/official">official edition</a>, unzip the download, open the DMG, and drag the app to Applications.</li>
+<li>Open Settings → Agent integration and enable the agents installed on your Mac. QuotaView can discover local Codex tasks automatically.</li>
+<li>After installing hooks or plugins, start a new session or restart the client when prompted.</li>
+</ol>
 
-<p><strong>Automatic update checks are on by default.</strong> Existing preferences are respected, and checks can be disabled in Settings. Downloads and installation still require confirmation.</p>
+<p>Automatic update checks are on by default. You can turn them off in Settings. Downloads and installation require confirmation. The open-source edition will never switch to the official edition automatically.</p>
 
 <details>
-<summary><strong>New in 0.9.9</strong></summary>
+<summary><strong>What’s new in Open Source 0.9.9 Build 6</strong></summary>
 <ul>
-<li>Build 5 reads quotas from Claude Desktop, keeps both capsules on the same agent, and fixes quota errors after account changes, invalid readings, or CLI connection failures.</li>
-<li>Build 4 refreshes the island’s Liquid Glass rendering, adds a redesigned per-agent quota view and delivers announcements in the app.</li>
-<li>Build 3 fixes DSH approvals with older settings and lets you send answers to a visible Codex question from the island. Approval and question panels follow your island width.</li>
-<li>Build 2 groups Antigravity subtasks under their parent and preserves Claude Code subagent names across tool events.</li>
-<li>The open-source macOS edition continues on its own release track. Updates are available in the app and on the QuotaView website.</li>
-<li>Follow Antigravity’s current step and track multi-step plans in Antigravity and Claude Code.</li>
-<li>Answer supported single questions and review approvals in the island, or jump back to the matching terminal session.</li>
-<li>Check quotas and balances directly across seven providers and manage all 11 agent connections in Settings.</li>
+<li>Orca, T3 Code, WorkBuddy, ZCode, Pi, and Qoder bring the total to 17 integrations.</li>
+<li>View 30 days of token counts and estimated costs per agent. Refresh updates only the selected agent.</li>
+<li>Orca and T3 Code tasks that match the same Codex turn share one card. Approvals and answers still go back to the original session.</li>
+<li>After you switch Codex accounts or workspaces, late responses no longer overwrite current usage.</li>
 </ul>
-<p><a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5">Full release notes</a> · <a href="VERSION_HISTORY.md">Version history</a></p>
+<p><a href="https://github.com/Duoasa/QuotaView/releases">All releases</a> · <a href="VERSION_HISTORY.md">Version history</a></p>
 </details>
-
 
 <a name="windows"></a>
 <h2>Windows · Separate edition</h2>
 
-<p>The current Windows release is <strong>0.8.3-win.13</strong>, with its own release and update channel. The product images and agent list above describe macOS 0.9.9.</p>
+<p>The current Windows release is <strong>0.8.3-win.13</strong>, with its own release and update channel. The edition comparison and agent list above apply to macOS.</p>
 
 <ul>
 <li>Includes a solid-color Island, task status, approvals and answers for compatible clients, usage statistics, AI orb, and quantum noise.</li>
-<li>Features are adapted to Windows. Native macOS liquid glass and desktop widgets are not included; see the Windows documentation for its agent scope.</li>
-<li>Requires Windows x64 and WebView2 Evergreen Runtime. Extract the whole archive and run <code>QuotaView.Native.exe</code>; keep the full application folder.</li>
+<li>Features are adapted to Windows. Native macOS liquid glass and desktop widgets are not included. See the Windows documentation for its agent scope.</li>
+<li>Requires Windows x64 and WebView2 Evergreen Runtime. Extract the whole archive and run <code>QuotaView.Native.exe</code>. Keep the full application folder.</li>
 </ul>
 
 <p><a href="https://github.com/Duoasa/QuotaView/releases/download/v0.8.3-win.13/QuotaView-Windows-0.8.3-win.13-x64.zip"><strong>Download for Windows</strong></a> · <a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.8.3-win.13">Windows release notes</a> · <a href="Windows/README.md">Installation and connections</a></p>
@@ -206,14 +251,14 @@
 
 
 <a name="build"></a>
-<h2>Build from source</h2>
+<h2>Build the open-source edition</h2>
 
 <pre><code>git clone https://github.com/Duoasa/QuotaView.git
 cd QuotaView
 swift test
 swift run QuotaView</code></pre>
 
-<p>Requires Swift 6 or a compatible Xcode toolchain; DSH plugin tests also require Node.js. For the complete app and widgets, open <code>QuotaView.xcodeproj</code>, select the <strong>QuotaView</strong> scheme and <strong>My Mac</strong>, then run.</p>
+<p>Requires Swift 6 or a compatible Xcode toolchain. DSH plugin tests also require Node.js. For the complete app and widgets, open <code>QuotaView.xcodeproj</code>, select the <strong>QuotaView</strong> scheme and <strong>My Mac</strong>, then run.</p>
 
 <p><a href="docs/workflow/RELEASE.md">Release workflow</a> · <a href="Windows/README.md">Windows build instructions</a></p>
 
@@ -223,12 +268,12 @@ swift run QuotaView</code></pre>
 
 <p><a href="https://github.com/Duoasa/QuotaView/issues/new/choose">Report an issue</a> · <a href="CONTRIBUTING.md">Contributing</a> · <a href="docs/specs/README.md">Design and behavior specs</a></p>
 
-<p>QQ feedback group: <strong>1108649282</strong></p>
+<p>QQ feedback group <strong>1108649282</strong></p>
 
 <p align="center"><img src="docs/media/readme/shared/feedback-qr.jpg" alt="QuotaView QQ feedback group QR code" width="240"></p>
 
 <h2>License</h2>
 
-<p>Copyright © 2026 Duoasa. This revision of QuotaView is licensed under the <a href="LICENSE">GNU General Public License, version 3 only (GPL-3.0-only)</a>. Components and assets with separate license or attribution notices retain their own terms.</p>
+<p>Copyright © 2026 Duoasa. The open-source edition in this repository is licensed under the <a href="LICENSE">GNU General Public License, version 3 only (GPL-3.0-only)</a>. Components and assets with separate license or attribution notices retain their own terms.</p>
 
 <p>Previously published MIT versions, including <a href="https://github.com/Duoasa/QuotaView/blob/v0.9.9-build.1/LICENSE">macOS 0.9.9 Build 1</a>, retain their <a href="LICENSES/MIT.txt">original MIT license</a>.</p>

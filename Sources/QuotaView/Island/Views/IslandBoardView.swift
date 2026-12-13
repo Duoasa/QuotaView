@@ -14,18 +14,19 @@ private struct IslandBoardTaskRow: View {
     let reduceMotion: Bool
     let subagentsVisible: Bool
     var cardWidth: CGFloat = 656
-    let onArchive: () -> Void
-    let action: () -> Void
+    let board: IslandBoardState
     @State private var hovered = false
     var body: some View {
-        Button(action: action) {
+        Button { board.select(task.id) } label: {
             IslandTaskCard(progressEffect: progressEffect, task: task, selected: selected, metadata: metadata, english: english,
                 playback: playback, effectVisible: effectVisible, reduceMotion: reduceMotion,
                 subagentsVisible: subagentsVisible, hovered: hovered, showsArchiveButton: true, cardWidth: cardWidth)
         }.buttonStyle(.plain)
             .overlay(alignment: Alignment(horizontal: .trailing, vertical: .islandTaskHeader)) {
                 // Sibling hit target: archive must never also select/open the card.
-                IslandTaskArchiveButton(english: english, showsArchiveIcon: hovered, provider: task.provider, action: onArchive)
+                IslandTaskArchiveButton(english: english, showsArchiveIcon: hovered, provider: task.provider) {
+                    board.archiveTask(task.id)
+                }
                     .padding(.trailing, IslandBoardLayout.contentInset)
                     .alignmentGuide(.islandTaskHeader) { $0[VerticalAlignment.center] }
             }
@@ -41,12 +42,15 @@ struct IslandBoardView: View {
     @ObservedObject var state: IslandBoardState
     let compactContent: Bool
     @State private var visibility = IslandListVisibility()
+    @State private var listHovered = false
+    @State private var railHovered = false
     private var visibleElements: Set<IslandListElement> { visibility.visible }
     private var scrollLink: IslandTaskScrollLink { state.taskScrollLink }
-    @State private var approvalScrollLink = IslandTaskScrollLink()
     var body: some View {
         Group {
-            if compactContent { compact }
+            // Keep the layouts of these fixed regions out of the root's generic
+            // type. Each region retains its own state and list row identities.
+            if compactContent { AnyView(compact) }
             else {
                 VStack(spacing: 0) {
                     header
@@ -57,61 +61,15 @@ struct IslandBoardView: View {
                             request: approval.request, metrics: state.approvalMetrics(request: approval.request),
                             english: state.english, visible: !state.compact && state.display?.visible == true,
                             playbackEnabled: state.display?.playbackEnabled == true, reduceMotion: state.reduceMotion,
-                            scrollLink: approvalScrollLink,
                             draft: state.approvalDraftBinding(for: approval.request.id),
-                            onDecision: { requestID, decision in state.onConfirmation?(approval.task.id, requestID, decision) },
-                            onDismiss: { state.onDismissConfirmation?(approval.task.id, approval.request.id) },
+                            onDecision: { requestID, decision in state.onConfirmation?(approval.request.sourceTaskID ?? approval.task.id, requestID, decision) },
+                            onDismiss: { state.onDismissConfirmation?(approval.request.sourceTaskID ?? approval.task.id, approval.request.id) },
                             showsLocalDismiss: approval.request.canDismissLocally,
                             onArchive: { state.onArchive?(approval.task.id) },
                             progressEffect: state.display?.effect ?? .dropField, utilities: IslandUtilityActions(state: state))
                             .id(approval.request.id)
                     } else {
-                        Group {
-                            let layout = IslandTaskListLayout(taskIDs: state.visibleTasks.map(\.id),
-                                detailID: state.inlineDetail?.id, detailHeight: state.detailHeight, rowHeights: state.rowHeights)
-                            let residents = visibility.residentTaskIDs.union(
-                                scrollLink.transitionResidents(layout: layout, viewport: state.listHeight))
-                            ScrollView(.vertical) {
-                                // A variable-height detail makes LazyVStack estimate offscreen rows
-                                // incorrectly. Exact row slots keep rail/visibility geometry deterministic;
-                                // viewport/nearby content stays mounted, with offscreen playback stopped.
-                                VStack(spacing: IslandBoardLayout.rowSpacing) {
-                                    ForEach(state.visibleTasks, id: \.id) { task in
-                                        taskGroup(task, residentTaskIDs: residents).id(task.id)
-                                    }
-                                    if state.visibleTasks.isEmpty {
-                                        Text(state.text("等待任务开始", "Waiting for tasks"))
-                                            .font(.system(size: 12)).foregroundStyle(IslandBoardStyle.muted)
-                                            .frame(maxWidth: .infinity).frame(height: IslandBoardLayout.rowHeight)
-                                    }
-                                }.padding(.leading, IslandBoardLayout.listInset)
-                                    .padding(.trailing, state.showsScrollRail
-                                        ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset)
-                                    .padding(.vertical, IslandBoardLayout.listVerticalInset)
-                                    .background(IslandTaskScrollConfiguration(
-                                        layout: layout,
-                                        active: !state.compact && state.display?.visible == true,
-                                            onVisibilityChange: { visibility = $0 }, link: scrollLink, viewportHeight: state.listHeight))
-                            }.scrollIndicators(.never)
-                            .frame(height: state.listHeight)
-                            .overlay {
-                                IslandTaskEdgeOverlay(link: scrollLink)
-                                    .padding(.leading, IslandBoardLayout.listInset)
-                                    .padding(.trailing, state.showsScrollRail
-                                        ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset)
-                                    .allowsHitTesting(false).accessibilityHidden(true)
-                            }
-                            .overlay(alignment: .trailing) {
-                                if state.showsScrollRail {
-                                    IslandTaskScrollRailView(link: scrollLink, label: state.text("任务滚动条", "Task scrollbar"))
-                                        .frame(width: IslandBoardLayout.scrollRailWidth, height: state.listHeight - IslandBoardLayout.rowSpacing)
-                                        .padding(.trailing, IslandBoardLayout.scrollRailTrailingInset)
-                                        .padding(.bottom, IslandBoardLayout.rowSpacing)
-                                }
-                            }
-                            // Target rows are mounted in this body; native layout
-                            // restores the anchor before visibility and drawing commit.
-                        }
+                        taskList
                         IslandChromeFooter {
                             HStack(spacing: 12) {
                                 HStack(spacing: 5) {
@@ -178,6 +136,69 @@ struct IslandBoardView: View {
         .transaction { $0.animation = nil }
         .accessibilityHidden(compactContent ? !state.compact : state.compact)
     }
+    private var emptyTaskRow: some View {
+        Text(state.text("等待任务", "Waiting for tasks"))
+            .font(.system(size: 16, weight: .medium)).foregroundStyle(IslandBoardStyle.muted)
+            .frame(maxWidth: .infinity).frame(height: IslandBoardLayout.rowHeight)
+    }
+
+    @ViewBuilder private var taskList: some View {
+        let tasks = state.visibleTasks
+        if tasks.isEmpty && state.listHeight >= IslandBoardLayout.rowHeight + 2 * IslandBoardLayout.listVerticalInset {
+            emptyTaskRow
+                .padding(.horizontal, IslandBoardLayout.listInset)
+                .padding(.vertical, IslandBoardLayout.listVerticalInset)
+        } else {
+            let layout = IslandTaskListLayout(taskIDs: tasks.map(\.id),
+                detailID: state.inlineDetail?.id, detailHeight: state.detailHeight, rowHeights: state.rowHeights)
+            let residents = visibility.residentTaskIDs.union(
+                scrollLink.transitionResidents(layout: layout, viewport: state.listHeight))
+            ScrollView(.vertical) {
+                // A variable-height detail makes LazyVStack estimate offscreen rows
+                // incorrectly. Exact row slots keep rail/visibility geometry deterministic;
+                // viewport/nearby content stays mounted, with offscreen playback stopped.
+                VStack(spacing: IslandBoardLayout.rowSpacing) {
+                    ForEach(tasks, id: \.id) { task in
+                        if let row = layout.slot(for: .task(task.id)) {
+                            taskGroup(task, row: row, detail: layout.slot(for: .detail(task.id)), residentTaskIDs: residents).id(task.id)
+                        }
+                    }
+                    if tasks.isEmpty { emptyTaskRow }
+                }.padding(.leading, IslandBoardLayout.listInset)
+                    .padding(.trailing, state.showsScrollRail
+                        ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset)
+                    .padding(.vertical, IslandBoardLayout.listVerticalInset)
+                    .background(IslandTaskScrollConfiguration(
+                        layout: layout,
+                        active: !state.compact && state.display?.visible == true,
+                            onVisibilityChange: { visibility = $0 }, link: scrollLink, viewportHeight: state.listHeight))
+            }.scrollIndicators(.never)
+            .frame(height: state.listHeight)
+            .overlay {
+                IslandTaskEdgeOverlay(link: scrollLink)
+                    .padding(.leading, IslandBoardLayout.listInset)
+                    .padding(.trailing, state.showsScrollRail
+                        ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+            .overlay(alignment: .trailing) {
+                if state.showsScrollRail {
+                    IslandTaskScrollRailView(link: scrollLink, label: state.text("任务滚动条", "Task scrollbar"),
+                                            listHovered: listHovered, railHovered: railHovered)
+                        .frame(width: IslandBoardLayout.scrollRailWidth, height: state.listHeight - IslandBoardLayout.rowSpacing)
+                        .onHover { railHovered = $0 }
+                        .onDisappear { railHovered = false }
+                        .padding(.trailing, IslandBoardLayout.scrollRailTrailingInset)
+                        .padding(.bottom, IslandBoardLayout.rowSpacing)
+                }
+            }
+            .onHover { listHovered = $0 }
+            .onDisappear { listHovered = false; visibility = IslandListVisibility() }
+            // Target rows are mounted in this body; native layout
+            // restores the anchor before visibility and drawing commit.
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
@@ -206,7 +227,7 @@ struct IslandBoardView: View {
                 Spacer(minLength: 0)
                 if let approval = state.approval {
                     if approval.request.queueCount > 1 {
-                        Button { state.onNextRequest?(approval.task.id) } label: {
+                        Button { state.onNextRequest?(approval.request.sourceTaskID ?? approval.task.id) } label: {
                             Text("\(approval.request.queueIndex)/\(approval.request.queueCount) →")
                                 .padding(.horizontal, IslandChromeMetrics.labelInset).frame(height: IslandChromeMetrics.buttonSize)
                         }.buttonStyle(IslandUtilityButtonStyle()).accessibilityHint(state.text("下一项待处理请求", "Next pending request"))
@@ -347,11 +368,9 @@ struct IslandBoardView: View {
     private var footerStatus: String {
         state.tasks.isEmpty ? state.summary : state.statusCounts.map { "\($0.count) \($0.title)" }.joined(separator: " · ")
     }
-    private func taskGroup(_ task: CodexMultitaskRenderTask, residentTaskIDs: Set<Int>) -> some View {
-        let layout = IslandTaskListLayout(taskIDs: state.visibleTasks.map(\.id),
-            detailID: state.inlineDetail?.id, detailHeight: state.detailHeight, rowHeights: state.rowHeights)
-        let origin = layout.offset(for: .init(element: .task(task.id), inset: 0)) ?? 0
-        return VStack(spacing: IslandBoardLayout.rowSpacing) {
+    private func taskGroup(_ task: CodexMultitaskRenderTask, row: IslandTaskListLayout.Slot,
+                           detail: IslandTaskListLayout.Slot?, residentTaskIDs: Set<Int>) -> some View {
+        VStack(spacing: IslandBoardLayout.rowSpacing) {
             if residentTaskIDs.contains(task.id) {
                 IslandBoardTaskRow(progressEffect: state.display?.effect ?? .dropField, task: task, selected: (state.detailID ?? state.focusedTask?.id) == task.id,
                     metadata: state.display?.sessionMetadata[task.id], english: state.english,
@@ -361,19 +380,19 @@ struct IslandBoardView: View {
                         && !state.compact && visibleElements.contains(.task(task.id)) && task.playbackEnabled,
                     reduceMotion: state.reduceMotion,
                     subagentsVisible: state.playback && !state.compact && visibleElements.contains(.task(task.id)), cardWidth: state.rowWidth,
-                    onArchive: { state.archiveTask(task.id) }) { state.select(task.id) }
-                    .modifier(IslandCardBottomFade(link: scrollLink, origin: origin, height: state.rowHeight(task)))
-            } else { Color.clear.frame(height: state.rowHeight(task)) }
-            if state.inlineDetail?.id == task.id {
+                    board: state)
+                    .modifier(IslandCardBottomFade(link: scrollLink, origin: row.origin, height: row.height))
+            } else { Color.clear.frame(height: row.height) }
+            if let detail {
                 if residentTaskIDs.contains(task.id) {
                     detailView(task)
                         .modifier(IslandCardBottomFade(link: scrollLink,
-                            origin: origin + state.rowHeight(task) + IslandBoardLayout.rowSpacing,
-                            height: state.detailHeight))
+                            origin: detail.origin,
+                            height: detail.height))
                 }
-                else { Color.clear.frame(height: state.detailHeight) }
+                else { Color.clear.frame(height: detail.height) }
             }
-        }.frame(height: state.rowHeight(task) + (state.inlineDetail?.id == task.id ? state.detailHeight + IslandBoardLayout.rowSpacing : 0))
+        }.frame(height: row.height + (detail.map { $0.height + IslandBoardLayout.rowSpacing } ?? 0))
     }
     private func detailView(_ task: CodexMultitaskRenderTask) -> some View {
         IslandTaskDetailView(data: state.detailData(for: task), metrics: state.detailMetrics(for: task), english: state.english,
@@ -386,15 +405,18 @@ private struct IslandBoardUsageFlow: View {
     @ObservedObject var state: IslandBoardState
     var body: some View {
         let acceptsUsageInput = state.display?.visible == true && !state.compact && !state.showsReset && !state.resetTransitionInFlight
+        let usage = state.display
+        let extraTokens = usage?.agentTokenDays ?? [:]
         return ZStack(alignment: .top) {
-            IslandUsageBento(snapshot: state.display?.usageSnapshot, usageState: state.display?.usageState ?? .loading, english: state.english,
+            IslandUsageBento(snapshot: usage?.usageSnapshot, savedCodexStatistics: usage?.savedCodexStatistics, usageState: usage?.usageState ?? .loading, english: state.english,
                 contentWidth: state.expandedWidth - IslandBoardLayout.listInset * 2,
-                options: state.display?.usageOptions ?? .init(),
+                options: usage?.usageOptions ?? .init(),
                 privacy: state.display?.privacyMode == true,
                 playbackEnabled: !state.compact && state.playback && !state.showsReset && !state.resetTransitionInFlight,
                 hidesTicket: state.resetTransitionInFlight, onReset: state.openReset,
                 utilities: IslandUtilityActions(state: state), maximumHeight: state.maximumPageHeight, onHeightChange: state.updateUsageHeight,
-                claudeUsage: state.display?.claudeUsage, antigravityUsage: state.display?.antigravityUsage, agentQuotas: state.display?.agentQuotas ?? [:], provider: $state.usageProvider)
+                claudeUsage: usage?.claudeUsage, antigravityUsage: usage?.antigravityUsage, agentQuotas: usage?.agentQuotas ?? [:],
+                extraTokenActivities: extraTokens, provider: state.usageProvider)
                 .frame(width: state.expandedWidth, height: min(state.usageHeight, state.maximumPageHeight), alignment: .top)
                 .environment(\.islandGlassActive, !state.compact && !state.showsReset)
                 .opacity(state.showsReset ? 0 : 1)

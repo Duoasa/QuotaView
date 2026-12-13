@@ -36,11 +36,11 @@ final class QuestionPresentationLayoutSmokeTests: XCTestCase {
                 let request = try XCTUnwrap(display.taskDetails[task.id]?.confirmation)
                 let metrics = IslandApprovalMetrics(request: request, width: width, english: false, maximumViewportHeight: 300)
                 let view = IslandApprovalView(task: task, metadata: nil, request: request, metrics: metrics,
-                    english: false, visible: false, playbackEnabled: false, reduceMotion: true, scrollLink: .init(),
+                    english: false, visible: false, playbackEnabled: false, reduceMotion: true,
                     draft: .constant(.init()), onDecision: { _, _ in XCTFail("Layout cannot send a response") })
                 let content = NSHostingView(rootView: view.requestContent.frame(width: width).fixedSize(horizontal: false, vertical: true))
                 content.layoutSubtreeIfNeeded()
-                XCTAssertEqual(content.fittingSize.height, metrics.contentHeight - IslandBoardLayout.rowSpacing, accuracy: 3)
+                XCTAssertEqual(content.fittingSize.height, metrics.viewportHeight, accuracy: 3)
                 XCTAssertEqual(content.fittingSize.width, width, accuracy: 1)
                 if title.count > 80 {
                     XCTAssertGreaterThan(heading.fittingSize.height, IslandApprovalMetrics.questionNumberSize)

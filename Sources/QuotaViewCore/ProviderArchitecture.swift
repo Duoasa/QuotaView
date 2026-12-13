@@ -95,6 +95,8 @@ public enum RefreshReason: String, Codable, Sendable {
     case resetBoundary
 }
 
+public typealias ProviderHistorySink = @MainActor @Sendable (String, Int64?, [MetricObservation]) -> Void
+
 public struct ProviderFetchRequest: Sendable {
     public let generation: UInt64
     public let enablementRevision: UInt64
@@ -103,6 +105,8 @@ public struct ProviderFetchRequest: Sendable {
     public let deadline: Date
     public let capabilities: ProviderCapabilities
     public let expectedAccountScope: String?
+    public let onHistoryOnly: ProviderHistorySink?
+    public let onQuotaReady: (@MainActor @Sendable (ProviderFetchResult) -> Void)?
     public let correlationID: String
 
     public init(
@@ -113,7 +117,9 @@ public struct ProviderFetchRequest: Sendable {
         deadline: Date,
         capabilities: ProviderCapabilities,
         expectedAccountScope: String?,
-        correlationID: String
+        correlationID: String,
+        onHistoryOnly: ProviderHistorySink? = nil,
+        onQuotaReady: (@MainActor @Sendable (ProviderFetchResult) -> Void)? = nil
     ) {
         self.generation = generation
         self.enablementRevision = enablementRevision
@@ -123,6 +129,8 @@ public struct ProviderFetchRequest: Sendable {
         self.capabilities = capabilities
         self.expectedAccountScope = expectedAccountScope
         self.correlationID = correlationID
+        self.onHistoryOnly = onHistoryOnly
+        self.onQuotaReady = onQuotaReady
     }
 }
 

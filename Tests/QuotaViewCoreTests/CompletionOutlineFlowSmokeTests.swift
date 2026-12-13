@@ -92,5 +92,6 @@ final class CompletionOutlineFlowSmokeTests: XCTestCase {
         XCTAssertEqual(focused.red, 0)
         XCTAssertEqual(focused.green, 0)
         XCTAssertEqual(focused.blue, 0)
+        XCTAssertEqual(focused.opacity, 0.42, accuracy: 0.001)
     }
 }

@@ -27,6 +27,7 @@ struct LocalizedCopy: Equatable, ExpressibleByStringLiteral, ExpressibleByString
     }
     func render(_ translated: String? = nil) -> String {
         let format = translated ?? template
+        guard !arguments.isEmpty else { return format }
         let regex = AppLocalization.placeholderPattern
         let matches = regex.matches(in: format, range: NSRange(format.startIndex..., in: format))
         var result = "", position = format.startIndex
@@ -64,15 +65,23 @@ enum AppLocalization {
         return cache
     }()
 
-    static func text(chinese: LocalizedCopy, english: LocalizedCopy, language: String) -> String {
+    private static func catalogLanguage(_ language: String) -> String {
+        // App preferences already supply a catalog identifier. Widget locales may include a region or script.
+        switch language {
+        case "zh-Hans", "zh-Hant", "en", "ja", "ko", "es": return language
+        default: break
+        }
         let parts = language.replacingOccurrences(of: "_", with: "-").lowercased().split(separator: "-")
-        let identifier: String
-        if parts.first == "zh" {
-            identifier = !parts.contains("hans") && (parts.contains("hant") || parts.contains("tw") || parts.contains("hk") || parts.contains("mo")) ? "zh-Hant" : "zh-Hans"
-        } else { identifier = parts.first.map(String.init) ?? "en" }
+        guard parts.first == "zh" else { return parts.first.map(String.init) ?? "en" }
+        return !parts.contains("hans") && (parts.contains("hant") || parts.contains("tw") || parts.contains("hk") || parts.contains("mo")) ? "zh-Hant" : "zh-Hans"
+    }
+
+    static func text(chinese: LocalizedCopy, english: LocalizedCopy, language: String) -> String {
+        let identifier = catalogLanguage(language)
         switch identifier {
         case "zh-Hans": return chinese.render()
         case "zh-Hant":
+            if let reviewed = translations[english.template]?[identifier] { return english.render(reviewed) }
             let key = chinese.template as NSString
             if let cached = traditionalTemplates.object(forKey: key) { return chinese.render(cached as String) }
             let template = chinese.template.applyingTransform(StringTransform("Hans-Hant"), reverse: false) ?? chinese.template

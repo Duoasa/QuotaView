@@ -1,4 +1,52 @@
 {
+  "The open-source edition is entering maintenance mode": {
+    "zh-Hant": "開源版進入維護模式",
+    "ja": "オープンソース版はメンテナンスに移行します",
+    "ko": "오픈 소스 버전 유지보수 단계로 전환",
+    "es": "La edición de código abierto entra en fase de mantenimiento"
+  },
+  "Build 6 is the last feature update for the open-source edition. The source stays on GitHub and future updates will only fix bugs. All current features remain free, including up to 4 task cards.": {
+    "zh-Hant": "Build 6 是開源版最後一次功能更新。原始碼繼續在 GitHub 公開，之後僅修正錯誤。現有功能仍可免費使用，最多顯示 4 張任務卡。",
+    "ja": "オープンソース版の機能追加は Build 6 が最後です。ソースコードは引き続き GitHub で公開し、今後は不具合のみ修正します。最大 4 枚のタスクカードを含むすべての既存機能を引き続き無料で使えます。",
+    "ko": "Build 6은 오픈 소스 버전의 마지막 기능 업데이트입니다. 소스 코드는 GitHub에 계속 공개하며 앞으로는 버그만 수정합니다. 최대 4개의 작업 카드를 비롯한 기존 기능은 계속 무료로 사용할 수 있습니다.",
+    "es": "Build 6 es la última actualización con funciones nuevas para la edición de código abierto. El código seguirá disponible en GitHub y las próximas versiones solo corregirán errores. Todas las funciones actuales siguen siendo gratuitas, incluidas las 4 tarjetas de tareas."
+  },
+  "QuotaView 1.0 is now available": {
+    "ja": "QuotaView 1.0 正式版をリリースしました",
+    "ko": "QuotaView 1.0 정식 버전 출시",
+    "es": "Ya está disponible QuotaView 1.0"
+  },
+  "New features and agent integrations are coming exclusively to the official edition. Pro shows your full task list and usage across agents. After the 48-hour trial, use free mode with 2 task cards or buy Pro with a one-time payment.": {
+    "zh-Hant": "新功能和新 Agent 僅在正式版推出。Pro 可檢視完整任務清單和跨 Agent 用量總覽。48 小時試用結束後，可選擇免費模式（2 張任務卡）或買斷 Pro。",
+    "ja": "今後の機能追加と新しいエージェントへの対応は正式版のみで行います。Pro なら全タスクと複数のエージェントの使用状況を一覧できます。48 時間の体験後は無料モード（タスクカード 2 枚）を使うか、買い切りで Pro を購入できます。",
+    "ko": "새 기능과 새 에이전트는 정식 버전에만 추가됩니다. Pro에서는 전체 작업 목록과 여러 에이전트의 사용량을 한눈에 볼 수 있습니다. 48시간 체험 후 무료 모드(작업 카드 2개)를 이용하거나 한 번 결제로 Pro를 구매할 수 있습니다.",
+    "es": "Solo la edición oficial recibirá nuevas funciones e integraciones. Pro muestra todas las tareas y un resumen del uso de tus agentes. Tras 48 horas de prueba, puedes usar el modo gratuito con 2 tarjetas de tareas o comprar Pro con un único pago."
+  },
+  "Learn more on the official website": {
+    "ja": "公式サイトで正式版の詳細を見る",
+    "ko": "공식 웹사이트에서 정식 버전 알아보기",
+    "es": "Más información en la web oficial"
+  },
+  "Keep using open source": {
+    "ja": "オープンソース版を使い続ける",
+    "ko": "오픈 소스 버전 계속 사용",
+    "es": "Seguir con la versión abierta"
+  },
+  "Upgrade to the official edition": {
+    "ja": "正式版にアップグレード",
+    "ko": "정식 버전으로 업그레이드",
+    "es": "Pasar a la versión oficial"
+  },
+  "Couldn’t open the download link. Try again or download from the website.": {
+    "ja": "ダウンロードリンクを開けませんでした。もう一度試すか、公式サイトからダウンロードしてください。",
+    "ko": "다운로드 링크를 열 수 없습니다. 다시 시도하거나 공식 웹사이트에서 다운로드하세요.",
+    "es": "No se pudo abrir el enlace de descarga. Vuelve a intentarlo o descarga la aplicación desde la web oficial."
+  },
+  "Download the official installer from quotaview.app": {
+    "ja": "公式サイトから正式版のインストーラをダウンロード",
+    "ko": "공식 웹사이트에서 정식 버전 설치 파일 다운로드",
+    "es": "Descargar el instalador oficial desde quotaview.app"
+  },
   "Feature updates": {
     "ja": "機能の更新",
     "ko": "기능 업데이트",
@@ -9,65 +57,45 @@
     "ko": "버그 수정",
     "es": "Correcciones"
   },
-  "Open-source edition": {
-    "ja": "オープンソース版",
-    "ko": "오픈 소스 버전",
-    "es": "Edición de código abierto"
+  "Six new agents": {
+    "ja": "6つのAgentに新たに対応",
+    "ko": "Agent 6개 추가",
+    "es": "Seis agentes nuevos"
   },
-  "Claude Desktop quota support": {
-    "ja": "Claude Desktop の使用枠に対応",
-    "ko": "Claude Desktop 한도 지원",
-    "es": "Cuotas de Claude Desktop"
+  "QuotaView now supports 17 agents. Enable Orca, T3 Code, WorkBuddy, ZCode, Pi or Qoder in Settings → Agent integration.": {
+    "ja": "対応するAgentが17種類になりました。「設定 → Agent接続」で Orca、T3 Code、WorkBuddy、ZCode、Pi、Qoder を個別に有効にできます。",
+    "ko": "이제 Agent 17개를 지원합니다. 설정 → Agent 연결에서 Orca, T3 Code, WorkBuddy, ZCode, Pi, Qoder를 개별적으로 켤 수 있습니다.",
+    "es": "QuotaView ya admite 17 agentes. Activa Orca, T3 Code, WorkBuddy, ZCode, Pi o Qoder en Ajustes → Agentes."
   },
-  "Both quota capsules follow the same agent": {
-    "ja": "2 つのカプセルに同じエージェントの使用枠を表示",
-    "ko": "두 한도 캡슐에 같은 에이전트 표시",
-    "es": "Las dos cápsulas muestran la cuota del mismo agente"
+  "Usage by agent": {
+    "ja": "Agentごとの使用量",
+    "ko": "Agent별 사용량",
+    "es": "Uso por agente"
   },
-  "Switching Claude accounts": {
-    "ja": "Claude アカウントの切り替え",
-    "ko": "Claude 계정 전환",
-    "es": "Cambio de cuenta de Claude"
+  "Switch agents in Usage to see token counts and estimated costs for the past 30 days. Refresh updates only the selected agent.": {
+    "ja": "使用量画面でAgentを切り替えると、過去30日間のトークン使用量と推定費用を確認できます。更新は選択中のAgentにのみ適用されます。",
+    "ko": "사용량 화면에서 Agent를 전환해 최근 30일간의 토큰 사용량과 예상 비용을 확인하세요. 새로 고침은 선택한 Agent에만 적용됩니다.",
+    "es": "Cambia de agente en Uso para ver los tokens consumidos y el coste estimado de los últimos 30 días. Al actualizar, solo se recargan los datos del agente seleccionado."
   },
-  "Invalid quota readings": {
-    "ja": "無効な使用率",
-    "ko": "잘못된 한도 값",
-    "es": "Lecturas de cuota no válidas"
+  "One card per task": {
+    "ja": "重複するタスクを統合",
+    "ko": "중복 작업 통합",
+    "es": "Una tarjeta por tarea"
   },
-  "Quota refresh when the CLI connection fails": {
-    "ja": "CLI に接続できないときの使用枠更新",
-    "ko": "CLI 연결 실패 시 한도 새로 고침",
-    "es": "Actualización de cuotas cuando falla la conexión con la CLI"
+  "When Orca or T3 Code runs Codex, tasks matched to the same turn share one card. Approvals and answers go back to the original conversation.": {
+    "ja": "Orca または T3 Code から Codex を使うと、同じターンと確認できたタスクが1枚のカードにまとまります。承認や回答は元の会話に届きます。",
+    "ko": "Orca 또는 T3 Code에서 Codex를 실행하면 같은 대화 턴으로 확인된 작업이 카드 하나에 표시됩니다. 승인과 답변은 원래 대화로 전달됩니다.",
+    "es": "Cuando Orca o T3 Code ejecutan Codex, las tareas que corresponden al mismo turno comparten una tarjeta. Las aprobaciones y respuestas se envían a la conversación original."
   },
-  "We’ll continue to maintain the open-source macOS edition, with less frequent updates. Future versions will be available through in-app updates and the QuotaView website.": {
-    "ja": "macOS のオープンソース版は、更新頻度を下げてメンテナンスを継続します。今後のバージョンはアプリ内のアップデートと QuotaView 公式サイトから入手できます。",
-    "ko": "macOS 오픈 소스 버전은 계속 유지 관리하며 업데이트 주기는 길어집니다. 이후 버전은 앱 내 업데이트 또는 QuotaView 공식 웹사이트에서 받을 수 있습니다.",
-    "es": "Seguiremos manteniendo la edición de código abierto para macOS, con actualizaciones menos frecuentes. Las próximas versiones estarán disponibles desde la app y en el sitio web de QuotaView."
+  "Switching Codex accounts or workspaces": {
+    "ja": "Codex アカウントやワークスペースの切り替え",
+    "ko": "Codex 계정 또는 워크스페이스 전환",
+    "es": "Cambio de cuenta o espacio de trabajo de Codex"
   },
-  "If you only have Claude Desktop installed, enable official usage windows in Settings → Agent integration → Claude Code to see the five-hour and weekly quotas last recorded by Desktop. A window stays blank until Desktop records it.": {
-    "ja": "Claude Desktop のみをインストールしている場合も、「設定 → エージェント連携 → Claude Code」で公式の使用枠の読み取りを有効にすると、Desktop が最後に記録した 5 時間枠と週間枠の残量を確認できます。記録されていない枠は空欄になります。",
-    "ko": "Claude Desktop만 설치한 경우에도 설정 → 에이전트 연동 → Claude Code에서 공식 사용량 구간 읽기를 켜면 Desktop이 최근 기록한 5시간 및 주간 잔여 한도를 볼 수 있습니다. 기록이 없는 구간은 빈칸으로 표시됩니다.",
-    "es": "Si solo tienes instalado Claude Desktop, activa la lectura de los periodos de uso oficiales en Ajustes → Integración de agentes → Claude Code para ver las cuotas restantes de cinco horas y semanal que Desktop haya registrado. Los periodos sin datos quedan en blanco."
-  },
-  "The upper-left and floating island capsules both show the first enabled agent with quota support in Agent integration. Reordering the agents updates both capsules.": {
-    "ja": "左上のカプセルとアイランドのフローティングカプセルには、「エージェント連携」で有効になっている使用枠対応エージェントのうち、先頭のものが表示されます。並べ替えると両方に反映されます。",
-    "ko": "왼쪽 상단 캡슐과 아일랜드 플로팅 캡슐 모두 에이전트 연동 목록에서 한도를 지원하는 활성 에이전트 중 첫 번째를 표시합니다. 순서를 바꾸면 두 곳 모두 반영됩니다.",
-    "es": "La cápsula superior izquierda y la cápsula flotante de la isla muestran el primer agente habilitado que admite cuotas en Integración de agentes. Al cambiar el orden, ambas se actualizan."
-  },
-  "Switching Claude accounts while QuotaView was closed could show the previous account’s weekly quota and reset countdowns on the new account. This has been fixed.": {
-    "ja": "QuotaView の終了中に Claude アカウントを切り替えると、以前のアカウントの週間枠やリセットまでの時間が新しいアカウントに表示される問題を修正しました。",
-    "ko": "QuotaView가 종료된 동안 Claude 계정을 전환하면 이전 계정의 주간 한도와 초기화 카운트다운이 새 계정에 표시되던 문제를 수정했습니다.",
-    "es": "Se corrigió un problema por el que, al cambiar de cuenta de Claude con QuotaView cerrado, la cuenta nueva podía mostrar la cuota semanal y las cuentas atrás de la anterior."
-  },
-  "Invalid usage data can no longer overwrite a valid remaining quota with 99% or 0%.": {
-    "ja": "無効な使用量データによって正しい残量が 99% または 0% に上書きされる問題を修正しました。",
-    "ko": "잘못된 사용량 데이터가 올바른 잔여 한도를 99% 또는 0%로 덮어쓰던 문제를 수정했습니다.",
-    "es": "Se corrigió un problema por el que los datos de uso no válidos podían sustituir la cuota restante correcta por un 99 % o un 0 %."
-  },
-  "Claude Desktop quotas now refresh even when the Claude Code task connection fails. Local quotas are read on launch, during scheduled refreshes, and when you choose Check connection in Settings.": {
-    "ja": "Claude Code のタスク接続に失敗しても、Claude Desktop の使用枠を更新できるようになりました。起動時、定期更新時、設定で接続を確認したときにローカルの使用枠を読み取ります。",
-    "ko": "Claude Code 작업 연결에 실패해도 Claude Desktop 한도를 새로 고칩니다. 앱을 시작하거나 자동으로 새로 고침할 때, 또는 설정에서 연결 확인을 누르면 로컬 한도를 다시 읽습니다.",
-    "es": "Las cuotas de Claude Desktop vuelven a actualizarse aunque falle la conexión de tareas de Claude Code. Se leen al abrir la app, en las actualizaciones periódicas y al comprobar la conexión en Ajustes."
+  "After you switch, late responses from the previous account or workspace no longer overwrite your current quota or usage history.": {
+    "ja": "切り替え前のアカウントやワークスペースから応答が遅れて届いても、現在の残り枠や使用履歴が上書きされなくなりました。",
+    "ko": "전환 전에 보낸 요청의 응답이 늦게 도착해도 현재 계정의 잔여 한도와 사용 기록을 덮어쓰지 않습니다.",
+    "es": "Las respuestas que llegan después del cambio ya no sobrescriben la cuota ni el historial de uso de la cuenta o el espacio de trabajo actual."
   },
   "Last sample ": {
     "ja": "最終記録 ",
@@ -1572,7 +1600,8 @@
   "Use one reset": {
     "ja": "1回リセット",
     "ko": "초기화 1회 사용",
-    "es": "Usar un restablecimiento"
+    "es": "Usar un restablecimiento",
+    "zh-Hant": "確認使用 1 次"
   },
   "Checks reset credits before asking you to confirm.": {
     "ja": "確認を求める前にリセットクレジットを確認します。",
@@ -2430,9 +2459,9 @@
     "es": "0 disponibles · no disponible"
   },
   "{{0}} left": {
-    "ja": "残り{{0}}回",
-    "ko": "{{0}}회 남음",
-    "es": "{{0}} disponibles"
+    "ja": "残り {{0}}",
+    "ko": "{{0}} 남음",
+    "es": "Queda {{0}}"
   },
   "Open Claude quota reset": {
     "ja": "Claudeの枠リセットを開く",
@@ -2715,9 +2744,10 @@
     "es": "Copiado: pégalo en Claude Code"
   },
   "Copy /limit-reset": {
-    "ja": "/limit-resetをコピー",
+    "ja": "/limit-reset をコピー",
     "ko": "/limit-reset 복사",
-    "es": "Copiar /limit-reset"
+    "es": "Copiar /limit-reset",
+    "zh-Hant": "複製 /limit-reset"
   },
   "Copies the command; no reset is used": {
     "ja": "コマンドをコピーするだけで、リセットは実行しません",
@@ -4202,17 +4232,20 @@
   "State Smoke": {
     "ja": "状態スモーク",
     "ko": "상태 연기",
-    "es": "Humo de estado"
+    "es": "Humo de estado",
+    "zh-Hant": "狀態煙霧"
   },
   "Quantum Noise": {
     "ja": "量子ノイズ",
     "ko": "양자 노이즈",
-    "es": "Ruido cuántico"
+    "es": "Ruido cuántico",
+    "zh-Hant": "量子噪點"
   },
   "Liquid Slosh": {
     "ja": "液体ウェーブ",
     "ko": "액체 물결",
-    "es": "Olas líquidas"
+    "es": "Olas líquidas",
+    "zh-Hant": "液態湧浪"
   },
   "{{0}} reset credits available": {
     "ja": "リセットクレジット残り{{0}}回",
@@ -4948,5 +4981,106 @@
     "ja": "強",
     "ko": "진하게",
     "es": "Intenso"
+  },
+  "Estimated at the average standard input and output price of GPT-6.2 Sol.": {
+    "ja": "GPT-6.2 Sol の標準入力・出力単価の平均で概算します。",
+    "ko": "GPT-6.2 Sol의 표준 입력·출력 평균 단가로 추정합니다.",
+    "es": "Estimación con la media de las tarifas estándar de entrada y salida de GPT-6.2 Sol."
+  },
+  "When the model is missing, the estimate averages the standard DeepSeek Flash and V4 Pro rates.": {
+    "ja": "モデルの記録がない場合は DeepSeek Flash と V4 Pro の標準単価の平均で概算します。",
+    "ko": "모델 기록이 없으면 DeepSeek Flash와 V4 Pro의 표준 평균 단가를 사용합니다.",
+    "es": "Sin modelo registrado, se usa la media de las tarifas estándar de DeepSeek Flash y V4 Pro."
+  },
+  "Estimated at the average standard input and output price of the recorded model.": {
+    "ja": "記録されたモデルの標準入力・出力単価の平均で概算します。",
+    "ko": "기록된 모델의 표준 입력·출력 평균 단가로 추정합니다.",
+    "es": "Estimación con la media de las tarifas estándar de entrada y salida del modelo registrado."
+  },
+  "Copied": {
+    "ja": "コピー済み",
+    "ko": "복사됨",
+    "es": "Copiado"
+  },
+  "Local tasks are unavailable. Open the client and check again.": {
+    "ja": "ローカルのタスクを読み取れません。クライアントを開いて再度確認してください。",
+    "ko": "로컬 작업을 읽을 수 없습니다. 클라이언트를 열고 다시 확인하세요.",
+    "es": "Las tareas locales no están disponibles. Abre el cliente y vuelve a comprobarlo."
+  },
+  "Accessibility lets QuotaView answer visible Codex questions, open DeepSeek Harness and Antigravity conversations, and read Antigravity quotas.": {
+    "ja": "アクセシビリティで Codex に表示中の質問に回答し、DeepSeek Harness と Antigravity の会話を開き、Antigravity の利用枠を読み取ります。",
+    "ko": "손쉬운 사용으로 표시된 Codex 질문에 답하고 DeepSeek Harness 및 Antigravity 대화를 열고 Antigravity 할당량을 읽습니다.",
+    "es": "Accesibilidad permite responder a preguntas visibles de Codex, abrir chats de DeepSeek Harness y Antigravity y leer las cuotas de Antigravity."
+  },
+  "Restart DeepSeek Harness and try a shell or file edit approval or a single question in the main session. DeepSeek Harness handles subtasks and plan reviews.": {
+    "ja": "DeepSeek Harness を再起動し、メインセッションでシェル実行やファイル編集の承認、または単一の質問を試してください。サブタスクと計画のレビューは DeepSeek Harness で処理します。",
+    "ko": "DeepSeek Harness를 재시작한 뒤 기본 세션에서 셸 실행이나 파일 편집 승인 또는 단일 질문을 시도하세요. 하위 작업과 계획 검토는 DeepSeek Harness에서 처리합니다.",
+    "es": "Reinicia DeepSeek Harness y prueba una aprobación de comandos o edición de archivos, o una pregunta individual en la sesión principal. DeepSeek Harness gestiona las subtareas y las revisiones de planes."
+  },
+  "Detects DeepSeek Harness and compatible clients. Custom directories can also be added.": {
+    "ja": "DeepSeek Harnessと互換クライアントを検出します。カスタムディレクトリも追加できます。",
+    "ko": "DeepSeek Harness 및 호환 클라이언트를 감지합니다. 사용자 지정 디렉터리도 추가할 수 있습니다.",
+    "es": "Detecta DeepSeek Harness y clientes compatibles. También puedes añadir directorios personalizados."
+  },
+  "No valid DeepSeek Harness profile was found in this directory. Open the client once first.": {
+    "ja": "このディレクトリに有効なDeepSeek Harnessプロファイルがありません。先にクライアントを一度起動してください。",
+    "ko": "이 디렉터리에 유효한 DeepSeek Harness 프로필이 없습니다. 먼저 클라이언트를 한 번 실행하세요.",
+    "es": "No se encontró un perfil de DeepSeek Harness válido en este directorio. Abre primero el cliente una vez."
+  },
+  "Settings / {{0}} / {{1}}": {
+    "ja": "設定 / {{0}} / {{1}}",
+    "ko": "설정 / {{0}} / {{1}}",
+    "es": "Ajustes / {{0}} / {{1}}"
+  },
+  "Choose the compatible client's DeepSeek Harness data directory or profiles directory.": {
+    "ja": "互換クライアントのDeepSeek Harnessデータまたはprofilesディレクトリを選択してください。",
+    "ko": "호환 클라이언트의 DeepSeek Harness 데이터 또는 profiles 디렉터리를 선택하세요.",
+    "es": "Elige el directorio de datos DeepSeek Harness o profiles del cliente compatible."
+  },
+  "Continue in DeepSeek Harness": {
+    "ja": "DeepSeek Harness で処理",
+    "ko": "DeepSeek Harness에서 처리",
+    "es": "Continuar en DeepSeek Harness"
+  },
+  "DeepSeek Harness requests approval": {
+    "ja": "DeepSeek Harness が承認を求めています",
+    "ko": "DeepSeek Harness에서 승인을 요청합니다",
+    "es": "DeepSeek Harness solicita aprobación"
+  },
+  "Send this response to DeepSeek Harness.": {
+    "ja": "この回答を DeepSeek Harness に送信します。",
+    "ko": "이 응답을 DeepSeek Harness에 보냅니다.",
+    "es": "Enviar esta respuesta a DeepSeek Harness."
+  },
+  "Handle this request in DeepSeek Harness.": {
+    "ja": "このリクエストは DeepSeek Harness で処理してください。",
+    "ko": "이 요청은 DeepSeek Harness에서 처리하세요.",
+    "es": "Gestiona esta solicitud en DeepSeek Harness."
+  },
+  "Switch to the corresponding DeepSeek Harness client": {
+    "ja": "対応する DeepSeek Harness クライアントに切り替えてください",
+    "ko": "해당 DeepSeek Harness 클라이언트로 전환하세요",
+    "es": "Cambia al cliente DeepSeek Harness correspondiente"
+  },
+  "Restart DeepSeek Harness after updating the integration. Pending action parameters are shown locally and never saved to task history; handle unsupported requests in DeepSeek Harness.": {
+    "ja": "連携の更新後に DeepSeek Harness を再起動してください。承認待ちの操作パラメータはローカルに一時表示され、タスク履歴には保存されません。未対応のリクエストは DeepSeek Harness で処理してください。",
+    "ko": "연동을 업데이트한 후 DeepSeek Harness를 다시 시작하세요. 승인 대기 중인 작업 매개변수는 로컬에 임시 표시되며 작업 기록에 저장되지 않습니다. 지원하지 않는 요청은 DeepSeek Harness에서 처리하세요.",
+    "es": "Reinicia DeepSeek Harness tras actualizar la integración. Los parámetros pendientes se muestran localmente y nunca se guardan en el historial; gestiona las solicitudes no compatibles en DeepSeek Harness."
+  },
+  "Reads the account balance using a DeepSeek API key from the environment or DeepSeek Harness. You can also add one manually.": {
+    "ja": "環境変数または DeepSeek Harness に保存された DeepSeek API キーで残高を取得します。手動でも追加できます。",
+    "ko": "환경 변수 또는 DeepSeek Harness에 저장된 DeepSeek API 키로 계정 잔액을 조회합니다. 키를 직접 추가할 수도 있습니다.",
+    "es": "Consulta el saldo con una clave de API de DeepSeek del entorno o de DeepSeek Harness. También puedes añadir una manualmente."
+  },
+  "Uses a valid Kimi Code CLI sign-in. Renew it in Kimi when it expires.": {
+    "ja": "有効な Kimi Code CLI のログインを使用します。期限切れの場合は Kimi で更新してください。",
+    "ko": "유효한 Kimi Code CLI 로그인을 사용합니다. 만료되면 Kimi에서 갱신하세요.",
+    "es": "Usa una sesión válida de Kimi Code CLI. Renuévala en Kimi cuando caduque."
+  },
+  "Copied. Run it in Claude Code.": {
+    "ja": "コピーしました。Claude Code で実行してください。",
+    "ko": "복사했습니다. Claude Code에서 실행하세요.",
+    "es": "Comando copiado. Ejecútalo en Claude Code.",
+    "zh-Hant": "已複製，請在 Claude Code 中執行"
   }
 }

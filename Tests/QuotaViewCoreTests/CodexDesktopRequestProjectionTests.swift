@@ -226,6 +226,25 @@ final class CodexDesktopRequestProjectionTests: XCTestCase {
             "An unrepresented pending RPC is not an empty confirmation set")
     }
 
+    func testMixedLegacyAndCurrentPendingApprovalsPreserveCurrentActions() throws {
+        let legacy: [[String: Any]] = ["applyPatchApproval", "execCommandApproval"].map {
+            ["id": $0, "method": $0, "params": ["conversationId": "thread", "callId": "legacy-call"]]
+        }
+        let current = rpc(id: "current", method: "item/tool/requestUserInput",
+            params: ["itemId": "mcp-item", "isBlocking": true, "questions": []])
+        let item: [String: Any] = ["id": "mcp-item", "type": "mcpToolCall", "server": "demo", "tool": "review",
+            "arguments": ["path": "sample.md"], "result": "private-result"]
+        let p = try project(base(requests: legacy + [current], turns: [turn("turn", items: [item])]))
+        let context = try XCTUnwrap(p.requests.first?.contextItemData)
+        let rendered = String(decoding: context, as: UTF8.self)
+        XCTAssertTrue(rendered.contains("sample.md"))
+        XCTAssertFalse(rendered.contains("private-result"))
+        XCTAssertEqual(p.requests.map(\.requestID), [.string("current")])
+        XCTAssertEqual(p.authoritativePendingIdentities.count, 3)
+        let params = try XCTUnwrap(JSONSerialization.jsonObject(with: p.requests[0].paramsData) as? [String: Any])
+        XCTAssertEqual(params["isBlocking"] as? Bool, true)
+    }
+
     func testAutomaticServiceRPCsNeedNoThreadParamsAndDoNotBlockConfirmationContinuation() throws {
         let services: [[String: Any]] = [
             ["id": "time", "method": "currentTime/read", "params": [:]],

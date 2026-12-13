@@ -13,7 +13,7 @@ struct IslandTaskProviderIcon: View {
     var body: some View {
         Group {
             if let icon = IslandProviderIcon.settingsMark(for: provider) {
-                if [IslandAgentProvider.codex, .claudeCode, .antigravity].contains(provider) {
+                if provider.usesApplicationArtwork {
                     Image(nsImage: icon).renderingMode(.original).resizable().scaledToFit()
                 } else {
                     ZStack {
@@ -83,16 +83,16 @@ private struct IslandOperationLine: View {
                                         statusTitle: renderState.statusTitle, completed: completed)
         HStack(spacing: 5) {
             IslandScrollingText(text: copy.status,
-                font: .systemFont(ofSize: IslandBoardLayout.operationFont, weight: .medium),
+                font: .systemFont(ofSize: IslandBoardLayout.operationFont, weight: .semibold),
                 color: NSColor(IslandBoardStyle.statusColor(renderState.visualState)),
-                visible: visible, reduceMotion: reduceMotion, shimmer: running)
+                visible: visible, reduceMotion: reduceMotion)
                 .fixedSize()
             if !copy.detail.isEmpty {
-                Text("·").font(.system(size: IslandBoardLayout.operationFont))
-                    .foregroundStyle(IslandBoardStyle.muted).fixedSize()
+                Text("·").font(.system(size: IslandBoardLayout.operationFont, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.38)).fixedSize()
                 IslandScrollingText(text: copy.detail,
-                    font: .systemFont(ofSize: IslandBoardLayout.operationFont, weight: .medium),
-                    color: IslandTextPalette.detail,
+                    font: .systemFont(ofSize: IslandBoardLayout.operationFont, weight: .regular),
+                    color: running ? IslandBoardStyle.runningDetailInk : NSColor(white: 1, alpha: 0.72),
                     visible: visible, reduceMotion: reduceMotion, shimmer: running)
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             }
@@ -131,7 +131,7 @@ struct IslandSubagentStrip: View {
     static func activityText(_ children: [IslandSubagentPresentation]) -> NSAttributedString {
         let result = NSMutableAttributedString(string: "")
         let font = NSFont.systemFont(ofSize: 11)
-        func append(_ text: String, color: NSColor = IslandTextPalette.muted, weight: NSFont.Weight = .regular) {
+        func append(_ text: String, color: NSColor = NSColor(white: 1, alpha: 0.48), weight: NSFont.Weight = .regular) {
             result.append(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 11, weight: weight), .foregroundColor: color]))
         }
         func spacer(_ width: CGFloat, image: NSImage? = nil) {
@@ -148,10 +148,10 @@ struct IslandSubagentStrip: View {
                 spacer(14, image: image)
                 append(" ")
             }
-            append(child.title, color: IslandTextPalette.detail, weight: .medium)
-            if !child.model.isEmpty { append(" (" + child.model + ")") }
-            append(" " + child.status)
-            if !child.duration.isEmpty { append(" · " + child.duration) }
+            append(child.title, color: NSColor(white: 1, alpha: 0.82), weight: .medium)
+            if !child.model.isEmpty { append(" (" + child.model + ")", color: NSColor(white: 1, alpha: 0.48)) }
+            append(" " + child.status, color: NSColor(white: 1, alpha: 0.64))
+            if !child.duration.isEmpty { append(" · " + child.duration, color: NSColor(white: 1, alpha: 0.48)) }
         }
         if result.length == 0 { return NSAttributedString(string: "", attributes: [.font: font]) }
         return result
@@ -161,8 +161,10 @@ struct IslandSubagentStrip: View {
             HStack(spacing: 6) {
                 IslandTaskProviderIcon(provider: children.first?.provider ?? .codex, size: 14)
                     .accessibilityHidden(true)
-                (Text(copy.islandSubagentGroupName(children.first?.provider ?? .codex) + " (") + Text("\(children.count)").foregroundColor(.white) + Text(")"))
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(IslandBoardStyle.muted)
+                (Text(copy.islandSubagentGroupName(children.first?.provider ?? .codex) + " (")
+                    + Text("\(children.count)").fontWeight(.semibold).foregroundColor(.white.opacity(0.92))
+                    + Text(")"))
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Color.white.opacity(0.58))
             }.fixedSize(horizontal: true, vertical: false)
             IslandAttributedScrollingText(text: Self.activityText(children), font: .systemFont(ofSize: 11),
                 visible: visible, reduceMotion: reduceMotion, streamIdentity: children.map(\.id).joined(separator: "|"))
@@ -240,7 +242,8 @@ struct IslandTaskCard: View {
         cardSurface
             .overlay {
                 if completionPhase == .wave {
-                    IslandCardCompletionWave(content: cardSurface, reduceMotion: reduceMotion) {
+                    // The wave captures an offscreen texture while the live glass remains underneath.
+                    IslandCardCompletionWave(content: cardSurface.environment(\.islandLiquidGlassEnabled, false), reduceMotion: reduceMotion) {
                         if completionPhase == .wave { completionPhase = .revealed(riseStart: CACurrentMediaTime()) }
                     }
                     .allowsHitTesting(false).accessibilityHidden(true)
@@ -294,24 +297,26 @@ struct IslandTaskCard: View {
                                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).accessibilityHint(task.title)
                             if let metadata, !metadata.modelTitle.isEmpty, !metadata.usesExtraLine {
                                 Text(metadata.modelTitle).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                                    .foregroundStyle(Color.white.opacity(0.58))
                                     .accessibilityHint(metadata.fullModelTitle)
                                 // Model titles already contain "·"; a hairline separates the duration group.
                                 if task.cardOptions.duration {
-                                    Rectangle().fill(Color(white: 0.24)).frame(width: 1, height: 9).accessibilityHidden(true)
+                                    Rectangle().fill(Color.white.opacity(0.20)).frame(width: 1, height: 9).accessibilityHidden(true)
                                 }
                             }
                             if let metadata, task.cardOptions.duration {
                                 Text(metadata.durationTitle).monospacedDigit().fixedSize()
+                                    .foregroundStyle(Color.white.opacity(0.52))
                             }
                             if !showsArchiveButton {
                                 if IslandProviderIcon.settingsMark(for: task.provider) != nil {
                                     IslandTaskProviderIcon(provider: task.provider)
-                                } else { Text(task.provider.displayName).foregroundStyle(IslandBoardStyle.muted) }
+                                } else { Text(task.provider.displayName).foregroundStyle(Color.white.opacity(0.56)) }
                             }
                         }.frame(height: IslandBoardLayout.textRowHeight)
                             .padding(.trailing, showsArchiveButton ? 28 : 0)
-                            .font(.system(size: IslandBoardLayout.metadataFont, weight: .semibold))
-                            .foregroundStyle(IslandBoardStyle.muted)
+                            .font(.system(size: IslandBoardLayout.metadataFont, weight: .regular))
+                            .foregroundStyle(Color.white.opacity(0.56))
                             .alignmentGuide(.islandTaskHeader) { $0[VerticalAlignment.center] }
                         HStack(spacing: 8) {
                             IslandOperationLine(renderState: task.renderState, visible: effectVisible, reduceMotion: reduceMotion)
@@ -319,16 +324,19 @@ struct IslandTaskCard: View {
                                 .clipped()
                             // Reserve only visible statistics; details use the rest.
                             if task.outputRate != nil || task.cardOptions.tokens {
-                                HStack(spacing: 3) {
+                                HStack(spacing: 5) {
                                     if let rate = task.outputRate {
-                                        HStack(spacing: 3) {
-                                            Image(systemName: rate.symbolName).accessibilityHidden(true)
+                                        HStack(spacing: 4) {
+                                            Image(systemName: rate.symbolName)
+                                                .font(.system(size: 12, weight: .regular))
+                                                .foregroundStyle(Color.white.opacity(0.60))
+                                                .accessibilityHidden(true)
                                             Text(rate.title)
                                         }
                                         .accessibilityElement(children: .ignore)
                                         .accessibilityLabel(AppCopy(language: appLanguage ?? (english ? .english : .simplifiedChinese)).text("输出速率", "Output rate") + " " + rate.title)
                                         if task.cardOptions.tokens {
-                                            Rectangle().fill(Color(white: 0.24)).frame(width: 1, height: 9).accessibilityHidden(true)
+                                            Rectangle().fill(Color.white.opacity(0.20)).frame(width: 1, height: 9).accessibilityHidden(true)
                                         }
                                     }
                                     if task.cardOptions.tokens {
@@ -336,8 +344,8 @@ struct IslandTaskCard: View {
                                             .accessibilityHint(AppCopy(language: appLanguage ?? (english ? .english : .simplifiedChinese)).text("会话累计", "Session total"))
                                     }
                                 }
-                                .font(.system(size: IslandBoardLayout.metadataFont, weight: .medium)).monospacedDigit()
-                                .foregroundStyle(IslandBoardStyle.muted)
+                                .font(.system(size: IslandBoardLayout.metadataFont, weight: .regular)).monospacedDigit()
+                                .foregroundStyle(Color.white.opacity(0.56))
                                 .fixedSize(horizontal: true, vertical: false).layoutPriority(1)
                                 .padding(.trailing, showsArchiveButton ? IslandBoardLayout.taskActionOpticalInset : 0)
                             }
@@ -345,8 +353,8 @@ struct IslandTaskCard: View {
                     }
                 }.frame(height: IslandBoardLayout.rowHeight - IslandBoardLayout.contentInset * 2)
                 if let metadata, metadata.usesExtraLine {
-                    Text(metadata.modelTitle).font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(IslandBoardStyle.muted).fixedSize(horizontal: false, vertical: true)
+                    Text(metadata.modelTitle).font(.system(size: IslandBoardLayout.metadataFont, weight: .regular))
+                        .foregroundStyle(Color.white.opacity(0.58)).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading).accessibilityHint(metadata.fullModelTitle)
                 }
             }.frame(width: max(0, cardWidth - IslandBoardLayout.contentInset * 2))
@@ -364,7 +372,7 @@ struct IslandTaskCard: View {
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
-            .islandGlass(IslandBoardLayout.rowShape, tint: appearance.glassTint, solidTint: appearance.solidTint)
+            .islandTaskCardGlass(appearance)
             .contentShape(IslandBoardLayout.rowShape)
             .accessibilityHint("\(task.title) · \(task.renderState.statusTitle)")
             .accessibilityElement(children: .ignore)

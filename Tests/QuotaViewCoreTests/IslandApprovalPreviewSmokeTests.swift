@@ -21,14 +21,14 @@ final class IslandApprovalPreviewSmokeTests: XCTestCase {
         let confirmation = try XCTUnwrap(display.taskDetails[task.id]?.confirmation)
         let metrics = IslandApprovalMetrics(request: confirmation, width: width, english: english, maximumViewportHeight: 2_000)
         let view = IslandApprovalView(task: task, metadata: nil, request: confirmation, metrics: metrics,
-            english: english, visible: false, playbackEnabled: false, reduceMotion: true, scrollLink: .init(),
+            english: english, visible: false, playbackEnabled: false, reduceMotion: true,
             draft: .constant(.init()), onDecision: { _, _ in XCTFail("Measuring a preview cannot approve") })
         let host = NSHostingView(rootView: view.requestContent.frame(width: width).fixedSize(horizontal: false, vertical: true))
         host.layoutSubtreeIfNeeded()
-        XCTAssertEqual(host.fittingSize.height, metrics.contentHeight - IslandBoardLayout.rowSpacing, accuracy: 3)
+        XCTAssertEqual(host.fittingSize.height, metrics.viewportHeight, accuracy: 3)
         XCTAssertEqual(host.fittingSize.width, width, accuracy: 1)
-        XCTAssertLessThanOrEqual(metrics.viewportHeight, 440)
-        XCTAssertLessThanOrEqual(metrics.height, 440 + IslandApprovalMetrics.fixedHeight)
+        XCTAssertLessThanOrEqual(metrics.viewportHeight, 480)
+        XCTAssertLessThanOrEqual(metrics.height, 480 + IslandApprovalMetrics.fixedHeight)
     }
     func testLongCommandAndRememberedRuleUseBoundedMeasuredPreviewWithoutChangingApproval() throws {
         let command = (1...120).map { "echo 'line \($0): preserve the entire original command and remembered rule'" }.joined(separator: "\n")
@@ -60,6 +60,42 @@ final class IslandApprovalPreviewSmokeTests: XCTestCase {
         var draft = IslandApprovalDraft(); draft.selections["q"] = [label]
         XCTAssertEqual(draft.result(for: request)?["answers"]["q"]["answers"].array.map(\.text), [label])
     }
+    func testMultipleFilesRetainEveryLineInOneBoundedEvidenceSection() throws {
+        var wire = try IslandApprovalFixtures.request("fileChange")
+        let lines = (1...70).map { "+change \($0)" }.joined(separator: "\n")
+        let changes: [IslandApprovalJSON] = ["one.swift", "two.swift"].map {
+            .object(["path": .string($0), "diff": .string(lines)])
+        }
+        wire.contextItem = .object(["type": .string("fileChange"), "changes": .array(changes)])
+        let width: CGFloat = 550
+        let full = changes.reduce(CGFloat.zero) { $0 + IslandApprovalTypedMetrics.diff($1, width: width, full: true) }
+        XCTAssertEqual(IslandApprovalTypedMetrics.filesHeight(changes, width: width), full + IslandApprovalTypedMetrics.sectionSpacing)
+        XCTAssertLessThan(IslandApprovalTypedMetrics.filesHeight([changes[0]], width: width), full / 2)
+        let confirmation = IslandConfirmation(question: .init("Review files"), impact: .init(""), protocolRequest: wire)
+        for limit: CGFloat in [0, 120, 460, 480, 800] {
+            let metrics = IslandApprovalMetrics(request: confirmation, width: width, english: true, maximumViewportHeight: limit)
+            XCTAssertEqual(metrics.viewportHeight, min(480, limit))
+            XCTAssertGreaterThan(metrics.bodyHeight, full)
+            XCTAssertLessThanOrEqual(metrics.sectionHeights.body, metrics.viewportHeight)
+            if limit >= 460 {
+                XCTAssertTrue(metrics.pinsTaskCard)
+                XCTAssertGreaterThan(metrics.sectionHeights.body, IslandApprovalMetrics.inputHeight)
+            }
+        }
+    }
+
+    func testDiffRowHeightsMatchNativeTextForNarrowAndWrappedLines() {
+        let printable = (32...126).map { String(UnicodeScalar($0)!) }
+        let lines = printable + ["", "\t", "ab\tcd", "before\rafter", "+修复 👩‍💻", "a\u{301}",
+            printable.joined(), String(repeating: "   ", count: 48), String(repeating: "++info ", count: 30)]
+        for width: CGFloat in [0, 40, 41, 70, 118.5, 360, 700] {
+            for line in lines {
+                XCTAssertEqual(IslandApprovalTypedMetrics.diffLineHeight(line, width: width),
+                    IslandTaskTextMetrics.height(line, size: 11, code: true, width: width) + 4)
+            }
+        }
+    }
+
     func testShortCommandsStayUnabridgedAndSmallDisplaysRespectTheirOwnHeight() throws {
         let value = "git status --short"
         XCTAssertEqual(IslandApprovalCodePreview.text(value), value)

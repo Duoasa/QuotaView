@@ -54,10 +54,11 @@ let package = Package(
                 "QuotaViewActivityHookSupport",
                 .product(name: "Sparkle", package: "Sparkle")
             ],
+            exclude: ["Resources/CodexProviderIcon.png"],
             resources: [
                 .copy("Resources/CodexActivityRippleGlowShader.txt"),
                 .copy("Resources/CodexActivityStateSmokeShader.txt"),
-                .copy("Resources/CodexProviderIcon.png"),
+                .copy("Resources/CodexProviderIcon256.png"),
                 .copy("Resources/QuotaViewAppIcon.png"),
                 .process("Resources/AppTranslations.json"),
                 .copy("Resources/CodexAgentAvatars"),
