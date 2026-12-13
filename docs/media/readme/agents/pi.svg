@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>Pi</title>
+  <rect width="64" height="64" rx="14" fill="#fff"/>
+  <!-- PiProviderMark on a light tile for both GitHub themes. -->
+  <svg x="12" y="12" width="40" height="40" viewBox="0 0 560 560" fill="#111111">
+    <path d="M420 280H280V140H0V0H420V280Z"/>
+    <path d="M560 560H420V280H560V560Z"/>
+    <path d="M140 560H0V140H140V280H280V420H140V560Z"/>
+  </svg>
+</svg>

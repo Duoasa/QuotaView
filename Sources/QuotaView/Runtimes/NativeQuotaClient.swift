@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import SQLite3
 import LocalAuthentication
 import Security
@@ -29,11 +30,11 @@ struct NativeQuotaClient {
     let home: URL
     let environment: [String: String]
     let load: Loader
-    let readSecret: (String, Bool) -> String?
+    let readSecret: (String, Bool) throws -> String?
     let allowCredentialPrompt: Bool
     init(home: URL = FileManager.default.homeDirectoryForCurrentUser,
          environment: [String: String] = ProcessInfo.processInfo.environment,
-         readSecret: ((String, Bool) -> String?)? = nil, allowCredentialPrompt: Bool = false,
+         readSecret: ((String, Bool) throws -> String?)? = nil, allowCredentialPrompt: Bool = false,
          load: Loader? = nil) {
         self.home = home
         self.environment = environment
@@ -56,6 +57,7 @@ struct NativeQuotaClient {
         return data
     }
     struct HTTPStatus: Error { let code: Int }
+    struct AccountChanged: Error {}
 
     private func request(_ url: URL, headers: [String: String], body: Object? = nil) async throws -> Object {
         try Task.checkCancellation()
@@ -91,16 +93,55 @@ struct NativeQuotaClient {
         return (try? JSONSerialization.jsonObject(with: data)) as? Object
     }
 
-    func fetch(_ provider: IslandAgentProvider, credentialData: Data) async throws -> AgentQuotaReport {
+    typealias AccountObserver = @Sendable (String) async -> Void
+
+    private func scope(_ components: String...) -> String {
+        let bytes = (try? JSONEncoder().encode(components)) ?? Data()
+        return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func fetch(_ provider: IslandAgentProvider, credentialData: Data,
+               onAccount: AccountObserver = { _ in }) async throws -> AgentQuotaReport {
+        let account = try resolveAccount(provider, credentialData: credentialData, prompt: allowCredentialPrompt)
+        await onAccount(account.scope)
+        let json: Object
+        do {
+            json = try await account.read()
+        } catch {
+            if let current = try? localScope(provider, credentialData: credentialData), current != account.scope {
+                await onAccount(current)
+                throw AccountChanged()
+            }
+            throw error
+        }
+        let current = try localScope(provider, credentialData: credentialData)
+        guard current == account.scope else {
+            await onAccount(current)
+            throw AccountChanged()
+        }
+        guard let report = NativeQuotaResponse.report(for: provider, json: json) else { throw URLError(.cannotParseResponse) }
+        return report
+    }
+
+    func localScope(_ provider: IslandAgentProvider, credentialData: Data) throws -> String {
+        try resolveAccount(provider, credentialData: credentialData, prompt: false).scope
+    }
+
+    private struct AccountRead {
+        let scope: String
+        let read: () async throws -> Object
+    }
+
+    private func resolveAccount(_ provider: IslandAgentProvider, credentialData: Data, prompt: Bool) throws -> AccountRead {
         let fields = credentialData.isEmpty ? [:] : try JSONDecoder().decode([String: String].self, from: credentialData)
         let key = fields["credential"]
-        let json: Object
         switch provider {
         case .dsh:
             let configured = try? required(key, environment["DEEPSEEK_API_KEY"], environment["DEEPSEEK_KEY"])
             let token = try required(configured ?? dshLogin())
-            json = try await request(URL(string: "https://api.deepseek.com/user/balance")!, headers: bearer(token))
-            if configured == nil, dshLogin() != token { throw URLError(.userAuthenticationRequired) }
+            return AccountRead(scope: scope(token)) {
+                try await request(URL(string: "https://api.deepseek.com/user/balance")!, headers: bearer(token))
+            }
         case .kimiCode:
             let international = fields["kimiRegion"] == "international"
             let endpoint = international ? "https://api.kimi.ai" : "https://api.kimi.com"
@@ -120,28 +161,30 @@ struct NativeQuotaClient {
             }
             let path = url.pathComponents.last
             url.appendPathComponent(path == "v1" ? "usages" : path == "coding" ? "v1/usages" : "coding/v1/usages")
-            json = try await request(url, headers: bearer(try required(token)))
+            let resolved = try required(token)
+            return AccountRead(scope: scope(url.absoluteString, resolved)) { try await request(url, headers: bearer(resolved)) }
         case .openCode:
             let configured = key ?? environment["OPENCODE_API_KEY"]
             let token = try required(configured ?? openCodeLogin())
-            json = try await request(URL(string: "https://opencode.ai/zen/go/v1/usage")!, headers: bearer(token))
+            return AccountRead(scope: scope(token)) {
+                try await request(URL(string: "https://opencode.ai/zen/go/v1/usage")!, headers: bearer(token))
+            }
         case .copilotCLI:
-            let token = try required(key ?? copilotLogin(prompt: allowCredentialPrompt))
-            json = try await request(URL(string: "https://api.github.com/copilot_internal/user")!,
-                                     headers: ["Authorization": "token " + token, "X-Github-Api-Version": "2025-04-01"])
-            if key == nil, try copilotLogin(prompt: false) != token { throw URLError(.userAuthenticationRequired) }
+            let token = try required(key ?? copilotLogin(prompt: prompt))
+            return AccountRead(scope: scope(token)) {
+                try await request(URL(string: "https://api.github.com/copilot_internal/user")!,
+                                  headers: ["Authorization": "token " + token, "X-Github-Api-Version": "2025-04-01"])
+            }
         case .cursor:
-            let cookie = try required(key ?? cursorLogin(prompt: allowCredentialPrompt))
-            json = try await cursor(cookie: cookie)
-            if key == nil, try cursorLogin(prompt: false) != cookie { throw URLError(.userAuthenticationRequired) }
+            let cookie = try required(key ?? cursorLogin(prompt: prompt))
+            return AccountRead(scope: scope(cookie)) { try await cursor(cookie: cookie) }
         case .devinCLI, .devinDesktop:
-            json = try await devin(token: try required(key), organization: try required(fields["organization"]))
+            let token = try required(key), organization = try required(fields["organization"])
+            return AccountRead(scope: scope(organization, token)) { try await devin(token: token, organization: organization) }
         case .geminiCLI:
-            json = try await gemini()
+            return try geminiAccount()
         default: throw URLError(.unsupportedURL)
         }
-        guard let report = NativeQuotaResponse.report(for: provider, json: json) else { throw URLError(.cannotParseResponse) }
-        return report
     }
 
     private func bearer(_ token: String) -> [String: String] { ["Authorization": "Bearer " + token] }
@@ -226,7 +269,7 @@ struct NativeQuotaClient {
 
     /// Reads one provider-specific item only. Multiple accounts need explicit selection.
     /// Background refresh never presents a system credential prompt.
-    private static func uniqueKeychainSecret(service: String, prompt: Bool) -> String? {
+    private static func uniqueKeychainSecret(service: String, prompt: Bool) throws -> String? {
         let context = LAContext()
         context.interactionNotAllowed = !prompt
         let query: [String: Any] = [
@@ -235,13 +278,19 @@ struct NativeQuotaClient {
             kSecUseAuthenticationContext as String: context
         ]
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+        guard try keychainItemAvailable(SecItemCopyMatching(query as CFDictionary, &result)),
               let refs = result as? [Data], refs.count == 1 else { return nil }
         let read: [String: Any] = [kSecValuePersistentRef as String: refs[0],
             kSecReturnData as String: true, kSecUseAuthenticationContext as String: context]
-        guard SecItemCopyMatching(read as CFDictionary, &result) == errSecSuccess,
+        guard try keychainItemAvailable(SecItemCopyMatching(read as CFDictionary, &result)),
               let bytes = result as? Data, bytes.count <= 16_384 else { return nil }
         return String(data: bytes, encoding: .utf8)
+    }
+
+    static func keychainItemAvailable(_ result: OSStatus) throws -> Bool {
+        if result == errSecItemNotFound { return false }
+        guard result == errSecSuccess else { throw URLError(.resourceUnavailable) }
+        return true
     }
 
     private func copilotLogin(prompt: Bool) throws -> String? {
@@ -256,7 +305,7 @@ struct NativeQuotaClient {
            !["github.com", "https://github.com", "https://github.com/"].contains(host.lowercased()) {
             throw URLError(.userAuthenticationRequired)
         }
-        return readSecret("copilot-cli", prompt)
+        return try readSecret("copilot-cli", prompt)
     }
 
     private func cursorLogin(prompt: Bool) throws -> String? {
@@ -280,7 +329,7 @@ struct NativeQuotaClient {
             // A logged-out desktop is authoritative; do not silently select a CLI account.
             return try cursorCookie(token)
         }
-        guard let token = readSecret("cursor-access-token", prompt) else { return nil }
+        guard let token = try readSecret("cursor-access-token", prompt) else { return nil }
         return try cursorCookie(token)
     }
 
@@ -343,7 +392,7 @@ struct NativeQuotaClient {
         throw URLError(.resourceUnavailable)
     }
 
-    private func gemini() async throws -> Object {
+    private func geminiAccount() throws -> AccountRead {
         let base = environment["GEMINI_CLI_HOME"].map { URL(fileURLWithPath: ($0 as NSString).expandingTildeInPath) } ?? home
         let dir = base.appendingPathComponent(".gemini")
         let security = file(dir.appendingPathComponent("settings.json"))?["security"] as? Object
@@ -351,6 +400,11 @@ struct NativeQuotaClient {
             throw URLError(.userAuthenticationRequired)
         }
         guard let account = file(dir.appendingPathComponent("oauth_creds.json")) else { throw URLError(.userAuthenticationRequired) }
+        let identity = try required(account["refresh_token"] as? String, account["access_token"] as? String)
+        return AccountRead(scope: scope(identity)) { try await gemini(using: account) }
+    }
+
+    private func gemini(using account: Object) async throws -> Object {
         if let token = try? required(account["access_token"] as? String),
            NativeQuotaResponse.date(account["expiry_date"]).map({ $0 > Date().addingTimeInterval(30) }) != false {
             do { return try await geminiQuota(token: token) }

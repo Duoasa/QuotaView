@@ -36,6 +36,8 @@ struct RemoteAnnouncementFeed: Decodable {
         }
     }
 
+    // The public feed is untagged. Reject messages explicitly addressed to a different edition.
+    let channel: String?
     let schemaVersion: Int
     let announcements: [Message]
 
@@ -44,7 +46,7 @@ struct RemoteAnnouncementFeed: Decodable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let feed = try decoder.decode(Self.self, from: data)
-        guard feed.schemaVersion == 1, feed.announcements.count <= 100,
+        guard feed.channel == nil, feed.schemaVersion == 1, feed.announcements.count <= 100,
               Set(feed.announcements.map(\.id)).count == feed.announcements.count else {
             throw URLError(.cannotParseResponse)
         }

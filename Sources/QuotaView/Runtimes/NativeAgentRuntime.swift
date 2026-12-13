@@ -75,11 +75,15 @@ final class NativeAgentRuntime: ObservableObject {
             interaction = openCode
         }
         if provider == .antigravity {
+            let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+                .appendingPathComponent(ClaudeCodeChannel.identifier + "/AntigravityUsage/days.plist")
             let adapter = AntigravityAgentAdapter(context: context, readsInstalledAccount: suppliedInstaller == nil,
                 readApprovalCards: readApprovalCards ?? { ids in
                     guard suppliedInstaller == nil else { return [:] }
                     return await Task.detached(priority: .utility) { AntigravityDesktopApproval.scan(ids) }.value
-                }, pressApprovalButton: pressApprovalButton, answerNativeQuestion: answerNativeQuestion)
+                }, pressApprovalButton: pressApprovalButton, answerNativeQuestion: answerNativeQuestion,
+                usageCheckpointURL: suppliedInstaller == nil ? cache : nil,
+                historyArchiveURL: suppliedInstaller == nil ? installer.support.appendingPathComponent("token-history") : nil)
             adapter.installationChanged = { [weak self] in self?.agyInstallation = $0 }
             adapter.accountAvailabilityChanged = { [weak self] in self?.objectWillChange.send() }
             antigravity = adapter
@@ -115,7 +119,7 @@ final class NativeAgentRuntime: ObservableObject {
         guard provider == .dsh, additionalHomes.count < 32 else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = false
-        panel.message = preferences.copy.text("选择兼容客户端的 DSH 数据目录或 profiles 目录。", "Choose the compatible client's DSH data directory or profiles directory.")
+        panel.message = preferences.copy.text("选择兼容客户端的 DeepSeek Harness 数据目录或 profiles 目录。", "Choose the compatible client's DeepSeek Harness data directory or profiles directory.")
         guard panel.runModal() == .OK, let selected = panel.url else { return }
         Task { [weak self] in
             let home = await Task.detached(priority: .utility) { NativeAgentInstaller.dshHome(for: selected) }.value

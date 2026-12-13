@@ -44,10 +44,26 @@ struct AnnouncementContent {
         }
     }
 
+    /// Only the bundled edition notice can offer a download. Remote items are text-only.
+    struct EditionChoice {
+        let website = URL(string: "https://quotaview.app/")!
+        let download = URL(string: "https://quotaview.app/download/macos/official")!
+        let learnMore: String
+        let stay: String
+        let upgrade: String
+
+        init(copy: AppCopy) {
+            learnMore = copy.text("前往官网了解正式版", "Learn more on the official website")
+            stay = copy.text("继续使用开源版", "Keep using open source")
+            upgrade = copy.text("升级到正式版", "Upgrade to the official edition")
+        }
+    }
+
     struct Item: Identifiable {
         let id: String
         let title: String
         let body: String
+        var editionChoice: EditionChoice? = nil
     }
 
     struct Section: Identifiable {
@@ -61,6 +77,10 @@ struct AnnouncementContent {
     let version: VersionTransition?
     let sections: [Section]
 
+    var editionChoice: EditionChoice? {
+        sections.lazy.flatMap(\.items).compactMap(\.editionChoice).first
+    }
+
     static func current(copy: AppCopy, bundle: Bundle = .main) -> Self {
         let version = (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).map { version in
             let build = bundle.object(forInfoDictionaryKey: "QuotaViewDisplayBuildNumber").map { " Build \($0)" } ?? ""
@@ -68,35 +88,57 @@ struct AnnouncementContent {
         }
         return Self(title: copy.text("更新与公告", "Updates & announcements"), version: version, sections: [
             Section(id: "announcements", category: .announcement, items: [
-                Item(id: "open-source-maintenance", title: copy.text("开源版维护", "Open-source edition"),
-                     body: copy.text("macOS 开源版将继续维护，更新频率会降低。后续版本可通过应用内更新或 QuotaView 官网获取。", "We’ll continue to maintain the open-source macOS edition, with less frequent updates. Future versions will be available through in-app updates and the QuotaView website."))
+                Item(id: "open-source-maintenance", title: copy.text("开源版进入维护模式", "The open-source edition is entering maintenance mode"),
+                     body: copy.text(
+                        "Build 6 是开源版最后一次功能更新。源码继续在 GitHub 公开，后续仅修复问题。现有功能仍可免费使用，最多显示 4 张任务卡。",
+                        "Build 6 is the last feature update for the open-source edition. The source stays on GitHub and future updates will only fix bugs. All current features remain free, including up to 4 task cards."
+                     )),
+                Item(id: "official-edition-1-0", title: copy.text("QuotaView 1.0 正式版已上线", "QuotaView 1.0 is now available"),
+                     body: copy.text(
+                        "新功能和新 Agent 仅在正式版推出。Pro 可查看完整任务列表和跨 Agent 用量总览。48 小时试用结束后，可选择免费模式（2 张任务卡）或买断 Pro。",
+                        "New features and agent integrations are coming exclusively to the official edition. Pro shows your full task list and usage across agents. After the 48-hour trial, use free mode with 2 task cards or buy Pro with a one-time payment."
+                     ),
+                     editionChoice: EditionChoice(copy: copy))
             ]),
-            Section(id: "build5-features", category: .feature, items: [
-                Item(id: "claude-desktop-quota", title: copy.text("支持 Claude Desktop 额度", "Claude Desktop quota support"),
-                     body: copy.text("仅安装 Claude Desktop 的用户，在「设置 → Agent 接入 → Claude Code」开启「读取官方用量窗口」后，即可查看 Desktop 最近记录的 5 小时和每周剩余额度。若只记录了其中一项，另一项保留为空。", "If you only have Claude Desktop installed, enable official usage windows in Settings → Agent integration → Claude Code to see the five-hour and weekly quotas last recorded by Desktop. A window stays blank until Desktop records it.")),
-                Item(id: "primary-agent-capsules", title: copy.text("两个额度胶囊跟随同一 Agent", "Both quota capsules follow the same agent"),
-                     body: copy.text("左上角胶囊和灵动岛悬浮胶囊现在都显示「Agent 接入」中排在首位、已启用且支持额度的 Agent。调整排序后，两处会一起更新。", "The upper-left and floating island capsules both show the first enabled agent with quota support in Agent integration. Reordering the agents updates both capsules."))
+            Section(id: "build6-features", category: .feature, items: [
+                Item(id: "six-new-agents", title: copy.text("新增 6 个 Agent", "Six new agents"),
+                     body: copy.text("现在支持 17 个 Agent。可在「设置 → Agent 接入」中按需开启 Orca、T3 Code、WorkBuddy、ZCode、Pi 和 Qoder。", "QuotaView now supports 17 agents. Enable Orca, T3 Code, WorkBuddy, ZCode, Pi or Qoder in Settings → Agent integration.")),
+                Item(id: "agent-usage-history", title: copy.text("按 Agent 查看用量", "Usage by agent"),
+                     body: copy.text("在用量页切换 Agent，查看最近 30 天的 Token 用量和预估费用。刷新时只更新当前 Agent。", "Switch agents in Usage to see token counts and estimated costs for the past 30 days. Refresh updates only the selected agent."))
             ]),
-            Section(id: "build5-fixes", category: .fix, items: [
-                Item(id: "claude-account-switch", title: copy.text("切换 Claude 账号", "Switching Claude accounts"),
-                     body: copy.text("修复退出 QuotaView 期间切换 Claude 账号后，旧账号的每周额度和重置倒计时可能出现在新账号上的问题。", "Switching Claude accounts while QuotaView was closed could show the previous account’s weekly quota and reset countdowns on the new account. This has been fixed.")),
-                Item(id: "invalid-quota-values", title: copy.text("异常额度读数", "Invalid quota readings"),
-                     body: copy.text("修复异常用量数据可能将正确的剩余额度覆盖为 99% 或 0% 的问题。", "Invalid usage data can no longer overwrite a valid remaining quota with 99% or 0%.")),
-                Item(id: "quota-refresh-without-cli", title: copy.text("CLI 连接失败时的额度刷新", "Quota refresh when the CLI connection fails"),
-                     body: copy.text("修复 Claude Code 任务连接失败时，Claude Desktop 额度也停止刷新的问题。现在启动应用、定时刷新或在设置中点「检查连接」，都能重新读取本地额度。", "Claude Desktop quotas now refresh even when the Claude Code task connection fails. Local quotas are read on launch, during scheduled refreshes, and when you choose Check connection in Settings."))
+            Section(id: "build6-improvements", category: .improvement, items: [
+                Item(id: "shared-codex-turn", title: copy.text("合并重复任务", "One card per task"),
+                     body: copy.text("Orca 或 T3 Code 调用 Codex 时，匹配到同一轮对话的任务只显示一张卡片。审批和回答仍会发回原会话。", "When Orca or T3 Code runs Codex, tasks matched to the same turn share one card. Approvals and answers go back to the original conversation.")),
+                Item(id: "codex-workspace-switch", title: copy.text("切换 Codex 账号或工作区", "Switching Codex accounts or workspaces"),
+                     body: copy.text("切换后，即使之前的请求稍晚返回，也不会覆盖当前账号的额度和用量记录。", "After you switch, late responses from the previous account or workspace no longer overwrite your current quota or usage history."))
             ])
         ])
     }
 }
 
-/// An explicit release list keeps a preview from becoming a public announcement.
+/// Bundled announcements use explicit build numbers and independent receipts.
 struct BrandAnnouncementCampaign {
     let id: String
     let releaseBuilds: Set<String>
 
-    // Each approved stable release has an independent acknowledgement.
-    static let current = Self(id: "brand-refresh-2026", releaseBuilds: ["102", "149", "158", "189", "238", "281", "296", "297"])
+    static let updateBuild = "302"
+    static let current = Self(id: "brand-refresh-2026", releaseBuilds: ["102", "149", "158", "189", "238", "281", "296", "297", updateBuild])
     var storageKey: String { "announcement.\(id).acknowledgedBuilds" }
+
+    enum LaunchMode { case disabled, preview, bundledOnly, bundledAndRemote }
+
+    static func launchMode(bundleID: String?, build: String, arguments: [String]) -> LaunchMode {
+        if bundleID == "com.quotaview.menubar" { return .bundledAndRemote }
+        #if DEBUG
+        if bundleID == "com.quotaview.development073" {
+            if arguments.contains("--preview-brand-announcement") { return .preview }
+            if arguments.contains("--enable-development-announcements") { return .bundledAndRemote }
+            // Opt in only this development update, without starting the remote feed.
+            if build == updateBuild { return .bundledOnly }
+        }
+        #endif
+        return .disabled
+    }
 
     func shouldPresent(build: String, acknowledged: Set<String>) -> Bool {
         releaseBuilds.contains(build) && !acknowledged.contains(build)
@@ -138,18 +180,17 @@ final class BrandAnnouncementController: NSObject, NSWindowDelegate {
         guard let build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
               let number = Int(build) else { return }
         currentBuild = number
-        var enabled = bundle.bundleIdentifier == "com.quotaview.menubar"
-        #if DEBUG
-        if bundle.bundleIdentifier == "com.quotaview.development073" {
-            if ProcessInfo.processInfo.arguments.contains("--preview-brand-announcement") {
-                showPreview(copy: copy())
-                return
-            }
-            enabled = ProcessInfo.processInfo.arguments.contains("--enable-development-announcements")
+        let mode = BrandAnnouncementCampaign.launchMode(
+            bundleID: bundle.bundleIdentifier, build: build, arguments: ProcessInfo.processInfo.arguments
+        )
+        guard mode != .disabled else { return }
+        if mode == .preview {
+            showPreview(copy: copy())
+            return
         }
-        #endif
-        guard enabled else { return }
-        if let data = defaults.data(forKey: feedKey) { feed = try? RemoteAnnouncementFeed.decode(data) }
+        if mode == .bundledAndRemote, let data = defaults.data(forKey: feedKey) {
+            feed = try? RemoteAnnouncementFeed.decode(data)
+        }
         let campaign = BrandAnnouncementCampaign.current
         if campaign.shouldPresent(build: build, acknowledged: Set(defaults.stringArray(forKey: campaign.storageKey) ?? [])) {
             present(copy: copy(), announcement: .current(copy: copy(), bundle: bundle), preview: false) {
@@ -157,6 +198,7 @@ final class BrandAnnouncementController: NSObject, NSWindowDelegate {
                 defaults.set(campaign.acknowledging(build: build, in: seen).sorted(), forKey: campaign.storageKey)
             }
         }
+        guard mode == .bundledAndRemote else { return }
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
         config.urlCredentialStorage = nil
@@ -291,6 +333,7 @@ private struct AnnouncementView: View {
     let announcement: AnnouncementContent
     let preview: Bool
     let dismiss: () -> Void
+    @State private var downloadOpenFailed = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -343,14 +386,32 @@ private struct AnnouncementView: View {
             }
 
             Divider()
-            Button(action: dismiss) {
-                Text(copy.text("好", "OK"))
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(maxWidth: .infinity).frame(height: 36)
-                    .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(spacing: 8) {
+                if let choice = announcement.editionChoice {
+                    if downloadOpenFailed {
+                        Text(copy.text("无法打开下载链接，请重试或前往官网下载。", "Couldn’t open the download link. Try again or download from the website."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    HStack(spacing: 10) {
+                        // Return and Escape dismiss the notice without starting a download.
+                        Button(action: dismiss) { buttonLabel(choice.stay) }
+                            .buttonStyle(BrandAnnouncementButtonStyle())
+                            .keyboardShortcut(.defaultAction)
+                        Button {
+                            if NSWorkspace.shared.open(choice.download) { dismiss() }
+                            else { downloadOpenFailed = true }
+                        } label: {
+                            buttonLabel(choice.upgrade, download: true)
+                        }
+                        .buttonStyle(BrandAnnouncementButtonStyle(prominent: true))
+                        .help(copy.text("从官网下载正式版安装包", "Download the official installer from quotaview.app"))
+                    }
+                } else {
+                    Button(action: dismiss) { buttonLabel(copy.text("好", "OK")) }
+                        .buttonStyle(BrandAnnouncementButtonStyle())
+                        .keyboardShortcut(.defaultAction)
+                }
             }
-            .buttonStyle(BrandAnnouncementButtonStyle())
-            .keyboardShortcut(.defaultAction)
             .padding(.horizontal, 20).padding(.vertical, 14)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -358,6 +419,17 @@ private struct AnnouncementView: View {
         .environment(\.colorScheme, .dark)
         .ignoresSafeArea(.container, edges: .top)
         .onExitCommand(perform: dismiss)
+    }
+
+    private func buttonLabel(_ title: String, download: Bool = false) -> some View {
+        HStack(spacing: 5) {
+            if download { Image(systemName: "arrow.down.circle").accessibilityHidden(true) }
+            Text(title).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.9)
+        }
+        .font(.system(size: 13, weight: .semibold))
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity, minHeight: 36)
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
@@ -401,10 +473,24 @@ private struct AnnouncementSectionView: View {
                     ForEach(section.items) { item in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text("•").foregroundStyle(.secondary).accessibilityHidden(true)
-                            (Text(item.title + copy.text("：", ": ")).fontWeight(.semibold)
-                             + Text(item.body).foregroundColor(.secondary))
-                                .font(.system(size: 12)).lineSpacing(2)
-                                .fixedSize(horizontal: false, vertical: true)
+                            VStack(alignment: .leading, spacing: 6) {
+                                (Text(item.title + copy.text("：", ": ")).fontWeight(.semibold)
+                                 + Text(item.body).foregroundColor(.secondary))
+                                    .font(.system(size: 12)).lineSpacing(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if let choice = item.editionChoice {
+                                    Link(destination: choice.website) {
+                                        HStack(spacing: 4) {
+                                            Text(choice.learnMore)
+                                            Text("quotaview.app")
+                                            Image(systemName: "arrow.up.right").accessibilityHidden(true)
+                                        }
+                                        .font(.system(size: 12, weight: .medium))
+                                        .multilineTextAlignment(.leading)
+                                    }
+                                    .help(choice.website.absoluteString)
+                                }
+                            }
                         }
                     }
                 }
@@ -419,10 +505,13 @@ private struct AnnouncementSectionView: View {
 }
 
 private struct BrandAnnouncementButtonStyle: ButtonStyle {
+    var prominent = false
+
     func makeBody(configuration: Configuration) -> some View {
+        let opacity = prominent ? (configuration.isPressed ? 0.74 : 0.94) : (configuration.isPressed ? 0.16 : 0.08)
         configuration.label
-            .foregroundStyle(.primary)
-            .background(Color.white.opacity(configuration.isPressed ? 0.16 : 0.08),
+            .foregroundStyle(prominent ? Color.black : Color.primary)
+            .background(Color.white.opacity(opacity),
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(.white.opacity(0.12), lineWidth: 1))

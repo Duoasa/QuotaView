@@ -89,8 +89,9 @@ final class SharedQuestionAnswerSmokeTests: XCTestCase {
             let available = try await native.questionHandles(threadID: thread, turnHash: CodexActivityPrivacy.hashIdentifier(turn))
             let handle = try XCTUnwrap(available.first)
             XCTAssertEqual(handle.sourceItemID, "fixture-call")
-            XCTAssertEqual(handle.questions.map(\.title), ["Fixture choice?"])
-            try await native.submitQuestion(handle: handle, answers: ["B"])
+            let grouped = fixture["scenario"] == "group"
+            XCTAssertEqual(handle.questions.map(\.title), grouped ? ["Fixture choice?", "Second fixture choice?"] : ["Fixture choice?"])
+            try await native.submitQuestion(handle: handle, answers: grouped ? ["B", "D"] : ["B"])
             let current = await native.isCurrentQuestionHandle(handle)
             XCTAssertFalse(current)
             await native.stop()

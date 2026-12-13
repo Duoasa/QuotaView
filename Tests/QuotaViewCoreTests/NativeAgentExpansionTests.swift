@@ -1,12 +1,131 @@
+import AppKit
 import Darwin
 import Foundation
+import SwiftUI
 import XCTest
 import QuotaViewActivityHookSupport
 @testable import QuotaView
 
 final class NativeAgentExpansionTests: XCTestCase {
+    @MainActor
+    func testAgentIconsHaveVisibleArtworkOnBothSurfaces() throws {
+        _ = NSApplication.shared
+        for provider in IslandAgentProvider.allCases {
+            let mark = try XCTUnwrap(IslandProviderIcon.settingsMark(for: provider), provider.displayName)
+            XCTAssertFalse(mark.isTemplate, provider.displayName)
+            for mode in [ColorScheme.dark, .light] {
+                for surface in [AnyView(AgentSettingsIcon(provider: provider)),
+                                AnyView(IslandTaskProviderIcon(provider: provider, size: 32))] {
+                    let renderer = ImageRenderer(content: surface.environment(\.colorScheme, mode))
+                    renderer.scale = 2
+                    let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+                    // A loaded image can still render as a blank white tile in dark mode.
+                    var ink = 0
+                    for y in 0..<pixels.pixelsHigh {
+                        for x in 0..<pixels.pixelsWide {
+                            guard let color = pixels.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                                  color.alphaComponent > 0.75 else { continue }
+                            if min(color.redComponent, color.greenComponent, color.blueComponent) < 0.8 {
+                                ink += 1
+                            }
+                        }
+                    }
+                    XCTAssertGreaterThan(ink, pixels.pixelsHigh * pixels.pixelsWide / 40,
+                                         "\(provider.displayName) \(mode)")
+                }
+            }
+        }
+    }
+
+    @MainActor func testNewIntegrationsAreOptInAndKeepIndependentSettings() throws {
+        let suite = "QuotaView.AgentSettings." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = AppPreferences(defaults: defaults)
+        let all = IslandAgentProvider.allCases
+        XCTAssertEqual(all.count, 17)
+        XCTAssertEqual(Set(preferences.agentSettingsOrder), Set(all))
+        XCTAssertEqual(Set(all.filter(\.readsDesktopTasks)), [.orca, .t3Code, .workBuddy])
+        for agent in [IslandAgentProvider.pi, .zCode, .qoder] {
+            XCTAssertTrue(agent.usesExternalHooks)
+            XCTAssertTrue(agent.isObserverOnly)
+        }
+        XCTAssertFalse(preferences.orcaEnabled || preferences.t3CodeEnabled || preferences.workBuddyEnabled)
+        XCTAssertFalse(preferences.zCodeEnabled || preferences.piEnabled || preferences.qoderEnabled)
+        preferences.orcaEnabled = true
+        preferences.qoderEnabled = true
+        let restored = AppPreferences(defaults: defaults)
+        XCTAssertTrue(restored.orcaEnabled && restored.qoderEnabled)
+        XCTAssertFalse(restored.t3CodeEnabled || restored.workBuddyEnabled || restored.zCodeEnabled || restored.piEnabled)
+    }
+
+    func testProductBrandingRetainsExistingProviderIdentities() {
+        XCTAssertEqual(IslandAgentProvider(rawValue: "cursor")?.displayName, "Grok Build")
+        XCTAssertEqual(IslandAgentProvider(rawValue: "dsh")?.displayName, "DeepSeek Harness")
+        XCTAssertEqual(IslandAgentProvider(rawValue: "kimiCode")?.displayName, "Kimi Code CLI")
+        XCTAssertEqual(IslandAgentProvider.qoder.displayName, "Qoder")
+        XCTAssertTrue(IslandAgentProvider.qoder.usesExternalHooks)
+        XCTAssertFalse(IslandAgentProvider.qoder.readsDesktopTasks)
+        XCTAssertNotEqual(IslandAgentProvider.geminiCLI.rawValue, IslandAgentProvider.antigravity.rawValue)
+        XCTAssertNil(NativeAgentHookNormalizer.normalize(["session_id":"root"], provider:"qoder", event:"SubagentStop"))
+        XCTAssertNil(NativeAgentHookNormalizer.neutralOutput(provider:"qoder", event:"PermissionRequest"))
+    }
+
+    func testGrokTerminalAndDesktopHaveIndependentEvents() throws {
+        let events = ["beforeSubmitPrompt":"UserPromptSubmit", "StopFailure":"StopFailure", "stop":"Stop",
+                      "postToolUse":"PostToolUse", "PreCompact":"PreCompact", "SessionEnd":"SessionEnd"]
+        for (event, expected) in events {
+            let record: [String:Any] = ["sessionId":"same","toolName":"Read","toolInput":"PRIVATE","cwd":"PRIVATE"]
+            let result = try XCTUnwrap(NativeAgentHookNormalizer.normalize(record, provider:"cursor", event:event))
+            XCTAssertEqual(result["hook_event_name"] as? String, expected)
+            XCTAssertEqual(result["session_id"] as? String, "tui:same")
+            XCTAssertEqual(result["tool_name"] as? String, "Read")
+            XCTAssertFalse(String(decoding:try JSONSerialization.data(withJSONObject:result),as:UTF8.self).contains("PRIVATE"))
+        }
+        let failure = NativeAgentHookNormalizer.normalize(["sessionId":"same", "hookEventName":"StopFailure"],provider:"cursor",event:"stop")
+        XCTAssertEqual(failure?["hook_event_name"] as? String,"StopFailure")
+        let result = NativeAgentHookNormalizer.normalize(["conversation_id":"same","status":"completed"],provider:"cursor",event:"stop")
+        XCTAssertEqual(result?["session_id"] as? String,"same")
+    }
+
+    func testGrokInstallUsesOneHookSourceAndPreservesForeignFiles() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let desktop = root.appendingPathComponent(".cursor")
+        let terminal = root.appendingPathComponent(".grok")
+        let support = root.appendingPathComponent("support")
+        for folder in [terminal,support] { try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true) }
+        defer { try? FileManager.default.removeItem(at: root) }
+        let installer = NativeAgentInstaller(provider:.cursor,socketURL:root.appendingPathComponent("fixture.sock"),
+            authenticationToken:"fixture",homeOverride:desktop,supportOverride:support,helperOverride:URL(fileURLWithPath:"/usr/bin/true"))
+        let config = terminal.appendingPathComponent("hooks/" + installer.marker + ".json")
+        _ = try installer.configureGrok(enabled:true, terminalHome:terminal)
+        let once = try Data(contentsOf:config)
+        _ = try installer.configureGrok(enabled:true, terminalHome:terminal)
+        XCTAssertEqual(try Data(contentsOf:config),once)
+        try FileManager.default.createDirectory(at:desktop,withIntermediateDirectories:true)
+        _ = try installer.configureGrok(enabled:true, terminalHome:terminal)
+        XCTAssertFalse(FileManager.default.fileExists(atPath:config.path))
+        let desktopFile = desktop.appendingPathComponent("hooks.json")
+        XCTAssertTrue(try String(contentsOf:desktopFile,encoding:.utf8).contains("beforeSubmitPrompt"))
+        _ = try installer.configureGrok(enabled:false, terminalHome:terminal)
+        XCTAssertFalse(try String(contentsOf:desktopFile,encoding:.utf8).contains("--agent-hook"))
+        try Data("foreign".utf8).write(to:config)
+        XCTAssertThrowsError(try installer.configureGrok(enabled:false, terminalHome:terminal))
+        XCTAssertEqual(try Data(contentsOf:config),Data("foreign".utf8))
+    }
+
     func testOfficialHookMappingFiltersPrivateDataAndSubagentStops() throws {
         let cases: [(String, String, [String: Any], String)] = [
+            ("qoder", "PermissionRequest", ["session_id":"s","tool_name":"Bash"], "PermissionRequest"),
+            ("qoder", "PermissionDenied", ["session_id":"s","tool_name":"Bash"], "PermissionResult"),
+            ("qoder", "StopFailure", ["session_id":"s"], "StopFailure"),
+            ("qoder", "PostToolUseFailure", ["session_id":"s","is_interrupt":true], "Interrupt"),
+            ("qoder", "SubagentStart", ["session_id":"s","agent_id":"child"], "TurnStarted"),
+            ("qoder", "SubagentStop", ["session_id":"s","agent_id":"child"], "Stop"),
+            ("pi", "UserPromptSubmit", ["session_id":"s"], "UserPromptSubmit"),
+            ("pi", "Usage", ["session_id":"s","tokens":37], "Usage"),
+            ("zCode", "PermissionRequest", ["session_id":"s"], "PermissionRequest"),
+            ("zCode", "PostToolUseFailure", ["session_id":"s","is_interrupt":true], "Interrupt"),
             ("cursor", "beforeSubmitPrompt", ["conversation_id": "s", "generation_id": "g"], "UserPromptSubmit"),
             ("cursor", "stop", ["conversation_id": "s", "status": "completed"], "Stop"),
             ("cursor", "stop", ["conversation_id": "s", "status": "aborted"], "Interrupt"),
@@ -43,7 +162,7 @@ final class NativeAgentExpansionTests: XCTestCase {
     }
 
     func testInstallIsIdempotentAndDisablePreservesForeignConfiguration() throws {
-        for provider: IslandAgentProvider in [.cursor, .geminiCLI, .openCode, .copilotCLI] {
+        for provider: IslandAgentProvider in [.cursor, .geminiCLI, .openCode, .copilotCLI, .pi] {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: root) }
@@ -57,6 +176,7 @@ final class NativeAgentExpansionTests: XCTestCase {
             switch provider {
             case .cursor: file = home.appendingPathComponent("hooks.json")
             case .geminiCLI: file = home.appendingPathComponent("settings.json")
+            case .pi: file = home.appendingPathComponent("extensions/" + installer.marker + ".js")
             case .openCode: file = home.appendingPathComponent("plugins/" + installer.marker + ".js")
             default: file = home.appendingPathComponent("hooks/" + installer.marker + ".json")
             }
@@ -86,7 +206,7 @@ final class NativeAgentExpansionTests: XCTestCase {
     }
 
     func testMalformedOrForeignConfigurationIsNotOverwritten() throws {
-        for provider: IslandAgentProvider in [.cursor,.geminiCLI,.openCode,.copilotCLI] {
+        for provider: IslandAgentProvider in [.cursor,.geminiCLI,.openCode,.copilotCLI,.qoder] {
             let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             defer { try? FileManager.default.removeItem(at:root) }
             try FileManager.default.createDirectory(at:root,withIntermediateDirectories:true)
@@ -94,7 +214,7 @@ final class NativeAgentExpansionTests: XCTestCase {
             let name: String
             switch provider {
             case .cursor: name="hooks.json"
-            case .geminiCLI: name="settings.json"
+            case .geminiCLI, .qoder: name="settings.json"
             case .openCode: name="plugins/"+installer.marker+".js"
             default: name="hooks/"+installer.marker+".json"
             }

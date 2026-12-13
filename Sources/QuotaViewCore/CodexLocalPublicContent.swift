@@ -10,10 +10,14 @@ public struct CodexLocalPublicContent: Sendable {
     public let occurredAt: Date
 
     static func decode(_ line: Data, sessionHash: String, activeTurnHash: String?, asynchronousQuestionCallIDs: Set<String> = []) -> Self? {
-        guard let activeTurnHash, line.count <= 1_048_576,
-              let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
-              let type = object["type"] as? String,
-              let payload = object["payload"] as? [String: Any] else { return nil }
+        guard activeTurnHash != nil, let envelope = CodexRolloutEnvelope(line) else { return nil }
+        return project(envelope, sessionHash: sessionHash, activeTurnHash: activeTurnHash, asynchronousQuestionCallIDs: asynchronousQuestionCallIDs)?.content
+    }
+
+    static func project(_ envelope: CodexRolloutEnvelope, sessionHash: String, activeTurnHash: String?,
+                       asynchronousQuestionCallIDs: Set<String>) -> (content: Self, type: String)? {
+        guard let activeTurnHash else { return nil }
+        let type = envelope.type, payload = envelope.payload
         var clean: [String: Any]
         if type == "turn_context" {
             guard let turn = payload["turn_id"] as? String,
@@ -57,13 +61,9 @@ public struct CodexLocalPublicContent: Sendable {
             default: return nil
             }
         } else { return nil }
-        let date = (object["timestamp"] as? String).flatMap {
-            let format = ISO8601DateFormatter(); format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-            return format.date(from: $0) ?? ISO8601DateFormatter().date(from: $0)
-        } ?? .distantPast
-        if clean["id"] == nil { clean["id"] = CodexActivityPrivacy.hashIdentifier(String(decoding: line, as: UTF8.self)) }
-        guard let data = try? JSONSerialization.data(withJSONObject: clean, options: [.sortedKeys]) else { return nil }
-        return .init(sessionHash: sessionHash, turnHash: activeTurnHash, data: data, occurredAt: date)
+        if clean["id"] == nil { clean["id"] = CodexActivityPrivacy.hashIdentifier(String(decoding: envelope.line, as: UTF8.self)) }
+        guard let type = clean["type"] as? String, let data = try? JSONSerialization.data(withJSONObject: clean, options: [.sortedKeys]) else { return nil }
+        return (.init(sessionHash: sessionHash, turnHash: activeTurnHash, data: data, occurredAt: envelope.timestamp ?? .distantPast), type)
     }
 }
 

@@ -12,17 +12,30 @@ struct NativeAgentInstaller: Sendable {
     let support: URL
     let bundledHelper: URL
     private let discoversSystemHomes: Bool
+    private let qoderCNHome: URL?
+    private let grokHome: URL?
 
     init(provider: IslandAgentProvider, socketURL: URL, authenticationToken: String, homeOverride: URL? = nil, supportOverride: URL? = nil, helperOverride: URL? = nil) {
         self.provider = provider; self.socketURL = socketURL; self.authenticationToken = authenticationToken
         discoversSystemHomes = homeOverride == nil
         let environment = ProcessInfo.processInfo.environment
         let userHome = FileManager.default.homeDirectoryForCurrentUser
+        if provider == .cursor && homeOverride == nil {
+            let custom = environment["GROK_HOME"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
+            grokHome = (custom ?? userHome.appendingPathComponent(".grok")).resolvingSymlinksInPath()
+        } else { grokHome = nil }
+        if provider == .qoder && homeOverride == nil {
+            let custom = environment["QODERCN_CONFIG_DIR"].flatMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : nil }
+            qoderCNHome = (custom ?? userHome.appendingPathComponent(".qoder-cn")).resolvingSymlinksInPath()
+        } else { qoderCNHome = nil }
         let location: (key: String, folder: String)
         switch provider {
         case .dsh: location = ("DSH_HOME", ".dsh")
         case .kimiCode: location = ("KIMI_CODE_HOME", ".kimi-code")
         case .cursor: location = ("CURSOR_CONFIG_DIR", ".cursor")
+        case .pi: location = ("PI_CODING_AGENT_DIR", ".pi/agent")
+        case .qoder: location = ("QODER_CONFIG_DIR", ".qoder")
+        case .zCode: location = ("", ".zcode/cli")
         case .geminiCLI: location = ("GEMINI_CLI_HOME", ".gemini")
         case .antigravity: location = ("", ".gemini/config")
         case .openCode: location = ("OPENCODE_CONFIG_DIR", ".config/opencode")
@@ -118,6 +131,23 @@ struct NativeAgentInstaller: Sendable {
             guard errno == EWOULDBLOCK || errno == EINTR else { throw Failure.invalidConfiguration }
             guard !Task.isCancelled, ProcessInfo.processInfo.systemUptime < deadline else { throw Failure.configurationChanged }
             usleep(10_000)
+        }
+        if provider == .cursor, let grokHome, fm.fileExists(atPath: grokHome.path) {
+            return try configureGrok(enabled: enabled, terminalHome: grokHome)
+        }
+        if provider == .qoder {
+            // The global and Chinese editions each have one settings file shared by IDE and CLI.
+            let roots = [home, qoderCNHome].compactMap { $0 }.filter { fm.fileExists(atPath: $0.path) }
+            if roots.isEmpty && enabled { throw Failure.missingInstallation }
+            let editions = Set(roots).map { root in
+                NativeAgentInstaller(provider: .qoder, socketURL: socketURL, authenticationToken: authenticationToken,
+                                     homeOverride: root, supportOverride: support, helperOverride: bundledHelper)
+            }
+            // Refuse invalid configuration before changing either edition.
+            for edition in editions {
+                _ = try edition.configureExternal(enabled: enabled, interactiveApprovals: false, validateOnly: true)
+            }
+            return try editions.flatMap { try $0.configureExternal(enabled: enabled, interactiveApprovals: false) }
         }
         if provider.usesExternalHooks { return try configureExternal(enabled: enabled, interactiveApprovals: interactiveApprovals) }
         let discovered = configurationFiles(additionalHomes: additionalHomes)

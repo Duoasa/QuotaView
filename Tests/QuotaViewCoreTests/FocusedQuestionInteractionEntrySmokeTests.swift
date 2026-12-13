@@ -55,7 +55,7 @@ final class FocusedQuestionInteractionEntrySmokeTests: XCTestCase {
         let request = request ?? approval.request
         return IslandApprovalView(task: approval.task, metadata: nil, request: request,
             metrics: board.approvalMetrics(request: request), english: false,
-            visible: true, playbackEnabled: false, reduceMotion: true, scrollLink: IslandTaskScrollLink(),
+            visible: true, playbackEnabled: false, reduceMotion: true,
             draft: board.approvalDraftBinding(for: request.id),
             onDecision: { requestID, decision in board.onConfirmation?(approval.task.id, requestID, decision) })
     }

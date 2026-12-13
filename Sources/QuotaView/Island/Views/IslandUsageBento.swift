@@ -11,7 +11,7 @@ private struct IslandUsageProviderIcon: View {
     private let diameter = IslandChromeMetrics.providerIconDiameter
 
     private var usesFullBleedArtwork: Bool {
-        [.antigravity, .kimiCode, .geminiCLI].contains(provider)
+        [.antigravity, .kimiCode, .geminiCLI, .orca, .t3Code].contains(provider)
     }
 
     var body: some View {
@@ -820,6 +820,7 @@ private struct IslandSourceTabsScroll<Content: View>: View {
 struct IslandUsageBento: View {
     @Environment(\.appLanguage) private var appLanguage
     let snapshot: CurrentCodexPresentation?
+    var savedCodexStatistics: CodexTokenStatistics? = nil
     let usageState: IslandUsagePresentation.State
     let english: Bool
     let contentWidth: CGFloat
@@ -834,26 +835,22 @@ struct IslandUsageBento: View {
     var claudeUsage: IslandClaudeUsage? = nil
     var antigravityUsage: AntigravityUsage? = nil
     var agentQuotas: [IslandAgentProvider: AgentQuotaState] = [:]
-    private var externalQuota: AgentQuotaState? { provider.wrappedValue.flatMap { agentQuotas[$0] } }
+    var extraTokenActivities: [IslandAgentProvider: [DailyTokenActivity]] = [:]
+    private var externalQuota: AgentQuotaState? { provider.flatMap { agentQuotas[$0] } }
     private var providers: [IslandAgentProvider] {
-        options.providers(claude: claudeUsage, antigravity: antigravityUsage, external: agentQuotas)
+        options.providers(claude: claudeUsage, antigravity: antigravityUsage, external: agentQuotas, history: extraTokenActivities)
     }
-    private var showsAntigravity: Bool { provider.wrappedValue == .antigravity && antigravityUsage != nil }
-    /// Owned by the board so the reset page follows the selected source.
-    var provider: Binding<IslandAgentProvider?> = .constant(nil)
+    private var showsAntigravity: Bool { provider == .antigravity && antigravityUsage != nil }
+    /// Both the usage and reset pages read the board's current source.
+    let provider: IslandAgentProvider?
     var displayedResetCredits: Int? { IslandResetPageData(snapshot: current).credits }
     var resetCardIsEmpty: Bool { displayedResetCredits == 0 }
-    private var showsClaude: Bool { provider.wrappedValue == .claudeCode }
-    private var current: CurrentCodexPresentation? { externalQuota != nil || showsAntigravity ? nil : showsClaude ? claudeUsage?.presentation : snapshot }
-    private var activeUsageState: IslandUsagePresentation.State { showsClaude ? (claudeUsage == nil ? .loading : .current) : usageState }
-    private var activeOptions: IslandUsageOptions {
-        guard showsClaude else { return options }
-        // Claude Code has no Spark quota; its quota cards stay even while
-        // windows are unknown, so both sources share one page layout.
-        var value = options
-        value.spark = false
-        return value
+    private var showsClaude: Bool { provider == .claudeCode }
+    private var current: CurrentCodexPresentation? {
+        if let provider, AgentTokenHistory.providers.contains(provider) || provider == .antigravity { return nil }
+        return showsClaude ? claudeUsage?.presentation : snapshot
     }
+    private var activeUsageState: IslandUsagePresentation.State { showsClaude ? (claudeUsage == nil ? .loading : .current) : usageState }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.islandLiquidGlassEnabled) private var liquidGlassEnabled
@@ -884,9 +881,22 @@ struct IslandUsageBento: View {
         } ?? "—"
     }
     private var copy: AppCopy { .init(language: appLanguage ?? (english ? .english : .simplifiedChinese)) }
+    private var codexStatistics: CodexTokenStatistics? { savedCodexStatistics ?? snapshot?.statistics }
+    private var detailStatistics: CodexTokenStatistics? {
+        if let provider, AgentTokenHistory.providers.contains(provider) {
+            guard let days = extraTokenActivities[provider], !days.isEmpty else { return nil }
+            let total = days.reduce(Int64(0)) { total, day in
+                let sum = total.addingReportingOverflow(day.tokens)
+                return sum.overflow ? .max : sum.partialValue
+            }
+            return .init(lifetime: total, days: days)
+        }
+        return showsClaude ? claudeUsage?.presentation.statistics : codexStatistics
+    }
+
     private var charts: IslandUsageChartCache.Models {
-        chartCache.models(provider: provider.wrappedValue ?? .codex, activity: showsAntigravity ? antigravityUsage?.days ?? [] : current?.tokenActivity ?? [],
-                          lifetimeTokens: showsAntigravity ? antigravityUsage?.total : current?.lifetimeTokens, endingAt: Date())
+        chartCache.models(provider: provider ?? .codex, activity: showsAntigravity ? antigravityUsage?.days ?? [] : detailStatistics?.days ?? [],
+                          lifetimeTokens: showsAntigravity ? antigravityUsage?.total : detailStatistics?.lifetime, endingAt: Date())
     }
     private var chart: EstimatedCostChartModel { charts.cost }
     private var flatSectionTitleColor: Color { Color.white.opacity(0.88) }
@@ -950,19 +960,21 @@ struct IslandUsageBento: View {
     }
     private static let pinnedHeaderHeight: CGFloat = IslandChromeMetrics.buttonSize + 20
 
+    private var effectiveMaximumHeight: CGFloat? { maximumHeight }
+
     var body: some View {
         let pageID: AnyHashable = privacy
             ? AnyHashable("privacy")
-            : AnyHashable(provider.wrappedValue?.rawValue ?? "empty")
+            : AnyHashable(provider?.rawValue ?? "empty")
         ScrollViewReader { pageScroll in
             IslandPageLayout(
-                maximumHeight: maximumHeight,
+                maximumHeight: effectiveMaximumHeight,
                 onHeightChange: onHeightChange,
                 verticalEdgeFadeHeight: 24,
-                fixedHeaderHeight: privacy || providers.isEmpty ? 0 : Self.pinnedHeaderHeight,
+                fixedHeaderHeight: privacy ? 0 : Self.pinnedHeaderHeight,
                 contentID: pageID
             ) {
-                if !privacy && !providers.isEmpty {
+                if !privacy {
                     providerSwitch
                         .padding(.horizontal, IslandBoardLayout.listInset)
                         .padding(.top, 10)
@@ -973,35 +985,44 @@ struct IslandUsageBento: View {
             } footer: {
                 IslandChromeFooter {
                     Group {
-                        if !privacy, provider.wrappedValue != nil, let date = externalQuota != nil ? externalQuota?.report?.updatedAt : showsAntigravity ? antigravityUsage?.account?.updatedAt ?? antigravityUsage?.updatedAt : current?.lastUpdatedAt {
+                        if let date = externalQuota != nil ? externalQuota?.report?.updatedAt : showsAntigravity ? antigravityUsage?.account?.updatedAt ?? antigravityUsage?.updatedAt : current?.lastUpdatedAt {
                             Text(text("更新于 ", "Updated ") + date.formatted(date: .omitted, time: .shortened))
                         } else { Text(text("等待数据", "Waiting for data")) }
                     }
                 } trailing: { utilities }
             }
-            .onChange(of: provider.wrappedValue) { _, _ in
+            .onChange(of: provider) { _, _ in
                 pageScroll.scrollTo("usage-page-top", anchor: .top)
             }
         }.foregroundStyle(.white)
-            .onChange(of: activeOptions.cost) { _, visible in if !visible { selectedDay = nil; chartHover.cost = nil } }
-            .onChange(of: activeOptions.activity) { _, visible in if !visible { selectedActivity = nil; chartHover.activity = nil } }
+            .onChange(of: options.cost) { _, visible in if !visible { selectedDay = nil; chartHover.cost = nil } }
+            .onChange(of: options.activity) { _, visible in if !visible { selectedActivity = nil; chartHover.activity = nil } }
             .onChange(of: contentWidth) { _, _ in chartHover.cost = nil; chartHover.activity = nil }
             .onDisappear { chartHover.cost = nil; chartHover.activity = nil }
     }
     // Only the selected provider needs its layout type on first entry. Keep
     // the page identity, scroll container and selection state outside the route.
-    private var pageContent: some View {
+    var pageContent: some View {
         Group {
-            if !privacy && provider.wrappedValue == nil {
-                flatStatusBlock(title: text("用量数据", "Usage data"), primary: text("暂无额度来源", "No quota sources"))
-            } else if !privacy, let source = provider.wrappedValue, let externalQuota {
-                AnyView(externalQuotaContent(source: source, state: externalQuota))
+            if !privacy, provider == nil {
+                flatStatusBlock(title: text("用量数据", "Usage data"), provider: nil,
+                    primary: text("等待数据", "Waiting for data"), secondary: text("稍后刷新重试。", "Refresh to retry."))
+            } else if !privacy, let source = provider, AgentTokenHistory.providers.contains(source) {
+                AnyView(VStack(alignment: .leading, spacing: Self.sectionGap) {
+                    if let externalQuota { externalQuotaContent(source: source, state: externalQuota) }
+                    else { providerBrandHeader(source).padding(.horizontal, Self.pageHorizontalInset) }
+                    VStack(alignment: .leading, spacing: Self.sectionGap) {
+                        summaryMetrics
+                        if options.cost { costChart }
+                        if options.activity { activityChart }
+                    }.padding(.horizontal, Self.pageHorizontalInset)
+                })
             } else if !privacy, showsAntigravity, let usage = antigravityUsage {
                 AnyView(antigravityContent(usage))
-            } else if privacy || current == nil {
+            } else if privacy || (current == nil && detailStatistics == nil) {
                 flatStatusBlock(
                     title: text("用量数据", "Usage data"),
-                    provider: privacy ? nil : provider.wrappedValue,
+                    provider: privacy ? nil : provider,
                     primary: privacy ? text("隐私模式已开启", "Privacy mode is on") : activeUsageState.message(copy: copy),
                     secondary: privacy ? text("可在设置中关闭。", "Turn off in Settings.") : text("稍后刷新重试。", "Refresh to retry.")
                 )
@@ -1124,7 +1145,10 @@ struct IslandUsageBento: View {
             VStack(alignment: .leading, spacing: Self.sectionGap) {
                 VStack(alignment: .leading, spacing: Self.headerToQuotaGap) {
                     providerBrandHeader(.antigravity)
-                    if activeOptions.quota { quotaWindows }
+                    if options.quota { quotaWindows }
+            if !showsClaude, options.spark, let spark = current?.sparkQuota {
+                metric(text("Spark 每周", "Spark Weekly"), value: "\(spark.remainingPercent)%")
+            }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1133,7 +1157,7 @@ struct IslandUsageBento: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
 
-                if activeOptions.cost && !usage.days.isEmpty {
+                if options.cost && !usage.days.isEmpty {
                     costChart
                 }
 
@@ -1161,30 +1185,29 @@ struct IslandUsageBento: View {
     }
 
     private var detailContent: some View {
-        let activeProvider = provider.wrappedValue ?? .codex
+        let activeProvider = provider ?? .codex
         let staleStatus = activeUsageState.isStale
             ? (copy.text("上次数据", "Previous data") + " · " + activeUsageState.message(copy: copy))
             : nil
         return VStack(alignment: .leading, spacing: Self.sectionGap) {
             VStack(alignment: .leading, spacing: Self.headerToCardGap) {
                 providerBrandHeader(activeProvider, trailingStatus: staleStatus)
-                quotaAndAccountSection
+                accountSummary
             }
-            if activeOptions.cost {
+            if options.cost {
                 costChart
             }
-            if activeOptions.activity {
+            if options.activity {
                 activityChart
             }
         }
         .padding(.horizontal, Self.pageHorizontalInset)
         .padding(.top, 22)
-        .padding(.bottom, activeOptions.activity ? 6 : 14)
+        .padding(.bottom, options.activity ? 6 : 14)
     }
 
-    @ViewBuilder private var quotaAndAccountSection: some View {
-        let hasSpark = activeOptions.spark && current?.sparkQuota != nil
-        if activeOptions.quota || hasSpark || activeOptions.hasTokenMetrics {
+    @ViewBuilder private var accountSummary: some View {
+        if options.quota || options.hasTokenMetrics {
             HStack(alignment: .top, spacing: Self.sectionGap) {
                 summarySection
                     .padding(.vertical, Self.summaryVerticalInset)
@@ -1199,11 +1222,11 @@ struct IslandUsageBento: View {
 
     private var summarySection: some View {
         VStack(alignment: .leading, spacing: 18) {
-            if activeOptions.quota { quotaWindows }
-            if activeOptions.spark, let spark = current?.sparkQuota {
+            if options.quota { quotaWindows }
+            if !showsClaude, options.spark, let spark = current?.sparkQuota {
                 metric(text("Spark 每周", "Spark Weekly"), value: "\(spark.remainingPercent)%")
             }
-            if activeOptions.hasTokenMetrics {
+            if options.hasTokenMetrics {
                 summaryMetrics
             }
         }
@@ -1211,7 +1234,7 @@ struct IslandUsageBento: View {
     }
 
     private var accountSection: some View {
-        let hovered = activeOptions.reset && resetHovered && !hidesTicket
+        let hovered = options.reset && resetHovered && !hidesTicket
         let cardShape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         let planTitle = showsClaude
             ? (claudeUsage?.planName ?? "Claude Code")
@@ -1224,7 +1247,7 @@ struct IslandUsageBento: View {
                     .tracking(-0.2)
                     .foregroundStyle(.white)
                 Spacer(minLength: 10)
-                if activeOptions.credits {
+                if options.credits {
                     HStack(alignment: .firstTextBaseline) {
                         Text(showsClaude ? text("额外用量", "Extra usage") : text("积分", "Credits"))
                             .font(.system(size: 11, weight: .regular))
@@ -1239,9 +1262,9 @@ struct IslandUsageBento: View {
             }
             .padding(.horizontal, 14)
             .padding(.top, 14)
-            .padding(.bottom, activeOptions.reset ? 12 : 14)
+            .padding(.bottom, options.reset ? 12 : 14)
 
-            if activeOptions.reset {
+            if options.reset {
                 HStack(spacing: 8) {
                     IslandResetTicket(
                         playbackEnabled: playbackEnabled,
@@ -1316,7 +1339,7 @@ struct IslandUsageBento: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: hovered)
 
         return Group {
-            if activeOptions.reset {
+            if options.reset {
                 Button(action: onReset) { cardBody }
                     .buttonStyle(IslandAccountResetButtonStyle(hovered: hovered))
                     .onHover { resetHovered = $0 && !hidesTicket }
@@ -1380,7 +1403,7 @@ struct IslandUsageBento: View {
             .overlayPreferenceValue(IslandChartHoverAnchor.self) { anchor in
                 if let day = chart.days.first(where: { $0.date == chartHover.cost }) {
                     chartTooltip(anchor: anchor, height: 78) {
-                        Text(day.date.formatted(.dateTime.year().month().day()))
+                        Text(UsageChartUTC.label(day.date, style: .dateTime.year().month().day(), locale: Locale(identifier: copy.language.localeIdentifier)))
                         Text(money(day.estimatedCost) + text(" · 估算值", " · estimated"))
                         Text(tokens(day.tokens) + " Tokens")
                     }
@@ -1389,7 +1412,7 @@ struct IslandUsageBento: View {
             .zIndex(10)
 
             VStack(alignment: .trailing, spacing: 0) {
-                Text(selectedCost.map { $0.date.formatted(.dateTime.month().day()) } ?? text("近 1 天", "Latest"))
+                Text(selectedCost.map { UsageChartUTC.label($0.date, style: .dateTime.month().day(), locale: Locale(identifier: copy.language.localeIdentifier)) } ?? text("近 1 天", "Latest"))
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(flatLabelColor)
                     .frame(height: 15, alignment: .trailing)
@@ -1407,7 +1430,9 @@ struct IslandUsageBento: View {
                     .help(showsAntigravity
                         ? text("按 Gemini 4 Neon 输入与输出的平均价估算，每百万 Token \(money(EstimatedCostChartModel.neonAverageUSDPerMillionTokens))。",
                                "Estimated using the average Gemini 4 Neon input and output price of \(money(EstimatedCostChartModel.neonAverageUSDPerMillionTokens)) per million tokens.")
-                        : text("估算值", "Estimated"))
+                        : (provider == .codex ? text("按 GPT-6.2 Sol 的标准输入与输出均价估算。", "Estimated at the average standard input and output price of GPT-6.2 Sol.")
+                           : provider == .dsh ? text("无模型记录时取 DeepSeek Flash 与 V4 Pro 的标准均价。", "When the model is missing, the estimate averages the standard DeepSeek Flash and V4 Pro rates.")
+                           : text("按记录模型的标准输入与输出均价估算。", "Estimated at the average standard input and output price of the recorded model.")))
             }
             .frame(height: rowHeight)
             .fixedSize(horizontal: true, vertical: false)
@@ -1420,12 +1445,25 @@ struct IslandUsageBento: View {
     }
 
     private var activitySection: some View {
-        let grid = charts.activity(mode: activityMode)
-        return VStack(alignment: .leading, spacing: 10) {
+        activityHeatmapSection(grid: charts.activity(mode: activityMode), resetID: recentChartID)
+    }
+
+    private func activityHeatmapSection(
+        grid: IslandActivityHeatmap,
+        resetID: String,
+        subSectionHeading: Bool = false
+    ) -> some View {
+        return VStack(alignment: .leading, spacing: subSectionHeading ? 12 : 10) {
             HStack(spacing: 6) {
-                flatSectionHeading(text("Token 活动", "Token activity"))
+                if subSectionHeading {
+                    Text(text("Token 活动", "Token activity"))
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(Color.white.opacity(0.60))
+                } else {
+                    flatSectionHeading(text("Token 活动", "Token activity"))
+                }
                 if let cell = grid.cells.first(where: { $0.date == selectedActivity }) {
-                    Text(cell.date.formatted(.dateTime.month().day()) + " · " + tokens(cell.tokens))
+                    Text(UsageChartUTC.label(cell.date, style: .dateTime.month().day(), locale: Locale(identifier: copy.language.localeIdentifier)) + " · " + tokens(cell.tokens))
                         .font(.system(size: 11, weight: .regular))
                         .foregroundStyle(flatLabelColor).lineLimit(1)
                 }
@@ -1443,7 +1481,7 @@ struct IslandUsageBento: View {
                 plotWidth: activityPlotWidth,
                 viewportWidth: chartAvailableWidth,
                 plotHeight: IslandActivityHeatmap.chartHeight(width: activityPlotWidth),
-                resetID: recentChartID + "-\(activityMode)",
+                resetID: resetID + "-\(activityMode)",
                 edgeFadeWidth: 56
             ) {
                 let size = IslandActivityHeatmap.cellSize(width: activityPlotWidth)
@@ -1458,7 +1496,7 @@ struct IslandUsageBento: View {
                     }
                     ZStack(alignment: .topLeading) {
                         ForEach(grid.months, id: \.column) { month in
-                            Text(month.date.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: copy.language.localeIdentifier))))
+                            Text(UsageChartUTC.label(month.date, style: .dateTime.month(.abbreviated), locale: Locale(identifier: copy.language.localeIdentifier)))
                                 .font(.system(size: 9.5, weight: .medium))
                                 .foregroundStyle(flatCaptionColor)
                                 .fixedSize().offset(x: min(CGFloat(month.column) * pitch, max(0, activityPlotWidth - 25)))
@@ -1515,7 +1553,7 @@ struct IslandUsageBento: View {
                 claudeQuotaCard(claude.fiveHour, sampledAt: claude.fiveHourSampledAt, title: IslandUsageQuotaLabels.title(minutes: 300, copy: copy, compact: true), state: claude.quotaState, heroSize: 24, showsUsed: true)
                 claudeQuotaCard(claude.sevenDay, sampledAt: claude.sevenDaySampledAt, title: IslandUsageQuotaLabels.title(minutes: 10_080, copy: copy, compact: true), state: claude.quotaState, heroSize: 24, showsUsed: true)
             }
-        } else if let windows = current?.quotaWindows, !windows.isEmpty {
+        } else if let windows = current?.displayQuotaWindows {
             let multi = windows.count > 1
             let heroSize: CGFloat = multi ? 24 : 28
             quotaRow(spacing: 20) {
@@ -1530,16 +1568,16 @@ struct IslandUsageBento: View {
 
     private var summaryMetrics: some View {
         HStack(alignment: .top, spacing: showsAntigravity ? 24 : 18) {
-            if activeOptions.dailyTokens {
+            if options.dailyTokens {
                 metric(text("近 1 天 Tokens", "Latest tokens"),
-                       value: tokens(showsAntigravity ? antigravityUsage?.days.last?.tokens : current?.recentDailyTokens))
+                       value: tokens(showsAntigravity ? antigravityUsage?.days.last?.tokens : (showsClaude ? current?.recentDailyTokens : chart.days.last?.tokens)))
             }
-            if activeOptions.monthlyTokens {
+            if options.monthlyTokens {
                 metric(text("30 天 Tokens", "30-day tokens"), value: tokens(chart.periodTokens))
             }
-            if activeOptions.lifetimeTokens {
+            if options.lifetimeTokens {
                 metric(text("累计 Tokens", "Total tokens"),
-                       value: tokens(showsAntigravity ? antigravityUsage?.total : current?.lifetimeTokens))
+                       value: tokens(showsAntigravity ? antigravityUsage?.total : detailStatistics?.lifetime))
             }
             if showsAntigravity {
                 metric(text("套餐", "Plan"), value: antigravityUsage?.account?.displayPlan ?? "—")
@@ -1550,7 +1588,7 @@ struct IslandUsageBento: View {
     }
 
     private func selectUsageTab(_ value: IslandAgentProvider) {
-        provider.wrappedValue = value
+        utilities.state.usageProvider = value
         selectedDay = nil
         chartHover.cost = nil
         selectedActivity = nil
@@ -1559,7 +1597,7 @@ struct IslandUsageBento: View {
 
     private func usageTab(_ value: IslandAgentProvider) -> some View {
         let title = value.quotaName
-        let selected = provider.wrappedValue == value
+        let selected = provider == value
         return Button { selectUsageTab(value) } label: {
             HStack(spacing: 6) {
                 IslandUsageProviderIcon(provider: value)
@@ -1586,9 +1624,9 @@ struct IslandUsageBento: View {
                 ViewThatFits(in: .horizontal) {
                     sourceTabs
                     IslandSourceTabsScroll(viewportWidth: bounds.size.width,
-                        selected: provider.wrappedValue, providers: providers) { sourceTabs }
+                        selected: provider, providers: providers) { sourceTabs }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
             .frame(height: IslandChromeMetrics.buttonSize + 10)
         }
@@ -1599,8 +1637,8 @@ struct IslandUsageBento: View {
     private func quotaCard(_ window: CodexQuotaWindowPresentation?, heroSize: CGFloat = 28, compact: Bool = false) -> some View {
         let title = window?.windowDurationMinutes == nil ? text("额度剩余", "Quota remaining")
             : IslandUsageQuotaLabels.title(minutes: window?.windowDurationMinutes, copy: copy, compact: compact)
-        return quotaContent(title: title, percent: window?.remainingPercent ?? current?.remainingPercent,
-                            status: quotaCountdown(window?.resetsAt ?? current?.resetsAt, detailed: !compact),
+        return quotaContent(title: title, percent: window?.remainingPercent,
+                            status: quotaCountdown(window?.resetsAt, detailed: !compact),
                             heroSize: heroSize, showsUsed: compact)
     }
     /// Unknown Claude windows keep the block and say why the value is missing.
@@ -1724,7 +1762,7 @@ struct IslandUsageBento: View {
     }
     private var activityPlotWidth: CGFloat { max(chartAvailableWidth, 53 * 10 + 52 * IslandActivityHeatmap.gap) }
     // Reset on an actual island resize. Selecting a day can resize the labels inside the same island.
-    private var recentChartID: String { "\((provider.wrappedValue ?? .codex).rawValue)-\(chart.days.last?.date.timeIntervalSinceReferenceDate ?? 0)-\(contentWidth)" }
+    private var recentChartID: String { "\((provider ?? .codex).rawValue)-\(chart.days.last?.date.timeIntervalSinceReferenceDate ?? 0)-\(contentWidth)" }
     @ViewBuilder private func costChart(_ chart: EstimatedCostChartModel, plot: IslandCostPlotLayout, height: CGFloat) -> some View {
         if voiceOverEnabled || NSApp?.isFullKeyboardAccessEnabled == true || layoutDirection == .rightToLeft {
             costButtons(chart, plot: plot, height: height)
@@ -1957,7 +1995,6 @@ struct IslandUsageBento: View {
     }
 }
 
-/// Quota progress on the selected Agent’s detail page.
 private struct IslandQuotaProgressBar: View {
     let percent: Int?
 

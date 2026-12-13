@@ -166,22 +166,24 @@ public struct CodexProviderAdapter: UsageProviderAdapter, Sendable {
         do {
             payload = try await client.fetchPayload(
                 now: Date(),
-                includeUsage: includeUsage
-            )
+                includeUsage: includeUsage,
+                deadline: request.deadline, onHistoryOnly: { scope, usage in
+                    guard let publish = request.onHistoryOnly, !Task.isCancelled else { return }
+                    let observations = Self.makeDailyObservations(buckets: usage.dailyUsageBuckets ?? [], receivedAt: Date())
+                    await publish(scope, usage.summary.lifetimeTokens, observations)
+                }
+            ) { quota in
+                guard let publish = request.onQuotaReady, !Task.isCancelled, Date() <= request.deadline,
+                      let result = try? Self.makeResult(payload: quota) else { return }
+                await publish(result)
+            }
         } catch {
             throw Self.mapClientError(error)
         }
 
         try Task.checkCancellation()
-        let result = try Self.makeResult(
-            payload: payload,
-            duration: Date().timeIntervalSince(startedAt)
-        )
-
-        guard Date() <= request.deadline else {
-            throw ProviderError.timedOut(stage: .fetch)
-        }
-        return result
+        // The client enforces the deadline when the required quota response arrives.
+        return try Self.makeResult(payload: payload, duration: Date().timeIntervalSince(startedAt))
     }
 
     public func stop() async {
@@ -347,7 +349,7 @@ public struct CodexProviderAdapter: UsageProviderAdapter, Sendable {
             providerID: CodexDomainCatalog.providerID,
             capturedAt: capturedAt,
             availability: .available,
-            accountScope: nil,
+            accountScope: payload.historyAccountID.map { AccountScope(pseudonymousID: $0, stability: .stable) },
             plan: plan,
             rateWindows: [rateWindow]
                 + [secondaryRateWindow, sparkRateWindow].compactMap { $0 },

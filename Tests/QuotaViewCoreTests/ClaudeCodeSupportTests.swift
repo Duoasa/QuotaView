@@ -3,6 +3,7 @@ import Foundation
 import XCTest
 @testable import QuotaView
 @testable import QuotaViewCore
+@testable import QuotaViewActivityHookSupport
 
 final class ClaudeCodeSupportTests: XCTestCase {
     private var temporary: URL!
@@ -26,6 +27,30 @@ final class ClaudeCodeSupportTests: XCTestCase {
 
     private func line(_ object: [String: Any]) -> Data {
         try! JSONSerialization.data(withJSONObject: object)
+    }
+
+    func testMissingProjectRootAndAppendAfterEnumeration() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let scanner = ClaudeCodeUsageScanner(projectsURL: root)
+        let empty = await scanner.scan()
+        XCTAssertTrue(empty.complete)
+        XCTAssertTrue(empty.days.isEmpty)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("active.jsonl")
+        try Data("one\n".utf8).write(to: file)
+        let first = try XCTUnwrap(LocalLogFileStamp(file, owned: true))
+        let writer = try FileHandle(forWritingTo: file)
+        defer { try? writer.close() }
+        try writer.seekToEnd()
+        try writer.write(contentsOf: Data("two\n".utf8))
+        var tail = ClaudeCodeTranscriptTail(path: file.path)
+        var rows: [String] = []
+        XCTAssertEqual(tail.read(maximumBytes: 100, expected: first) { rows.append(String(decoding: $0, as: UTF8.self)) }, 4)
+        XCTAssertEqual(rows, ["one"])
+        let next = try XCTUnwrap(LocalLogFileStamp(file, owned: true))
+        XCTAssertEqual(tail.read(maximumBytes: 100, expected: next) { rows.append(String(decoding: $0, as: UTF8.self)) }, 4)
+        XCTAssertEqual(rows, ["one", "two"])
     }
 
     // MARK: Pricing
@@ -105,6 +130,49 @@ final class ClaudeCodeSupportTests: XCTestCase {
 
     // MARK: Usage
 
+    func testUsageProjectionKeepsEscapedKeysAndAlternateJSONEncodings() throws {
+        let note = String(repeating: "ordinary tool output ", count: 45)
+        let body = #"{"type":"assistant","uuid":"id","message":{"model":"claude-sonnet-5","padding":"PAD","KEY":{"input_tokens":2,"output_tokens":3}}}"#
+            .replacingOccurrences(of: "PAD", with: note)
+        for key in ["usage", #"\u0075sage"#, #"us\u0061ge"#, #"usag\u0065"#, #"\u0075\u0073\u0061\u0067\u0065"#] {
+            let record = body.replacingOccurrences(of: "KEY", with: key)
+            for encoding: String.Encoding in [.utf8, .utf16LittleEndian, .utf16BigEndian, .utf32LittleEndian, .utf32BigEndian] {
+                let data = try XCTUnwrap(record.data(using: encoding))
+                XCTAssertEqual(ClaudeCodeTranscriptDecoder.usageRecord(data),
+                    .usage(key: "id:", model: "claude-sonnet-5", usage: .init(input: 2, output: 3), timestamp: nil))
+            }
+        }
+        let invalid = body.replacingOccurrences(of: "KEY", with: #"us\u0061ge"#)
+            .replacingOccurrences(of: #""input_tokens":2"#, with: #""input_tokens":-1"#)
+        XCTAssertEqual(ClaudeCodeTranscriptDecoder.usageRecord(Data(invalid.utf8)), .invalidUsage)
+        let unrelated = line(["type":"user", "message":["content":note + #" "usage": {"input_tokens":99}"#]])
+        XCTAssertNil(ClaudeCodeTranscriptDecoder.usageRecord(unrelated))
+    }
+
+    func testUsageScanPreservesFirstResponseAcrossParallelBatchesAndPartialReads() async throws {
+        let url = temporary.appendingPathComponent("history.jsonl")
+        let padding = String(repeating: "x", count: 180)
+        var data = Data()
+        for index in 0..<1800 {
+            // The first portion owns each ID. Copies later in the file carry different counters.
+            let id = index % 600, tokens = index < 600 ? 2 : 99
+            data.append(Data(#"{"type":"assistant","timestamp":"2026-11-04T12:00:00Z","message":{"id":"m-\#(id)","model":"claude-sonnet-5","padding":"\#(padding)","usage":{"input_tokens":\#(tokens)}}}"#.utf8))
+            data.append(10)
+        }
+        try data.write(to: url)
+        for budget in [200_000, data.count + 1] {
+            let scanner = ClaudeCodeUsageScanner(projectsURL: temporary, readBudgetBytes: budget)
+            var summary = await scanner.scan()
+            for _ in 0..<(1 + data.count / budget) where !summary.complete {
+                summary = await scanner.scan()
+            }
+            XCTAssertTrue(summary.complete)
+            XCTAssertEqual(summary.lifetimeTokens, 1200)
+            XCTAssertEqual(summary.days.count, 1)
+            XCTAssertEqual(try XCTUnwrap(summary.days.first?.estimatedCost), 0.0072, accuracy: 1e-10)
+        }
+    }
+
     func testUsageScannerDeduplicatesStreamedResponsesAndMarksUnpricedDays() async throws {
         let project = temporary.appendingPathComponent("projects/demo", isDirectory: true)
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
@@ -125,7 +193,7 @@ final class ClaudeCodeSupportTests: XCTestCase {
         XCTAssertEqual(summary.lifetimeTokens, 1_000_005)
         XCTAssertTrue(summary.complete)
         XCTAssertEqual(summary.days.count, 2)
-        XCTAssertEqual(summary.days.first?.estimatedCost ?? -1, 2, accuracy: 0.0001)
+        XCTAssertEqual(summary.days.first?.estimatedCost ?? -1, 6, accuracy: 0.0001)
         XCTAssertNil(summary.days.last?.estimatedCost)
         for day in summary.days { XCTAssertEqual(utc.startOfDay(for: day.date), day.date) }
 
@@ -134,6 +202,99 @@ final class ClaudeCodeSupportTests: XCTestCase {
         try handle.close()
         let incremental = await scanner.scan()
         XCTAssertEqual(incremental.lifetimeTokens, 1_000_015)
+    }
+
+    func testIncrementalUsageTracksCopiesRewritesAndRemoval() async throws {
+        func response(_ id: String, _ tokens: Int, model: String = "claude-sonnet-5") -> Data {
+            line(["type": "assistant", "timestamp": "2026-10-12T09:01:05.123Z",
+                  "message": ["id": id, "model": model, "usage": ["input_tokens": tokens]]]) + Data([10])
+        }
+        let a = temporary.appendingPathComponent("a.jsonl"), b = temporary.appendingPathComponent("b.jsonl")
+        let scanner = ClaudeCodeUsageScanner(projectsURL: temporary, readBudgetBytes: 150)
+        func settled() async -> ClaudeCodeUsageSummary {
+            var result = await scanner.scan()
+            for _ in 0..<10 where !result.complete { result = await scanner.scan() }
+            return result
+        }
+        try (response("one", 5) + response("two", 7)).write(to: b)
+        let partial = await scanner.scan()
+        XCTAssertFalse(partial.complete)
+        let original = await settled()
+        XCTAssertEqual(original.lifetimeTokens, 12)
+
+        // A resumed session copies an ID. Removing its source restores the surviving copy.
+        try response("one", 9).write(to: a)
+        let copied = await settled()
+        XCTAssertEqual(copied.lifetimeTokens, 16)
+        try FileManager.default.removeItem(at: a)
+        let removed = await settled()
+        XCTAssertEqual(removed.lifetimeTokens, 12)
+
+        let before = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: b.path)[.modificationDate] as? Date)
+        let h = try FileHandle(forWritingTo: b)
+        try h.write(contentsOf: response("one", 3) + response("two", 2))
+        try h.close()
+        try FileManager.default.setAttributes([.modificationDate: before], ofItemAtPath: b.path)
+        let rewritten = await settled()
+        XCTAssertEqual(rewritten.lifetimeTokens, 5)
+
+        try (response("new", 4) + response("end", 7)).write(to: b, options: .atomic)
+        let rotated = await settled()
+        XCTAssertEqual(rotated.lifetimeTokens, 11)
+        try response("new", 2, model: "unknown").write(to: b, options: .atomic)
+        let unpriced = await settled()
+        XCTAssertEqual(unpriced.lifetimeTokens, 2)
+        XCTAssertNil(unpriced.days.first?.estimatedCost)
+        try Data().write(to: b)
+        let empty = await settled()
+        XCTAssertEqual(empty.days, [])
+        XCTAssertEqual(empty.lifetimeTokens, 0)
+    }
+
+    func testUsageDayLabelsMatchCalendarAcrossLocalMidnightAndSkippedDates() throws {
+        let anchors = ["2011-12-30T10:00:00Z", "2026-11-01T06:00:00Z", "2019-04-30T15:00:00Z"]
+        for zone in ["Pacific/Apia", "America/New_York", "Asia/Tokyo"] {
+            for identifier: Calendar.Identifier in [.gregorian, .japanese] {
+                var calendar = Calendar(identifier: identifier)
+                calendar.timeZone = try XCTUnwrap(TimeZone(identifier: zone))
+                var labels = LocalUsageDayLabels(calendar: calendar)
+                for stamp in anchors {
+                    let anchor = try XCTUnwrap(ISO8601DateFormatter().date(from: stamp))
+                    for hours in [-12, 12, 36, -12] {
+                        let date = anchor.addingTimeInterval(Double(hours * 3600))
+                        XCTAssertEqual(labels.day(for: date), ClaudeCodeUsageScanner.localDay(date, calendar: calendar))
+                        let span = try XCTUnwrap(calendar.dateInterval(of: .day, for: date))
+                        for edge in [span.start.timeIntervalSinceReferenceDate, span.end.timeIntervalSinceReferenceDate] {
+                            for seconds in [edge.nextDown, edge, edge.nextUp] {
+                                let boundary = Date(timeIntervalSinceReferenceDate: seconds)
+                                XCTAssertEqual(labels.day(for: boundary), ClaudeCodeUsageScanner.localDay(boundary, calendar: calendar))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testLogLinesRecoverAfterOversizeForEveryChunkBoundary() {
+        let input = Data("ab\n12345\nabcd\n\nx\n".utf8)
+        for chunk in 1...input.count {
+            var lines = LocalLogLines(limit: 4)
+            var result: [String] = []
+            for start in stride(from: 0, to: input.count, by: chunk) {
+                lines.consume(input[start..<min(input.count, start + chunk)]) { result.append(String(decoding: $0, as: UTF8.self)) }
+            }
+            XCTAssertEqual(result, ["ab", "abcd", "x"])
+        }
+    }
+
+    func testLogTimesAgreeWithExistingFormatterForFractionalAndAlternateForms() {
+        let sec = ISO8601DateFormatter(), ms = ISO8601DateFormatter()
+        ms.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        for value in ["2026-10-12T00:01:59Z", "2024-02-29T23:59:59.001Z", "2026-01-01T00:00:00.998Z",
+                      "2026-10-12T16:01:02.123456Z", "2026-10-12T09:01:01+08:00", "2026-10-12T12:60:00.100Z", "invalid"] {
+            XCTAssertEqual(LocalLogTimestamp.date(value), ms.date(from: value) ?? sec.date(from: value), value)
+        }
     }
 
     func testRateLimitSnapshotDecodesWindowsAndResetTimes() throws {
@@ -185,6 +346,16 @@ final class ClaudeCodeSupportTests: XCTestCase {
         try line(["samples": [["org": "team", "t": 10_000, "u": ["fh": 0]]]]).write(to: url)
         XCTAssertTrue(ClaudeDesktopQuotaHistory.read(from: url, organizationID: "team", accountID: "account-b").isEmpty)
         XCTAssertEqual(ClaudeDesktopQuotaHistory.read(from: url, organizationID: "team", accountID: "account-a").first?.fiveHour?.remainingPercent, 100)
+    }
+
+    func testCachedQuotaRequiresTheCurrentlySignedInAccount() throws {
+        for cachedID in [nil, "old", "current"] as [String?] {
+            var cache: [String:Any] = ["fetchedAtMs": 9_900_000, "utilization": ["five_hour":["utilization": 32]]]
+            cache["accountUuid"] = cachedID
+            let profile = try XCTUnwrap(ClaudeCodeAccountProfile.decode(line([
+                "oauthAccount":["accountUuid":"current","organizationUuid":"org"], "cachedUsageUtilization":cache])))
+            XCTAssertEqual(profile.cachedRateLimits?.fiveHour?.remainingPercent, cachedID == "current" ? 68 : nil)
+        }
     }
 
     func testDesktopPercentAndConfirmedResetMergeWithinTheSameWindow() throws {
@@ -337,6 +508,62 @@ final class ClaudeCodeSupportTests: XCTestCase {
     }
 
     // MARK: Approvals
+
+    func testFileApprovalPreservesLongWriteAndEditScope() throws {
+        func diff(_ tool: String, _ input: [String: Any]) throws -> String {
+            let request = try ClaudeCodeApproval.request(eventID: "e", sessionKey: "s", turnKey: "t",
+                toolName: tool, toolInput: input, toolUseID: "u", cwd: nil, hasSuggestions: false)
+            return try XCTUnwrap(request.contextItem?["changes"].array.first?["diff"].text)
+        }
+        let line = String(repeating: "行", count: 400)
+        let content = Array(repeating: line, count: 68).joined(separator: "\n") + "\nlast\r\n"
+        XCTAssertEqual(try diff("Write", ["file_path": "a", "content": content]),
+                       content.components(separatedBy: "\n").map { "+" + $0 }.joined(separator: "\n"))
+        let once = ["old_string": "a", "new_string": "b"]
+        let all: [String: Any] = ["old_string": "a", "new_string": "b", "replace_all": true]
+        XCTAssertEqual(try diff("MultiEdit", ["file_path": "a", "edits": [once, all]]),
+                       "-a\n+b\n@@\n@@ replace_all=true @@\n-a\n+b")
+        XCTAssertThrowsError(try diff("Edit", ["file_path": "a", "old_string": "b"]))
+        XCTAssertThrowsError(try diff("Write", ["_quotaViewTruncated": true]))
+        for mode in ["replace", "insert", "delete"] {
+            for id in ["first", "second"] {
+                let text = try diff("NotebookEdit", ["notebook_path": "a", "edit_mode": mode,
+                    "cell_id": id, "cell_type": "code", "new_source": "print(1)"])
+                XCTAssertTrue(text.contains("\"cell_id\":\"\(id)\""))
+                XCTAssertTrue(text.contains("\"edit_mode\":\"\(mode)\""))
+                XCTAssertEqual(text.hasSuffix("\n+print(1)"), mode != "delete")
+            }
+        }
+    }
+
+    func testQuestionOwnerFollowsActiveSettingsSources() throws {
+        let project = temporary.appendingPathComponent("project", isDirectory: true)
+        let folder = project.appendingPathComponent(".claude")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let config = temporary.appendingPathComponent("config")
+        let managed = temporary.appendingPathComponent("managed")
+        let rule = #"{"permissions":{"ask":["AskUserQuestion"]}}"#
+        try Data(rule.utf8).write(to: folder.appendingPathComponent("settings.local.json"))
+        func original(_ sources: Set<String>, _ settings: String? = nil) -> Bool {
+            ClaudeQuestionPolicy.requiresOriginalQuestion(launch: .init(sources: sources, settings: settings),
+                config: config, project: project, managed: managed)
+        }
+        XCTAssertTrue(original(["local"]))
+        XCTAssertFalse(original(["user", "project"]))
+        XCTAssertTrue(original([], rule))
+        XCTAssertTrue(original([], ".claude/settings.local.json"))
+        XCTAssertFalse(original([], #"{"permissions":{"ask":["Edit"],"allow":["AskUserQuestion"]}}"#))
+    }
+
+    func testQuestionPolicyReadsFlagsOnlyFromLauncherArguments() throws {
+        let args = ["claude", "--setting-sources", "", "--settings=example.json", "--", "--settings", "prompt"]
+        var argc = Int32(args.count)
+        var buffer = withUnsafeBytes(of: &argc) { Array($0) } + Array("/bin/claude".utf8) + [0, 0]
+        for arg in args + ["--settings", "environment"] { buffer += Array(arg.utf8) + [0] }
+        let launch = try XCTUnwrap(ClaudeQuestionPolicy.options(in: buffer[...]))
+        XCTAssertTrue(launch.sources.isEmpty)
+        XCTAssertEqual(launch.settings, "example.json")
+    }
 
     func testApprovalRequestsMapClaudeToolsToTypedKinds() throws {
         let bash = try ClaudeCodeApproval.request(eventID: "e1", sessionKey: "s", turnKey: "t", toolName: "Bash",

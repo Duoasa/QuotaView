@@ -4,6 +4,38 @@ import XCTest
 
 final class IslandScrollRestorationSmokeTests: XCTestCase {
     @MainActor
+    func testLongAnswerLeavesTheScrollersFullHitAreaOutsideTheMarkdown() throws {
+        let text = String(repeating: "A paragraph ending with a [link](https://example.com).\n\n", count: 30)
+        let answer = IslandTraceEntry(text: .init(text), kind: .result,
+            publicItem: .init(category: .message, sourceID: "answer", turnID: "turn"))
+        let detail = IslandTaskDetailData(entries: [answer], confirmation: nil, status: .completed)
+        for width: CGFloat in [360, 680] {
+            let metrics = IslandTaskDetailMetrics(data: detail, width: width, english: true)
+            let markdown = try XCTUnwrap(metrics.result)
+            XCTAssertTrue(metrics.overflows)
+            let textEnd = IslandTaskDetailMetrics.horizontalPadding + markdown.width
+            let railEnd = width - IslandTaskDetailMetrics.scrollTrailingInset
+            XCTAssertGreaterThanOrEqual(railEnd - textEnd, QuotaViewScrollerMetrics.verticalHitWidth)
+        }
+    }
+
+    func testRowIndexDistinguishesCardEdgesFromGapsAndAnEmptyViewport() throws {
+        let layout = IslandTaskListLayout(taskIDs: [7, 3], detailID: 7, detailHeight: 59, rowHeights: [7: 81, 3: 72])
+        let first = try XCTUnwrap(layout.slot(for: .task(7)))
+        let detail = try XCTUnwrap(layout.slot(for: .detail(7)))
+        let last = try XCTUnwrap(layout.slot(for: .task(3)))
+        XCTAssertEqual(first.origin, IslandBoardLayout.listVerticalInset)
+        XCTAssertEqual(detail.origin, first.end + IslandBoardLayout.rowSpacing)
+        XCTAssertEqual(last.origin, detail.end + IslandBoardLayout.rowSpacing)
+        XCTAssertEqual(layout.contentHeight, last.end + IslandBoardLayout.listVerticalInset)
+        XCTAssertEqual(layout.visibleElements(offset: first.end, viewport: IslandBoardLayout.rowSpacing), [])
+        XCTAssertEqual(layout.visibleElements(offset: detail.origin - 1, viewport: 2), [.detail(7)])
+        XCTAssertEqual(layout.visibleElements(offset: first.origin + 1, viewport: 0), [])
+        XCTAssertEqual(layout.residentTaskIDs(offset: first.origin + 1, viewport: 0), [])
+        XCTAssertEqual(layout.edgeFadeDepths(offset: last.end, viewport: 10).top, 0)
+    }
+
+    @MainActor
     private final class FlippedDocument: NSView {
         override var isFlipped: Bool { true }
     }
@@ -68,6 +100,46 @@ final class IslandScrollRestorationSmokeTests: XCTestCase {
 
     private var expanded: IslandTaskListLayout {
         .init(taskIDs: [1, 2, 3, 4, 5], detailID: 5, detailHeight: 100)
+    }
+
+    @MainActor
+    func testUsageWheelRequiresActivePageAndVisiblePartOfPlot() {
+        final class ClippedPlot: NSScrollView {
+            var exposed = CGRect(x: 0, y: 10, width: 100, height: 30)
+            override var visibleRect: NSRect { exposed }
+            override var isFlipped: Bool { true }
+        }
+        let plot = ClippedPlot(frame: CGRect(x: 0, y: 0, width: 100, height: 60))
+        let wheel = IslandHorizontalWheelRedirector()
+        func accepts(y: CGFloat) -> Bool { wheel.accepts(CGPoint(x: 50, y: y), in: plot, extraBottomHitHeight: 12) }
+        XCTAssertFalse(accepts(y: 20))
+        wheel.isEnabled = true
+        XCTAssertTrue(accepts(y: 20))
+        XCTAssertFalse(accepts(y: 5))
+        XCTAssertFalse(accepts(y: 65))
+        plot.exposed = plot.bounds
+        XCTAssertTrue(accepts(y: 65))
+        XCTAssertFalse(accepts(y: 74))
+        wheel.isEnabled = false
+        XCTAssertFalse(accepts(y: 65))
+    }
+
+    @MainActor
+    func testTaskRailVisibilityAndThicknessFollowInteraction() {
+        let rail = IslandTaskScrollRail(frame: NSRect(x: 0, y: 0, width: 18, height: 100))
+        rail.update(.init(viewport: 100, content: 300, visible: true))
+        XCTAssertTrue(rail.isHidden)
+        rail.setHover(list: true, rail: false)
+        XCTAssertFalse(rail.isHidden)
+        XCTAssertEqual(rail.thumbFrame.width, QuotaViewScrollerMetrics.restingThickness)
+        rail.setHover(list: true, rail: true)
+        XCTAssertEqual(rail.thumbFrame.width, QuotaViewScrollerMetrics.activeThickness)
+        rail.setHover(list: false, rail: false)
+        XCTAssertTrue(rail.isHidden)
+        rail.revealForScroll()
+        XCTAssertFalse(rail.isHidden)
+        rail.update(.init(viewport: 100, content: 90, visible: true))
+        XCTAssertTrue(rail.isHidden)
     }
 
     @MainActor

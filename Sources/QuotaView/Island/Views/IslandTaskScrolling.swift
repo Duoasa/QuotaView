@@ -28,102 +28,99 @@ struct IslandListVisibility: Equatable {
 // Exact geometry supplies visibility and a one-shot anchor across structural
 // detail changes. Native gestures remain continuous and cancel restoration.
 struct IslandTaskListLayout: Equatable {
-    let taskIDs: [Int]
-    let detailID: Int?
-    var detailHeight: CGFloat = IslandBoardLayout.minimumDetailHeight
-    var rowHeights: [Int: CGFloat] = [:]
-    var continuousEdges = false
-
+    struct Slot: Equatable {
+        let element: IslandListElement
+        let origin: CGFloat
+        let height: CGFloat
+        var end: CGFloat { origin + height }
+    }
     struct Anchor {
         let element: IslandListElement
         let inset: CGFloat
     }
-    var contentHeight: CGFloat {
-        guard !taskIDs.isEmpty else { return IslandBoardLayout.rowHeight + IslandBoardLayout.listVerticalInset * 2 }
-        return taskIDs.reduce(IslandBoardLayout.listVerticalInset * 2 - IslandBoardLayout.rowSpacing) {
-            $0 + (rowHeights[$1] ?? IslandBoardLayout.rowHeight) + IslandBoardLayout.rowSpacing
-                + ($1 == detailID ? detailHeight + IslandBoardLayout.rowSpacing : 0)
-        }
-    }
-    func anchor(at offset: CGFloat) -> Anchor? {
+
+    private let slots: [Slot]
+    private let indices: [IslandListElement: Int]
+    let contentHeight: CGFloat
+
+    init(taskIDs: [Int], detailID: Int?, detailHeight: CGFloat = IslandBoardLayout.minimumDetailHeight,
+         rowHeights: [Int: CGFloat] = [:]) {
+        var rows: [Slot] = []
+        var indices: [IslandListElement: Int] = [:]
+        rows.reserveCapacity(taskIDs.count + 1)
+        indices.reserveCapacity(taskIDs.count + 1)
         var cursor = IslandBoardLayout.listVerticalInset
-        for (index, id) in taskIDs.enumerated() {
-            let rowHeight = rowHeights[id] ?? IslandBoardLayout.rowHeight
-            if offset < cursor + rowHeight + IslandBoardLayout.rowSpacing {
-                return Anchor(element: .task(id), inset: offset - cursor)
-            }
-            cursor += rowHeight + IslandBoardLayout.rowSpacing
-            if id == detailID {
-                if offset < cursor + detailHeight + IslandBoardLayout.rowSpacing {
-                    return Anchor(element: .detail(id), inset: offset - cursor)
-                }
-                cursor += detailHeight + IslandBoardLayout.rowSpacing
-            }
-            if index == taskIDs.count - 1 { return Anchor(element: .task(id), inset: rowHeight) }
+        func append(_ element: IslandListElement, height: CGFloat) {
+            indices[element] = rows.count
+            rows.append(Slot(element: element, origin: cursor, height: height))
+            cursor += height + IslandBoardLayout.rowSpacing
         }
-        return nil
-    }
-    func offset(for anchor: Anchor) -> CGFloat? {
-        var cursor = IslandBoardLayout.listVerticalInset
         for id in taskIDs {
-            let rowHeight = rowHeights[id] ?? IslandBoardLayout.rowHeight
-            switch anchor.element {
-            case .task(let anchoredID) where anchoredID == id:
-                return cursor + min(rowHeight + IslandBoardLayout.rowSpacing, anchor.inset)
-            case .detail(let anchoredID) where anchoredID == id:
-                return id == detailID
-                    ? cursor + rowHeight + IslandBoardLayout.rowSpacing + min(detailHeight, max(0, anchor.inset))
-                    : cursor // Removed detail returns to its owning card, within final bounds.
-            default: break
-            }
-            cursor += rowHeight + IslandBoardLayout.rowSpacing
-            if id == detailID { cursor += detailHeight + IslandBoardLayout.rowSpacing }
+            append(.task(id), height: rowHeights[id] ?? IslandBoardLayout.rowHeight)
+            if id == detailID { append(.detail(id), height: detailHeight) }
         }
-        return nil
+        self.slots = rows
+        self.indices = indices
+        contentHeight = (rows.last?.end ?? IslandBoardLayout.listVerticalInset + IslandBoardLayout.rowHeight)
+            + IslandBoardLayout.listVerticalInset
     }
 
-    // Fade only an element crossing the viewport boundary. Complete cards,
-    // list padding and inter-card gaps never activate an edge overlay.
+    func slot(for element: IslandListElement) -> Slot? { indices[element].map { slots[$0] } }
+
+    // The gap following a row belongs to its scroll anchor, but has no visible content.
+    private func firstSlot(endingAfter offset: CGFloat, includingGap gap: CGFloat = 0) -> Int {
+        var lower = 0, upper = slots.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if slots[middle].end + gap <= offset { lower = middle + 1 } else { upper = middle }
+        }
+        return lower
+    }
+
+    func anchor(at offset: CGFloat) -> Anchor? {
+        let index = firstSlot(endingAfter: offset, includingGap: IslandBoardLayout.rowSpacing)
+        if index < slots.count {
+            let row = slots[index]
+            return Anchor(element: row.element, inset: offset - row.origin)
+        }
+        guard var row = slots.last else { return nil }
+        if case .detail(let id) = row.element, let owner = slot(for: .task(id)) { row = owner }
+        return Anchor(element: row.element, inset: row.height)
+    }
+
+    func offset(for anchor: Anchor) -> CGFloat? {
+        switch anchor.element {
+        case .task:
+            return slot(for: anchor.element).map { $0.origin + min($0.height + IslandBoardLayout.rowSpacing, anchor.inset) }
+        case .detail(let id):
+            guard let row = slot(for: anchor.element) else { return slot(for: .task(id))?.origin }
+            return row.origin + min(row.height, max(0, anchor.inset))
+        }
+    }
+
     func edgeFadeDepths(offset: CGFloat, viewport: CGFloat) -> (top: CGFloat, bottom: CGFloat) {
-        var top: CGFloat = 0, bottom: CGFloat = 0
-        let edgeDepth = IslandBoardLayout.listVerticalInset
-        let end = offset + viewport
-        var cursor = IslandBoardLayout.listVerticalInset
-        func visit(_ height: CGFloat) {
-            let lower = cursor + height
-            if cursor < offset && lower > offset {
-                top = min(edgeDepth, lower - offset, offset - cursor)
-            }
-            if cursor < end && lower > end {
-                bottom = min(edgeDepth, end - cursor, lower - end)
-            }
-            cursor = lower + IslandBoardLayout.rowSpacing
+        guard viewport > 0 else { return (0, 0) }
+        func depth(at y: CGFloat) -> CGFloat {
+            let index = firstSlot(endingAfter: y)
+            guard index < slots.count else { return 0 }
+            let row = slots[index]
+            return max(0, min(IslandBoardLayout.listVerticalInset, row.end - y, y - row.origin))
         }
-        for id in taskIDs {
-            visit(rowHeights[id] ?? IslandBoardLayout.rowHeight)
-            if id == detailID { visit(detailHeight) }
-        }
-        return (max(0, top), max(0, bottom))
+        return (depth(at: offset), depth(at: offset + viewport))
     }
 
     func visibleElements(offset: CGFloat, viewport: CGFloat) -> Set<IslandListElement> {
-        var result: Set<IslandListElement> = []
-        var cursor: CGFloat = IslandBoardLayout.listVerticalInset
-        for id in taskIDs {
-            let rowHeight = rowHeights[id] ?? IslandBoardLayout.rowHeight
-            if cursor < offset + viewport && cursor + rowHeight > offset { result.insert(.task(id)) }
-            cursor += rowHeight
-            if id == detailID {
-                cursor += IslandBoardLayout.rowSpacing
-                if cursor < offset + viewport && cursor + detailHeight > offset { result.insert(.detail(id)) }
-                cursor += detailHeight
-            }
-            cursor += IslandBoardLayout.rowSpacing
+        guard viewport > 0 else { return [] }
+        var visible: Set<IslandListElement> = []
+        for row in slots[firstSlot(endingAfter: offset)...] {
+            if row.origin >= offset + viewport { break }
+            visible.insert(row.element)
         }
-        return result
+        return visible
     }
 
     func residentTaskIDs(offset: CGFloat, viewport: CGFloat) -> Set<Int> {
+        guard viewport > 0 else { return [] }
         let margin = IslandBoardLayout.rowPitch * 4
         return Set(visibleElements(offset: offset - margin, viewport: viewport + margin * 2).map {
             switch $0 { case .task(let id), .detail(let id): return id }
@@ -191,6 +188,7 @@ final class IslandTaskScrollLink: ObservableObject {
         publishBottomFade(next)
     }
     func move(_ rail: IslandTaskScrollRail) { probe?.scrollFromRail(rail) }
+    func revealRailForScroll() { rail?.revealForScroll() }
     func prepareLayoutChange() { probe?.prepareLayoutChange() }
     var isChangingLayout: Bool { probe?.isChangingLayout == true }
     func finishLayoutChange() { probe?.finishLayoutChange() }
@@ -204,22 +202,30 @@ final class IslandTaskScrollRail: NSScroller {
     weak var link: IslandTaskScrollLink?
     private let track = CALayer()
     private let thumb = CALayer()
+    private var hasVisibleOverflow = false
+    private var listHovered = false
+    private var railHovered = false
+    private var dragging = false
+    private var hideAfterScroll: DispatchWorkItem?
     var thumbFrame: CGRect { thumb.frame }
     var thumbColor: CGColor? { thumb.backgroundColor }
     override class var isCompatibleWithOverlayScrollers: Bool { false }
     override var wantsUpdateLayer: Bool { true }
     override init(frame: NSRect) {
         super.init(frame: frame)
-        wantsLayer = true; controlSize = .small; scrollerStyle = .legacy
+        wantsLayer = true; controlSize = .regular; scrollerStyle = .legacy
         target = self; action = #selector(didScroll(_:))
-        track.backgroundColor = NSColor(srgbRed: 0.22, green: 0.22, blue: 0.22, alpha: 1).cgColor
-        thumb.backgroundColor = NSColor(srgbRed: 0.72, green: 0.72, blue: 0.72, alpha: 1).cgColor
-        track.cornerRadius = 2; thumb.cornerRadius = IslandBoardLayout.scrollThumbWidth / 2
+        track.backgroundColor = NSColor.white.withAlphaComponent(0.10).cgColor
+        thumb.backgroundColor = NSColor.white.withAlphaComponent(0.42).cgColor
         layer?.addSublayer(track); layer?.addSublayer(thumb)
     }
     required init?(coder: NSCoder) { fatalError() }
     func update(_ metrics: IslandTaskScrollLink.Metrics) {
-        isHidden = !metrics.visible || metrics.maximum <= 0
+        hasVisibleOverflow = metrics.visible && metrics.maximum > 0
+        if !hasVisibleOverflow {
+            hideAfterScroll?.cancel()
+            hideAfterScroll = nil
+        }
         isEnabled = metrics.maximum > 0
         knobProportion = metrics.content > 0 ? min(1, metrics.viewport / metrics.content) : 1
         doubleValue = metrics.fraction
@@ -227,11 +233,37 @@ final class IslandTaskScrollRail: NSScroller {
     }
     override func layout() { super.layout(); refreshLayers() }
     override func updateLayer() { refreshLayers() }
+    func setHover(list: Bool, rail: Bool) {
+        guard list != listHovered || rail != railHovered else { return }
+        listHovered = list
+        railHovered = rail
+        refreshLayers()
+    }
+    func revealForScroll() {
+        guard hasVisibleOverflow else { return }
+        hideAfterScroll?.cancel()
+        let hide = DispatchWorkItem { [weak self] in
+            self?.hideAfterScroll = nil
+            self?.refreshLayers()
+        }
+        hideAfterScroll = hide
+        refreshLayers()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: hide)
+    }
+    override func mouseDown(with event: NSEvent) {
+        dragging = true
+        refreshLayers()
+        defer { dragging = false; refreshLayers() }
+        super.mouseDown(with: event)
+    }
     private func refreshLayers() {
+        let hidden = !hasVisibleOverflow || !(listHovered || railHovered || dragging || hideAfterScroll != nil)
+        if isHidden != hidden { isHidden = hidden }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        track.frame = CGRect(x: bounds.midX - 2, y: 0, width: 4, height: bounds.height)
+        let width = railHovered || dragging ? QuotaViewScrollerMetrics.activeThickness : IslandBoardLayout.scrollThumbWidth
+        track.cornerRadius = width / 2; thumb.cornerRadius = width / 2
+        track.frame = CGRect(x: bounds.midX - width / 2, y: 0, width: width, height: bounds.height)
         let knob = rect(for: .knob)
-        let width = IslandBoardLayout.scrollThumbWidth
         thumb.frame = CGRect(x: bounds.midX - width / 2, y: knob.minY, width: width, height: knob.height)
         CATransaction.commit()
     }
@@ -242,12 +274,15 @@ final class IslandTaskScrollRail: NSScroller {
 struct IslandTaskScrollRailView: NSViewRepresentable {
     let link: IslandTaskScrollLink
     let label: String
+    let listHovered: Bool
+    let railHovered: Bool
     func makeNSView(context: Context) -> IslandTaskScrollRail {
         let rail = IslandTaskScrollRail(frame: CGRect(x: 0, y: 0, width: IslandBoardLayout.scrollRailWidth, height: 100))
         link.attach(rail)
         return rail
     }
     func updateNSView(_ rail: IslandTaskScrollRail, context: Context) {
+        rail.setHover(list: listHovered, rail: railHovered)
         link.attach(rail); rail.setAccessibilityLabel(label)
     }
     static func dismantleNSView(_ rail: IslandTaskScrollRail, coordinator: ()) {
@@ -374,7 +409,7 @@ final class IslandTaskScrollProbe: NSView {
         visibilityWork = work
         DispatchQueue.main.async(execute: work)
     }
-    private func observe(_ name: Notification.Name, object: AnyObject, action: @escaping (IslandTaskScrollProbe) -> Void) {
+    private func observe(_ name: Notification.Name, object: AnyObject, action: @escaping @MainActor @Sendable (IslandTaskScrollProbe) -> Void) {
         observations.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if let self { action(self) } }
         })
@@ -382,10 +417,7 @@ final class IslandTaskScrollProbe: NSView {
     private func updateRail() {
         guard pendingAnchor == nil, let scroll, let document = scroll.documentView else { return }
         let offset = scroll.contentView.bounds.minY
-        let remaining = max(0, document.frame.height - scroll.contentView.bounds.height - offset)
-        let fades = listLayout.continuousEdges
-            ? (top: min(12, max(0, offset)), bottom: min(12, remaining))
-            : listLayout.edgeFadeDepths(offset: offset, viewport: scroll.contentView.bounds.height)
+        let fades = listLayout.edgeFadeDepths(offset: offset, viewport: scroll.contentView.bounds.height)
         scrollLink?.update(.init(offset: scroll.contentView.bounds.minY,
                                 viewport: scroll.contentView.bounds.height, content: document.frame.height,
                                 visible: active, topFade: fades.top, bottomFade: fades.bottom))
@@ -405,6 +437,7 @@ final class IslandTaskScrollProbe: NSView {
     }
     private func userDidScroll() {
         cancelRestoration(); publishVisibility(); updateRail()
+        scrollLink?.revealRailForScroll()
     }
     func finishLayoutChange() { restorePositionIfReady(commit: true) }
     func transitionResidents(layout: IslandTaskListLayout, viewport: CGFloat) -> Set<Int> {

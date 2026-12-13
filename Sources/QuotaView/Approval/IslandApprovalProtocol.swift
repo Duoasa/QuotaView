@@ -161,6 +161,7 @@ struct IslandCodexApprovalRequest: Equatable {
     var kind: Kind {
         switch method {
         case "item/commandExecution/requestApproval":
+            if let kind = params.object?["kind"], kind != .null, !["command", "writeStdin"].contains(kind.text) { return .nativeOnly }
             if params["networkApprovalContext"].object != nil { return .network }
             return params["kind"].text == "writeStdin" ? .terminalInput : .command
         case "item/fileChange/requestApproval": return .fileChange
@@ -183,6 +184,76 @@ struct IslandCodexApprovalRequest: Equatable {
                 callID: v["id"].text, mode: v["method"].text == "local/tool/requestUserInputAsync" ? .asynchronous : .synchronous)
             : nil
     }
+    // A pending live hook provides only allow-once and deny. Its event ID
+    // also owns the reply socket, including for patches touching several files.
+    init(permissionHook payload: [String: Any], eventID: String) throws {
+        guard UUID(uuidString: eventID) != nil, let session = payload["session"] as? String,
+              let turn = payload["turn"] as? String, !session.isEmpty, !turn.isEmpty,
+              let command = payload["command"] as? String, !command.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+        let tool = payload["toolName"] as? String ?? "Bash" // Earlier installed helper.
+        var params: [String: Any] = ["threadId": session, "turnId": turn, "itemId": eventID,
+            "codexPermissionHook": true, "availableDecisions": ["accept", "decline"], "toolName": tool]
+        params["cwd"] = payload["cwd"] as? String
+        params["reason"] = payload["reason"] as? String
+        let method: String
+        var changes: [[String: String]]?
+        switch tool {
+        case "apply_patch", "Edit", "Write":
+            method = "item/fileChange/requestApproval"
+            changes = try Self.patchChanges(command)
+        case "Bash", "exec_command":
+            method = "item/commandExecution/requestApproval"
+            params["command"] = command
+        default:
+            guard tool.hasPrefix("mcp__"), let args = command.data(using: .utf8),
+                  try JSONSerialization.jsonObject(with: args) is [String: Any] else { throw CocoaError(.fileReadCorruptFile) }
+            method = "item/commandExecution/requestApproval"
+            params["command"] = tool + "\n" + command
+        }
+        try self.init(data: JSONSerialization.data(withJSONObject:
+            ["id": "codex-hook:" + eventID, "method": method, "params": params]))
+        if let changes { contextItem = try IslandApprovalJSON(any: ["type": "fileChange", "changes": changes]) }
+    }
+
+    /// Keep the operation line (including deletes), move destination, hunk context
+    /// and every changed line. Only operation headers start a new file section.
+    private static func patchChanges(_ patch: String) throws -> [[String: String]] {
+        var lines = patch.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        while lines.last == "" { lines.removeLast() }
+        guard lines.first == "*** Begin Patch", lines.last == "*** End Patch" else { throw CocoaError(.fileReadCorruptFile) }
+        let headers = ["*** Add File: ", "*** Update File: ", "*** Delete File: "]
+        var changes: [[String: String]] = []
+        var path: String?
+        var body: [String] = []
+        for line in lines.dropFirst().dropLast() {
+            if let header = headers.first(where: { line.hasPrefix($0) }) {
+                if let path { changes.append(["path": path, "diff": body.joined(separator: "\n")]) }
+                let name = String(line.dropFirst(header.count))
+                guard !name.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
+                path = name
+                body = [line]
+            } else {
+                guard path != nil else { throw CocoaError(.fileReadCorruptFile) }
+                body.append(line)
+            }
+        }
+        guard let path else { throw CocoaError(.fileReadCorruptFile) }
+        changes.append(["path": path, "diff": body.joined(separator: "\n")])
+        return changes
+    }
+
+    var hasReviewableFileChanges: Bool {
+        let changes = contextItem?["changes"].array ?? []
+        return !changes.isEmpty && changes.allSatisfy { change in
+            guard !change["path"].text.isEmpty else { return false }
+            if case .string(let diff) = change["diff"] {
+                return !diff.isEmpty || ["add", "delete", "update"].contains(change["kind"]["type"].text)
+            }
+            return !change["diff"]["text"].text.isEmpty
+        }
+    }
+
+    var isCodexMCPToolApproval: Bool { isCodexPermissionHook && params["toolName"].text.hasPrefix("mcp__") }
     init(localQuestions: [[String: Any]], callID: String, sessionHash: String, turnHash: String, asynchronous: Bool = false) throws {
         let data = try JSONSerialization.data(withJSONObject: [
             "method": asynchronous ? "local/tool/requestUserInputAsync" : "local/tool/requestUserInput", "id": callID,
@@ -352,7 +423,7 @@ struct IslandCodexApprovalRequest: Equatable {
                 case "cancel": label = .init("取消本次", "Cancel"); positive = false
                 case "dshDelegate":
                     guard isDSH else { return nil }
-                    label = .init("在 DSH 中处理", "Continue in DSH"); positive = false
+                    label = .init("在 DeepSeek Harness 中处理", "Continue in DeepSeek Harness"); positive = false
                 default:
                     guard method == "item/commandExecution/requestApproval" else { return nil }
                     if d["acceptWithExecpolicyAmendment"].object != nil {
@@ -368,7 +439,7 @@ struct IslandCodexApprovalRequest: Equatable {
             return [.init(id: "deny", label: .init("不授予", "Deny"), result: .object(["permissions": .object([:]), "scope": .string("turn")]), affirmative: false)]
         case .questions:
             guard isDSH else { return [] }
-            return [.init(id: "dshDelegate", label: .init("在 DSH 中处理", "Continue in DSH"),
+            return [.init(id: "dshDelegate", label: .init("在 DeepSeek Harness 中处理", "Continue in DeepSeek Harness"),
                 result: .object(["decision": .string("dshDelegate")]), affirmative: false)]
         case .nativeOnly: return []
         case .mcpForm, .mcpURL:

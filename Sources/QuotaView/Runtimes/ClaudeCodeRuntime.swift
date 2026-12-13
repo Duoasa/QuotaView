@@ -219,7 +219,7 @@ final class ClaudeCodeRuntime: ObservableObject {
         let installer = installer ?? ClaudeCodeInstaller(socketURL: Self.defaultSocketURL(), authenticationToken: token)
         self.installer = installer
         bridge = ClaudeCodeBridge(socketURL: installer.socketURL, authenticationToken: installer.authenticationToken)
-        scanner = ClaudeCodeUsageScanner(projectsURL: installer.projectsURL)
+        scanner = ClaudeCodeUsageScanner(projectsURL: installer.projectsURL, archiveURL: installer.statusLineSnapshotURL.deletingLastPathComponent().appendingPathComponent("token-history.sqlite"))
         island.model.claudeResponseCapability = { [weak self] wire in
             guard let self, bridgeRunning, preferences.allowsIslandInteraction(for: .claudeCode),
                   let id = ClaudeCodeApproval.eventID(of: wire) else { return false }
@@ -327,11 +327,11 @@ final class ClaudeCodeRuntime: ObservableObject {
         do {
             // Preserve bridge arrival order even while a transcript read suspends.
             try bridge.start(onMessage: { [weak self] message in
-                DispatchQueue.main.async {
+                DispatchQueue.main.async { [weak self] in
                     MainActor.assumeIsolated { self?.enqueueTranscriptWork { await $0.receive(message) } }
                 }
             }, onDisconnect: { [weak self] eventID in
-                DispatchQueue.main.async {
+                DispatchQueue.main.async { [weak self] in
                     MainActor.assumeIsolated { self?.enqueueTranscriptWork { $0.helperDisconnected(eventID) } }
                 }
             })
@@ -816,8 +816,10 @@ final class ClaudeCodeRuntime: ObservableObject {
         let desktopURL = desktopHistoryURL
         let readsWindows = preferences.claudeCodeStatusLineEnabled
         usageTask = Task { [weak self] in
-            let summary = await scanner.scan()
-            guard !Task.isCancelled else { return }
+            if self?.usage == nil, let cached = await scanner.savedUsage(), let self, !Task.isCancelled, isRunning, preferences.claudeCodeEnabled {
+                usage = cached
+                publishUsage()
+            }
             let (profile, snapshot, desktop) = await Task.detached(priority: .utility) {
                 let profile = ClaudeCodeAccountProfile.read(from: profileURL)
                 let snapshot = readsWindows ? (try? Data(contentsOf: snapshotURL)).flatMap(ClaudeCodeRateLimits.decode(snapshot:)) : nil
@@ -825,8 +827,8 @@ final class ClaudeCodeRuntime: ObservableObject {
                 return (profile, snapshot, desktop)
             }.value
             guard let self, !Task.isCancelled, isRunning, preferences.claudeCodeEnabled else { return }
-            usageTask = nil
             if readsWindows != preferences.claudeCodeStatusLineEnabled {
+                usageTask = nil
                 usageRefreshPending = false
                 refreshUsage()
                 return
@@ -836,11 +838,15 @@ final class ClaudeCodeRuntime: ObservableObject {
                 statusLineValidFrom = checkedAt
                 if let last = rateLimits, last.capturedAt < checkedAt { rateLimits = nil }
             }
-            usage = summary
             self.profile = profile
             desktopReports = desktop
             if let snapshot, snapshot.capturedAt >= statusLineValidFrom, snapshot.capturedAt <= Date(),
                rateLimits.map({ snapshot.capturedAt > $0.capturedAt }) ?? true { rateLimits = snapshot }
+            publishUsage()
+            let summary = await scanner.scan()
+            guard !Task.isCancelled, isRunning, preferences.claudeCodeEnabled else { return }
+            usage = summary
+            usageTask = nil
             publishUsage()
             if usageRefreshPending {
                 usageRefreshPending = false

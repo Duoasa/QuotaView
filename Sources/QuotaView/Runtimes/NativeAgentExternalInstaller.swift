@@ -5,7 +5,7 @@ import QuotaViewCore
 extension NativeAgentInstaller {
     /// Called under the per-channel/provider installation lock. Only our exact
     /// commands are removed; another application's hooks and preferences survive.
-    func configureExternal(enabled: Bool, interactiveApprovals: Bool) throws -> [URL] {
+    func configureExternal(enabled: Bool, interactiveApprovals: Bool, validateOnly: Bool = false) throws -> [URL] {
         let fm = FileManager.default
         guard fm.fileExists(atPath: home.path) else {
             if enabled { throw Failure.missingInstallation }
@@ -15,7 +15,9 @@ extension NativeAgentInstaller {
         switch provider {
         case .devinDesktop, .devinCLI: destination = home.appendingPathComponent("config.json")
         case .antigravity, .cursor: destination = home.appendingPathComponent("hooks.json")
-        case .geminiCLI: destination = home.appendingPathComponent("settings.json")
+        case .zCode: destination = home.appendingPathComponent("config.json")
+        case .pi: destination = home.appendingPathComponent("extensions/" + marker + ".js")
+        case .geminiCLI, .qoder: destination = home.appendingPathComponent("settings.json")
         case .copilotCLI: destination = home.appendingPathComponent("hooks/" + marker + ".json")
         case .openCode: destination = home.appendingPathComponent("plugins/" + marker + ".js")
         default: throw Failure.invalidConfiguration
@@ -28,16 +30,18 @@ extension NativeAgentInstaller {
         }
         let original = try read(destination)
         let result: Data?
-        if provider == .openCode {
+        if provider == .openCode || provider == .pi {
             let signature = "// " + marker + "\n"
             if let original, !String(decoding: original, as: UTF8.self).hasPrefix(signature) {
                 throw Failure.invalidConfiguration
             }
-            result = enabled ? Data((signature + NativeAgentOpenCodePlugin.source
+            let source = provider == .pi ? Self.piExtension : NativeAgentOpenCodePlugin.source
+            result = enabled ? Data((signature + source
                 .replacingOccurrences(of: "__ROUTE_PATH__", with: jsonString(route.path))).utf8) : nil
         } else {
             result = try externalJSON(original, enabled: enabled)
         }
+        if validateOnly { return [] }
         // Validate everything before writing a route or modifying client config.
         if enabled {
             guard fm.isExecutableFile(atPath: bundledHelper.path) else { throw Failure.missingHelper }
@@ -60,11 +64,57 @@ extension NativeAgentInstaller {
         return enabled ? [home] : []
     }
 
+    // Install a separate TUI hook file only on a TUI-only machine. When both
+    // clients exist, Grok reads the desktop hooks too and would emit duplicates.
+    func configureGrok(enabled: Bool, terminalHome: URL) throws -> [URL] {
+        let fm = FileManager.default
+        let desktop = fm.fileExists(atPath: home.path)
+        let directory = terminalHome.appendingPathComponent("hooks")
+        let file = directory.appendingPathComponent(marker + ".json")
+        guard directory.resolvingSymlinksInPath().standardizedFileURL.path == directory.standardizedFileURL.path else {
+            throw Failure.invalidConfiguration
+        }
+        if let attrs = try? fm.attributesOfItem(atPath: file.path) {
+            guard attrs[.type] as? FileAttributeType == .typeRegular,
+                  (attrs[.ownerAccountID] as? NSNumber)?.uint32Value == getuid() else { throw Failure.invalidConfiguration }
+        }
+        let original = try read(file)
+        let names = ["SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+                     "PostToolUseFailure", "PreCompact", "PostCompact", "Stop", "StopFailure"]
+        var hooks: [String: Any] = [:]
+        for name in names {
+            hooks[name] = [["hooks": [["type": "command", "command": hookCommand(name), "timeout": 2]]]]
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["hooks": hooks], options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        if let original, original != data { throw Failure.invalidConfiguration }
+        if desktop || !enabled {
+            let active = desktop ? try configureExternal(enabled: enabled, interactiveApprovals: false) : []
+            if original != nil {
+                guard try read(file) == original else { throw Failure.configurationChanged }
+                try fm.removeItem(at: file)
+            }
+            return active
+        }
+        guard fm.isExecutableFile(atPath: bundledHelper.path) else { throw Failure.missingHelper }
+        try privateWrite(Data(contentsOf: bundledHelper), to: helper, mode: 0o700)
+        try writeRoute(interactiveApprovals: false)
+        if original == nil {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            guard try read(file) == nil else { throw Failure.configurationChanged }
+            try privateWrite(data, to: file)
+        }
+        return [terminalHome]
+    }
+
     private var externalEvents: [String] {
         switch provider {
         // Cursor's preToolUse is a policy hook. Observe post-tool events instead
         // of supplying an allow decision that might change the permission flow.
         case .cursor: ["sessionStart", "sessionEnd", "beforeSubmitPrompt", "postToolUse", "postToolUseFailure", "preCompact", "stop"]
+        case .qoder:
+            ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PermissionDenied",
+             "PostToolUse", "PostToolUseFailure", "SubagentStart", "SubagentStop", "PreCompact",
+             "PostCompact", "Stop", "StopFailure", "SessionEnd"]
         case .geminiCLI: ["SessionStart", "SessionEnd", "BeforeAgent", "AfterAgent", "BeforeTool", "AfterTool", "BeforeModel", "AfterModel", "Notification", "PreCompress"]
         // notification reports an actual prompt; permissionRequest fires before
         // policy evaluation and does not mean the user must approve anything.
@@ -77,6 +127,7 @@ extension NativeAgentInstaller {
         quote(helper.path) + " --agent-hook --configuration " + quote(route.path) + " --event " + quote(event)
     }
     private func externalJSON(_ original: Data?, enabled: Bool) throws -> Data? {
+        if provider == .zCode { return try zCodeConfiguration(original, enabled: enabled) }
         if provider == .antigravity {
             var groups: [String: Any] = [:]
             if let original {
@@ -102,24 +153,27 @@ extension NativeAgentInstaller {
             }
             object = parsed
         }
-        if let version = object["version"], provider != .geminiCLI, (version as? Int) != 1 {
+        let grouped = provider == .geminiCLI || provider == .qoder
+        if provider == .qoder, enabled, object["disableAllHooks"] as? Bool == true { throw Failure.invalidConfiguration }
+        if let version = object["version"], !grouped, (version as? Int) != 1 {
             throw Failure.invalidConfiguration
         }
         if object["hooks"] != nil && !(object["hooks"] is [String: Any]) { throw Failure.invalidConfiguration }
         var hooks = object["hooks"] as? [String: Any] ?? [:]
         let commands = Set(externalEvents.map(hookCommand))
         for (event, value) in hooks {
+            if provider == .qoder && !externalEvents.contains(event) { continue }
             guard let entries = value as? [[String: Any]] else { throw Failure.invalidConfiguration }
             var kept: [[String: Any]] = []
             for var entry in entries {
-                if provider == .geminiCLI {
+                if grouped {
                     guard let children = entry["hooks"] as? [[String: Any]] else { throw Failure.invalidConfiguration }
                     let filtered = children.filter { !commands.contains($0["command"] as? String ?? "") }
                     if filtered.count == children.count { kept.append(entry) }
                     else if !filtered.isEmpty { entry["hooks"] = filtered; kept.append(entry) }
                 } else if !commands.contains((entry["command"] ?? entry["bash"]) as? String ?? "") { kept.append(entry) }
             }
-            if kept.count != entries.count || provider == .geminiCLI {
+            if kept.count != entries.count || grouped {
                 if kept.isEmpty { hooks.removeValue(forKey: event) } else { hooks[event] = kept }
             }
         }
@@ -131,6 +185,9 @@ extension NativeAgentInstaller {
             for event in externalEvents {
                 var entries = hooks[event] as? [[String: Any]] ?? []
                 switch provider {
+                case .qoder:
+                    // A quoted command works with both IDE and CLI. Timeouts are in seconds.
+                    entries.append(["hooks": [["type": "command", "command": hookCommand(event), "timeout": 2]]])
                 case .geminiCLI:
                     entries.append(["hooks": [["name": marker, "type": "command", "command": hookCommand(event), "timeout": 2000]]])
                 case .copilotCLI:
@@ -141,7 +198,7 @@ extension NativeAgentInstaller {
                 hooks[event] = entries
             }
             object["hooks"] = hooks
-            if provider != .geminiCLI { object["version"] = 1 }
+            if !grouped { object["version"] = 1 }
         } else {
             if provider == .copilotCLI { return nil }
             if hooks.isEmpty { object.removeValue(forKey: "hooks") } else { object["hooks"] = hooks }
@@ -307,4 +364,99 @@ private struct DevinHookConfiguration {
         _ = try document(bytes)
         return Data(bytes)
     }
+}
+
+extension NativeAgentInstaller {
+    // ZCode's native process hooks accept argv directly. Never turn on hooks
+    // globally when the user has disabled them or disturb another handler.
+    private func zCodeConfiguration(_ original: Data?, enabled: Bool) throws -> Data? {
+        typealias Object = [String: Any]
+        var root: Object = [:]
+        if let original {
+            guard let obj = try? JSONSerialization.jsonObject(with: original) as? Object else { throw Failure.invalidConfiguration }
+            root = obj
+        }
+        guard var hooks = (root["hooks"] ?? Object()) as? Object,
+              var events = (hooks["events"] ?? Object()) as? Object,
+              !enabled || hooks["enabled"] as? Bool != false else { throw Failure.invalidConfiguration }
+        var changed = false
+        for name in ["SessionStart", "UserPromptSubmit", "PreToolUse", "PermissionRequest", "PostToolUse", "PostToolUseFailure", "Stop"] {
+            let args = ["--agent-hook", "--configuration", route.path, "--event", name]
+            guard let groups = (events[name] ?? [Object]()) as? [Object] else { throw Failure.invalidConfiguration }
+            var kept: [Object] = []
+            for var group in groups {
+                guard let children = group["hooks"] as? [Object] else { kept.append(group); continue }
+                let others = children.filter {
+                    !($0["type"] as? String == "process" && $0["command"] as? String == helper.path && $0["args"] as? [String] == args)
+                }
+                if others.count == children.count { kept.append(group); continue }
+                changed = true
+                if !others.isEmpty { group["hooks"] = others; kept.append(group) }
+            }
+            if enabled {
+                let command: Object = ["type": "process", "command": helper.path, "args": args, "timeoutMs": 2000]
+                kept.append(["hooks": [command]])
+            }
+            if kept.isEmpty { events[name] = nil } else { events[name] = kept }
+        }
+        if !changed && !enabled { return original }
+        if events.isEmpty { hooks["events"] = nil } else { hooks["events"] = events }
+        if hooks.isEmpty { root["hooks"] = nil } else { root["hooks"] = hooks }
+        if let original, let before = try? JSONSerialization.jsonObject(with: original) as? NSDictionary,
+           before.isEqual(to: root) { return original }
+        return try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    }
+
+    // Pi loads user extensions on startup or /reload. Forward only scalar
+    // metadata. Each event awaits its predecessor, including the final stop.
+    static let piExtension = #"""
+    import { execFile } from 'node:child_process'
+    import { randomUUID } from 'node:crypto'
+    import { dirname, join } from 'node:path'
+    export default function quotaView(pi) {
+      const route = __ROUTE_PATH__
+      const helper = join(dirname(route), 'QuotaViewActivityHook')
+      const epoch = randomUUID()
+      let sequence = 0, turn, start, reason
+      let pending = Promise.resolve()
+      function send(ctx, event, fields = {}) {
+        const data = JSON.stringify({ session_id: ctx.sessionManager.getSessionId(),
+          model: ctx.model?.id, turn_id: turn, source_epoch: epoch, source_sequence: ++sequence, ...fields })
+        pending = pending.then(() => new Promise(resolve => {
+          const child = execFile(helper, ['--agent-hook','--configuration',route,'--event',event],
+            {timeout: 1000, maxBuffer: 4096}, () => resolve())
+          child.stdin?.on('error', () => {})
+          child.stdin?.end(data)
+        })).catch(() => {})
+        return pending
+      }
+      pi.on('session_start', (_,ctx) => { turn = undefined; return send(ctx,'SessionStart') })
+      pi.on('agent_start', (_,ctx) => {
+        turn = randomUUID(); reason = undefined; start = undefined
+        return send(ctx,'UserPromptSubmit')
+      })
+      pi.on('message_start', ({message}) => { if (message.role === 'assistant') start = Date.now() })
+      pi.on('message_end', ({message:m},ctx) => {
+        if (!turn || m.role !== 'assistant') return
+        reason = m.stopReason
+        if (!m.usage) return
+        return send(ctx,'Usage',{model:m.model,usage_id:randomUUID(),tokens:m.usage.totalTokens,
+          output_tokens:m.usage.output,rate_start_ms:start,rate_end_ms:Date.now()})
+      })
+      for (const action of ['start','end']) pi.on('tool_execution_'+action,(e,ctx) => {
+        if (!turn) return
+        return send(ctx, action==='start' ? 'PreToolUse' : e.isError ? 'PostToolUseFailure' : 'PostToolUse',
+          {tool_name:e.toolName,tool_call_id:e.toolCallId})
+      })
+      pi.on('session_before_compact', (_,ctx) => turn ? send(ctx,'PreCompact') : undefined)
+      pi.on('session_compact', (_,ctx) => turn ? send(ctx,'PostCompact') : undefined)
+      pi.on('agent_end', (_,ctx) => {
+        if (!turn) return
+        const done = send(ctx, reason==='error' ? 'StopFailure' : reason==='aborted' ? 'Interrupt' : 'Stop')
+        turn = undefined
+        return done
+      })
+      pi.on('session_shutdown', (_,ctx) => send(ctx,'SessionEnd'))
+    }
+    """#
 }

@@ -183,6 +183,28 @@ final class CodexActivityTaskContractTests: XCTestCase {
         XCTAssertEqual(count, 2)
     }
 
+    func testSelectedSessionsAliasReceivesNewFileWithoutPeriodicPoll() async throws {
+        let root = try fixtureDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sessions = root.appendingPathComponent("sessions")
+        let target = root.appendingPathComponent("selected-history")
+        try FileManager.default.moveItem(at: sessions, to: target)
+        try FileManager.default.createSymbolicLink(at: sessions, withDestinationURL: target)
+        let client = CodexLocalRolloutActivityClient(configuration: .init(isEnabled: true, codexHomeURL: root,
+            pollIntervalSeconds: 60, candidateRefreshSeconds: 60))
+        let waiting = expectation(description: "initial empty scan")
+        let started = expectation(description: "received a new task through the root alias")
+        await client.start(handler: { record, _ in
+            if case .activity = record.update { started.fulfill() }
+        }, connectionStateHandler: { _ in }, healthHandler: { health in
+            if health == .waitingForRecords { waiting.fulfill() }
+        })
+        await fulfillment(of: [waiting], timeout: 3)
+        try rollout([start()]).write(to: target.appendingPathComponent("new.jsonl"), options: .atomic)
+        await fulfillment(of: [started], timeout: 3)
+        await client.stop()
+    }
+
     func testDirectorySymlinkOutsideSessionsIsNotReadableActivity() async throws {
         let root = try fixtureDirectory()
         defer { try? FileManager.default.removeItem(at: root) }

@@ -1,10 +1,10 @@
 import Foundation
+import QuotaViewCore
 
 struct EstimatedCostChartModel: Equatable {
     private static let dayCount = 30
-    private static let cachedInputUSDPerMillionTokens = 0.50
     // Gemini 4 Neon, standard USD per million tokens: mean of input and output.
-    static let neonAverageUSDPerMillionTokens = (3.00 + 15.00) / 2
+    static let neonAverageUSDPerMillionTokens = TokenHistoryPricing.antigravityReference
 
     struct Day: Identifiable, Equatable {
         let date: Date
@@ -51,14 +51,15 @@ struct EstimatedCostChartModel: Equatable {
             ? nil
             : tokenCounts.reduce(0, +)
         let costs = resolvedDays.compactMap(\.estimatedCost)
-        periodCost = costs.isEmpty ? nil : costs.reduce(0, +)
+        periodCost = costs.isEmpty || costs.count != tokenCounts.count ? nil : costs.reduce(0, +)
         maximumCost = costs.max() ?? 0
     }
 
     private static func estimatedCost(for day: DailyTokenActivity, provider: IslandAgentProvider) -> Double? {
         guard day.tokens >= 0 else { return nil }
         if provider != .antigravity && day.modelPriced { return day.estimatedCost }
-        let rate = provider == .antigravity ? neonAverageUSDPerMillionTokens : cachedInputUSDPerMillionTokens
+        guard provider == .antigravity || provider == .codex else { return day.tokens == 0 ? 0 : nil }
+        let rate = provider == .antigravity ? neonAverageUSDPerMillionTokens : TokenHistoryPricing.codexReference
         return Double(day.tokens) / 1_000_000 * rate
     }
 }

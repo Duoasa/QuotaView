@@ -61,8 +61,8 @@ public struct ClaudeConversationHost: Codable, Equatable, Sendable {
             guard let provider else { return isClaudeCandidate }
             switch (provider, executable) {
             case ("kimiCode", "kimi"), ("kimiCode", "kimi-code"), ("devinCLI", "devin"), ("devinCLI", "devin-cli"),
-                 ("geminiCLI", "gemini"), ("copilotCLI", "copilot"): return true
-            case ("geminiCLI", "node"), ("copilotCLI", "node"), ("kimiCode", "node"):
+                 ("cursor", "grok"), ("qoder", "qoder"), ("qoder", "qodercli"), ("pi", "pi"), ("zCode", "zcode"), ("geminiCLI", "gemini"), ("copilotCLI", "copilot"): return true
+            case ("qoder", "node"), ("pi", "node"), ("geminiCLI", "node"), ("copilotCLI", "node"), ("kimiCode", "node"):
                 guard let entry = Self.nodeEntryPoint(pid) else { return false }
                 return Self.isAgentScript(entry, provider: provider)
             default: return false
@@ -72,7 +72,10 @@ public struct ClaudeConversationHost: Codable, Equatable, Sendable {
         static func isAgentScript(_ entry: String, provider: String) -> Bool {
             guard entry.hasPrefix("/") else { return false }
             let path = URL(fileURLWithPath: entry).resolvingSymlinksInPath().standardizedFileURL.path
-            let packages = ["geminiCLI": "@google/gemini-cli", "copilotCLI": "@github/copilot", "kimiCode": "@moonshot-ai/kimi-code"]
+            if provider == "pi" {
+                return ["@earendil-works", "@mariozechner"].contains { path.contains("/node_modules/" + $0 + "/pi-coding-agent/") }
+            }
+            let packages = ["qoder": "@qoder-ai/qodercli", "geminiCLI": "@google/gemini-cli", "copilotCLI": "@github/copilot", "kimiCode": "@moonshot-ai/kimi-code"]
             guard let package = packages[provider] else { return false }
             return path.contains("/node_modules/" + package + "/")
         }

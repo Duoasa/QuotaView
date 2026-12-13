@@ -275,6 +275,10 @@ final class ProxySettingsTests: XCTestCase {
             widgetSnapshotWriter: QuotaViewWidgetSnapshotWriter(
                 appGroupIdentifier: "com.quotaview.tests.disabled",
                 containerURLProvider: { _ in nil }, timelineReloader: { _ in }),
+            // The proxy fixture has no account identity. Keep its responses independent
+            // of the installed app's verified quota and the user's signed-in account.
+            cacheURL: fixture.root.appendingPathComponent("codex-usage-cache.json"),
+            localHistoryAccount: { nil },
             proxyClientFactory: { configuration in
                 fixture.client(configuration: configuration,
                     environment: ["http_proxy": "http://127.0.0.1:\(fixture.port)"])

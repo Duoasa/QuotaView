@@ -201,16 +201,42 @@ final class HookInstallerRoutingTests: XCTestCase {
         let installer = makeInstaller(root: root, hooks: root.appendingPathComponent("hooks.json"),
                                      bundled: helper, channel: "fixture")
         _ = try installer.install()
-        let hook: [String: Any] = ["hook_event_name": "PermissionRequest", "session_id": "test-thread",
-            "turn_id": "test-turn", "cwd": "/test", "tool_name": "Bash",
-            "tool_input": ["command": "printf fixture", "description": "fixture only"]]
-        for behavior in ["allow", "deny", "no-decision"] {
+        let patch = "*** Begin Patch\n*** Add File: new.swift\n+hello\n*** Update File: a.swift\n*** Move to: b.swift\n@@\n-before\n+after\n*** Delete File: old.swift\n*** End Patch"
+        let cases: [(tool: String, input: [String: String], behavior: String)] = [
+            ("Bash", ["command": "printf fixture", "description": "fixture only"], "allow"),
+            ("Bash", ["command": "printf fixture"], "deny"),
+            ("Bash", ["command": "printf fixture"], "no-decision"),
+            ("apply_patch", ["command": patch], "allow"),
+            ("apply_patch", ["command": patch], "deny"),
+            ("mcp__fixture__review", ["path": "report.json", "command": "tool argument"], "deny")]
+        for (tool, input, behavior) in cases {
+            let hook: [String: Any] = ["hook_event_name": "PermissionRequest", "session_id": "test-thread",
+                "turn_id": "test-turn", "cwd": "/test", "tool_name": tool, "tool_input": input]
             let bridge = ClaudeCodeBridge(socketURL: root.appendingPathComponent("codex-decision.sock"),
                                           authenticationToken: installer.authenticationToken)
             try bridge.start(onMessage: { message in
                 let details = (try? JSONSerialization.jsonObject(with: message.payload)) as? [String: Any]
                 XCTAssertEqual(details?["session"] as? String, CodexActivityPrivacy.hashIdentifier("test-thread"))
-                XCTAssertEqual(details?["command"] as? String, "printf fixture")
+                guard let details, let wire = try? IslandCodexApprovalRequest(permissionHook: details, eventID: message.eventID) else {
+                    XCTFail("Could not present live hook for "+tool)
+                    bridge.resolve(eventID: message.eventID, decision: nil)
+                    return
+                }
+                XCTAssertEqual(wire.actions.map { $0.result["decision"].text }, ["accept", "decline"])
+                switch tool {
+                case "apply_patch":
+                    XCTAssertTrue(wire.hasReviewableFileChanges)
+                    XCTAssertEqual(IslandApprovalLayout(wire), .fileChange)
+                    let changes = wire.contextItem?["changes"].array ?? []
+                    XCTAssertEqual(changes.map { $0["path"].text }, ["new.swift", "a.swift", "old.swift"])
+                    XCTAssertEqual(changes.map { $0["diff"].text }.joined(separator: "\n"), patch.components(separatedBy: "\n").dropFirst().dropLast().joined(separator: "\n"))
+                case "Bash": XCTAssertEqual(wire.detail, "printf fixture")
+                default:
+                    XCTAssertEqual(IslandApprovalLayout(wire), .dshTool)
+                    XCTAssertTrue(wire.detail.contains(tool))
+                    XCTAssertTrue(wire.detail.contains("report.json"))
+                    XCTAssertTrue(wire.detail.contains("tool argument"))
+                }
                 XCTAssertTrue(message.awaitsDecision)
                 if behavior == "no-decision" { bridge.resolve(eventID: message.eventID, decision: nil); return }
                 bridge.admit(eventID: message.eventID)

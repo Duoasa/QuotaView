@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import XCTest
 @testable import QuotaViewCore
@@ -64,6 +65,7 @@ final class CodexAppServerClientTests: XCTestCase {
 
         XCTAssertEqual(snapshot.availability, .available)
         XCTAssertEqual(snapshot.plan?.rawValue, "plus")
+        XCTAssertEqual(snapshot.accountScope?.pseudonymousID.count, 64)
         XCTAssertEqual(primary.usedFraction, 0.38)
         XCTAssertEqual(primary.remainingFraction, 0.62)
         XCTAssertEqual(
@@ -81,6 +83,155 @@ final class CodexAppServerClientTests: XCTestCase {
             9_876
         )
 
+        await client.stop()
+    }
+
+    func testQuotaErrorsAndTimeoutsReuseOnePluginFreeProcess() async throws {
+        let fixture = try makeFakeAppServer()
+        let directory = fixture.log.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = CodexAppServerClient(executablePath: fixture.executable.path, requestTimeoutSeconds: 1)
+        for (index, mode) in ["success", "serverError", "timeout", "success"].enumerated() {
+            try mode.write(to: directory.appendingPathComponent("quota-mode"), atomically: true, encoding: .utf8)
+            do {
+                let result = try await client.fetchPayload(includeUsage: index != 1)
+                XCTAssertEqual(mode, "success")
+                XCTAssertEqual(result.usage?.summary.lifetimeTokens, 9_876)
+            } catch CodexAppServerClient.ClientError.server {
+                XCTAssertEqual(mode, "serverError")
+            } catch CodexAppServerClient.ClientError.requestTimedOut {
+                XCTAssertEqual(mode, "timeout")
+            }
+        }
+        await client.stop()
+        let launches = try String(contentsOf: fixture.log, encoding: .utf8).split(separator: "\n")
+            .filter { $0.hasPrefix("launch:") }
+        XCTAssertEqual(launches, ["launch:app-server -c features.plugins=false -c features.remote_plugin=false git=disabled"])
+    }
+
+    func testClosedChildInputReportsWriteErrorWithoutTerminatingHost() throws {
+        let pipe = try CodexAppServerClient.makeInputPipe()
+        let writer = pipe.fileHandleForWriting
+        guard fcntl(writer.fileDescriptor, F_GETNOSIGPIPE) == 1 else {
+            return XCTFail("App server input must suppress SIGPIPE on its own descriptor")
+        }
+        try pipe.fileHandleForReading.close()
+        XCTAssertThrowsError(try writer.write(contentsOf: Data([0x0A])))
+    }
+
+    func testNextQuotaReadRecoversAfterRealChildExit() async throws {
+        let fixture = try makeFakeAppServer()
+        let directory = fixture.log.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = CodexAppServerClient(executablePath: fixture.executable.path)
+        _ = try await client.fetchPayload()
+        let mode = directory.appendingPathComponent("quota-mode")
+        try "exit".write(to: mode, atomically: true, encoding: .utf8)
+        do {
+            _ = try await client.fetchPayload()
+            XCTFail("The terminated child cannot provide a quota")
+        } catch CodexAppServerClient.ClientError.connectionClosed {}
+        try FileManager.default.removeItem(at: mode)
+        let recovered = try await client.fetchPayload()
+        XCTAssertEqual(recovered.usage?.summary.lifetimeTokens, 9_876)
+        await client.stop()
+        let launches = try String(contentsOf: fixture.log, encoding: .utf8).split(separator: "\n")
+            .filter { $0.hasPrefix("launch:") }
+        XCTAssertEqual(launches.count, 2)
+    }
+
+    func testUnresponsiveChildIsReplacedAfterLocalHealthCheckTimesOut() async throws {
+        let fixture = try makeFakeAppServer()
+        let directory = fixture.log.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = CodexAppServerClient(executablePath: fixture.executable.path, requestTimeoutSeconds: 1)
+        _ = try await client.fetchPayload(includeUsage: false)
+        try Data().write(to: directory.appendingPathComponent("freeze"))
+        do {
+            _ = try await client.fetchPayload(includeUsage: false)
+            XCTFail("A frozen child cannot return a quota")
+        } catch CodexAppServerClient.ClientError.requestTimedOut {}
+        let recovered = try await client.fetchPayload()
+        XCTAssertEqual(recovered.usage?.summary.lifetimeTokens, 9_876)
+        await client.stop()
+        let launches = try String(contentsOf: fixture.log, encoding: .utf8).split(separator: "\n")
+            .filter { $0.hasPrefix("launch:") }
+        XCTAssertEqual(launches.count, 2)
+    }
+
+    func testSlowQuotaCanUseTheSecondHalfOfTheRefreshBudget() async throws {
+        let fixture = try makeFakeAppServer()
+        let directory = fixture.log.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = CodexAppServerClient(executablePath: fixture.executable.path, requestTimeoutSeconds: 4)
+        _ = try await client.fetchPayload(includeUsage: false)
+        try "slow".write(to: directory.appendingPathComponent("quota-mode"), atomically: true, encoding: .utf8)
+        let result = try await client.fetchPayload(includeUsage: false, deadline: Date().addingTimeInterval(2))
+        XCTAssertEqual(result.rateLimits.rateLimits.primary?.usedPercent, 38)
+        await client.stop()
+        let launches = try String(contentsOf: fixture.log, encoding: .utf8).split(separator: "\n")
+            .filter { $0.hasPrefix("launch:") }
+        XCTAssertEqual(launches.count, 1)
+    }
+
+    func testSlowIdentityAndHistoryStillPublishAfterEarlyQuota() async throws {
+        let fixture = try makeFakeAppServer(slowHistory: true)
+        defer { try? FileManager.default.removeItem(at: fixture.executable.deletingLastPathComponent()) }
+        let client = CodexAppServerClient(executablePath: fixture.executable.path, requestTimeoutSeconds: 8)
+        let early = expectation(description: "quota published before final history")
+        let payload = try await client.fetchPayload(deadline: Date().addingTimeInterval(8), onQuotaReady: { quota in
+            XCTAssertNil(quota.usage)
+            early.fulfill()
+        })
+        await fulfillment(of: [early], timeout: 1)
+        XCTAssertNotNil(payload.historyAccountID)
+        XCTAssertEqual(payload.usage?.summary.lifetimeTokens, 9_876)
+        await client.stop()
+    }
+
+    func testQuotaOnlyReadVerifiesIdentityWithoutRequestingTokenHistory() async throws {
+        let fixture = try makeFakeAppServer()
+        defer { try? FileManager.default.removeItem(at:fixture.executable.deletingLastPathComponent()) }
+        for email in ["fixture@example.test","other@example.test"] {
+            let claims: [String:Any] = ["sub":"fixture","email":email,"https://api.openai.com/auth":["chatgpt_account_id":"one"]]
+            let payload = try JSONSerialization.data(withJSONObject:claims).base64EncodedString()
+            let document = ["tokens":["id_token":"header." + payload + ".signature","account_id":"one"]]
+            let local = try XCTUnwrap(CodexLocalHistoryAccount.decode(JSONSerialization.data(withJSONObject:document)))
+            let client = CodexAppServerClient(executablePath: fixture.executable.path, localHistoryAccount: { local }, requestTimeoutSeconds: 3)
+            do {
+                let reading = try await client.fetchPayload(includeUsage:false)
+                XCTAssertEqual(email,"fixture@example.test")
+                XCTAssertTrue(local.matches(try XCTUnwrap(reading.historyAccountID)))
+                XCTAssertNil(reading.usage)
+            } catch let CodexAppServerClient.ClientError.server(code, _) {
+                XCTAssertEqual(email,"other@example.test")
+                XCTAssertEqual(code,403)
+            }
+            await client.stop()
+        }
+        let calls = try String(contentsOf:fixture.log, encoding:.utf8).split(separator:"\n").compactMap { line -> String? in
+            guard line.hasPrefix("received:") else { return nil }
+            let object = try JSONSerialization.jsonObject(with: Data(line.dropFirst(9).utf8)) as? [String:Any]
+            return object?["method"] as? String
+        }
+        XCTAssertTrue(calls.contains("account/read"))
+        XCTAssertFalse(calls.contains("account/usage/read"))
+    }
+
+    func testVerifiedHistoryDeliveredEvenIfRateLimitsFail() async throws {
+        let fixture = try makeFakeAppServer(rateFails: true)
+        defer { try? FileManager.default.removeItem(at: fixture.executable.deletingLastPathComponent()) }
+        let client = CodexAppServerClient(executablePath: fixture.executable.path, requestTimeoutSeconds: 4)
+        let received = expectation(description: "account-bound history available")
+        do {
+            _ = try await client.fetchPayload(deadline: Date().addingTimeInterval(8), onHistoryOnly: { scope, usage in
+                XCTAssertEqual(scope.count, 64)
+                XCTAssertEqual(usage.summary.lifetimeTokens, 9_876)
+                received.fulfill()
+            })
+            XCTFail("failed quota must remain unavailable")
+        } catch { }
+        await fulfillment(of: [received], timeout: 1)
         await client.stop()
     }
 
@@ -350,6 +501,8 @@ final class CodexAppServerClientTests: XCTestCase {
         collidingServerRequest: Bool = false,
         usageFails: Bool = false,
         usageHangs: Bool = false,
+        slowHistory: Bool = false,
+        rateFails: Bool = false,
         emitPlanNotification: Bool = false,
         rejectExpandedThreadList: Bool = false
     ) throws -> (executable: URL, log: URL) {
@@ -399,7 +552,12 @@ final class CodexAppServerClientTests: XCTestCase {
         let collision = collidingServerRequest ? "printf '{\"method\":\"fixture/serverRequest\",\"id\":%s,\"params\":{}}\\n' \"$id\"" : ":"
         let script = """
         #!/bin/sh
+        git_policy=enabled
+        if [ "${GIT_ALLOW_PROTOCOL-unset}" = "" ]; then git_policy=disabled; fi
+        echo "launch:$* git=$git_policy" >> "\(log.path)"
+        rm -f "\(directory.path)/freeze"
         while IFS= read -r line; do
+          if [ -f "\(directory.path)/freeze" ]; then continue; fi
           printf 'received:%s\\n' "$line" >> "\(log.path)"
           id=$(printf '%s' "$line" | sed -n 's/.*"id":\\([0-9][0-9]*\\).*/\\1/p')
           case "$line" in
@@ -416,15 +574,27 @@ final class CodexAppServerClientTests: XCTestCase {
               printf '{"id":%s,"result":{"outcome":"reset"}}\\n' "$id"
               ;;
             *rateLimits*)
+              mode=success
+              if [ -f "\(directory.path)/quota-mode" ]; then IFS= read -r mode < "\(directory.path)/quota-mode"; fi
+              case "$mode" in
+                exit) exit 0 ;;
+                timeout) continue ;;
+                slow) sleep 1.25 ;;
+              esac
+              if [ "$mode" = serverError ] || [ "\(rateFails)" = true ]; then
+                printf '{"id":%s,"error":{"code":-32603,"message":"unavailable"}}\\n' "$id"
+                continue
+              fi
               sleep 0.05
               printf '{"id":%s,"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":38,"windowDurationMins":10080,"resetsAt":1785303228},"credits":{"hasCredits":false,"unlimited":false,"balance":"0"},"spendControlReached":false,"planType":"plus","rateLimitReachedType":null},"rateLimitsByLimitId":null,"rateLimitResetCredits":{"availableCount":2,"credits":[]}}}\\n' "$id"
               ;;
             *usage*)
-              sleep 0.05
+              sleep \(slowHistory ? "2.1" : "0.05")
               \(usageResponse)
               ;;
             *account*read*)
-              printf '{"id":%s,"result":{"account":{"type":"chatgpt","email":"fixture@example.test"}}}\\n' "$id"
+              if [ "\(slowHistory)" = true ]; then sleep 0.6; fi
+              printf '{"id":%s,"result":{"account":{"type":"chatgpt","email":"fixture@example.test","planType":"plus"}}}\\n' "$id"
               ;;
           esac
         done

@@ -19,10 +19,14 @@ enum IslandSettingsPage: String, CaseIterable, Identifiable {
     }
     var color: NSColor {
         switch self {
-        case .island, .connections: .systemBlue
+        case .general: .systemTeal
+        case .island: .systemBlue
         case .usage: .systemPurple
+        case .connections: .systemGreen
+        case .proxy: .systemCyan
+        case .cards: .systemIndigo
         case .feedback: .systemOrange
-        default: .systemGray
+        case .about: .systemGray
         }
     }
     func title(_ copy: AppCopy) -> String {
@@ -90,6 +94,8 @@ struct SettingsView: View {
 
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var navigation = SettingsNavigationHistory()
     @FocusState private var focusedPage: IslandSettingsPage?
     @State private var proxyDraft = ProxyConfiguration.default
@@ -98,26 +104,59 @@ struct SettingsView: View {
     @State private var showsQuitConfirmation = false
     @State private var showsFeedbackQRCode = false
     @State private var scrolledDestination: SettingsDestination?
+    @State private var islandMenuWidth: CGFloat?
     @State private var availableScreens = NSScreen.screens
 
     var copy: AppCopy { preferences.copy }
 
     var body: some View {
-        ZStack {
-            SettingsPalette.canvas
-                .ignoresSafeArea()
-
-            HStack(spacing: 0) {
-                settingsSidebar
-                    .frame(width: SettingsWindowMetrics.sidebarWidth)
-                VStack(alignment: .leading, spacing: 0) {
-                    SettingsPalette.canvas.frame(height: SettingsWindowMetrics.headerHeight)
+        HStack(spacing: 0) {
+            settingsSidebar
+                .frame(width: SettingsWindowMetrics.sidebarWidth)
+                .overlay(alignment: .trailing) {
+                    Rectangle()
+                        .fill(Color(nsColor: .separatorColor).opacity(contrast == .increased ? 1 : 0.45))
+                        .frame(width: contrast == .increased ? 1 : 0.5)
+                        .allowsHitTesting(false)
+                }
+            VStack(alignment: .leading, spacing: 0) {
+                if navigation.current.page == .island {
+                    Color.clear.frame(height: SettingsWindowMetrics.headerHeight)
                         .accessibilityHidden(true)
-                    settingsDetail(for: navigation.current.page)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    islandStageVisual
+                        .frame(maxWidth: SettingsWindowMetrics.contentMaxWidth)
+                        .frame(height: 210)
+                        .padding(.horizontal, SettingsWindowMetrics.contentInset)
+                        .padding(.top, SettingsLayoutMetrics.pageTopInset)
+                        .padding(.bottom, SettingsLayoutMetrics.previewBottomInset)
+                        .frame(width: islandMenuWidth)
+                        .frame(maxWidth: .infinity, alignment: islandMenuWidth == nil ? .center : .leading)
+                        .overlay(alignment: .bottom) {
+                            if scrolledDestination == navigation.current {
+                                Divider().allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                        }
+                }
+                settingsDetail(for: navigation.current.page)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .background { Rectangle().fill(SettingsPalette.canvas) }
+            .overlay(alignment: .top) {
+                if navigation.current.page != .island {
+                    // Neutral frosted header bar over scrolling content, below the AppKit titlebar.
+                    ZStack {
+                        if !reduceTransparency {
+                            Rectangle().fill(.regularMaterial)
+                        }
+                        Rectangle().fill(SettingsPalette.canvas.opacity(reduceTransparency ? 1 : 0.78))
+                    }
+                    .frame(height: SettingsWindowMetrics.headerHeight)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
             }
         }
+        .background { SettingsWindowBackdrop() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             availableScreens = NSScreen.screens
         }
@@ -130,18 +169,6 @@ struct SettingsView: View {
             maxWidth: SettingsWindowMetrics.fixedContentWidth,
             minHeight: SettingsWindowMetrics.minimumContentSize.height,
             idealHeight: SettingsWindowMetrics.defaultContentSize.height
-        )
-        .containerShape(
-            RoundedRectangle(
-                cornerRadius: SettingsWindowMetrics.outerCornerRadius,
-                style: .continuous
-            )
-        )
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: SettingsWindowMetrics.outerCornerRadius,
-                style: .continuous
-            )
         )
         .ignoresSafeArea(.container, edges: .top)
         .alert(copy.text("退出 QuotaView？", "Quit QuotaView?"), isPresented: $showsQuitConfirmation) {
@@ -172,7 +199,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: SettingsWindowMetrics.headerHeight)
                 .accessibilityHidden(true)
-            ScrollView {
+            QuotaViewVerticalScrollView(darkSurface: false, trailingInset: 3, topInset: 6, bottomInset: 6) {
                 VStack(spacing: 20) {
                     ForEach(Array(Self.navigationGroups.enumerated()), id: \.offset) { index, group in
                         VStack(spacing: 4) {
@@ -181,18 +208,11 @@ struct SettingsView: View {
                     }
                 }.padding(.horizontal, 10).padding(.bottom, 16)
             }
-            .scrollIndicators(.hidden)
             .padding(.top, 12)
             quitButton
                 .padding([.horizontal, .bottom], SettingsWindowMetrics.quitButtonInset)
         }
         .frame(maxHeight: .infinity, alignment: .top)
-        .background {
-            Rectangle()
-                .fill(.regularMaterial)
-                .overlay(SettingsPalette.sidebarTint)
-                .ignoresSafeArea(edges: [.top, .bottom])
-        }
     }
 
     private func settingsNavigationItem(_ page: IslandSettingsPage) -> some View {
@@ -202,21 +222,14 @@ struct SettingsView: View {
                 SettingsSidebarIcon(symbol: page.symbol, color: Color(nsColor: page.color), size: 20)
                 Text(page.title(copy))
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? Color.white : Color.primary)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
             .frame(height: 32)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.accentColor)
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SettingsSidebarRowButtonStyle(selected: selected))
         .focused($focusedPage, equals: page)
         .help(page.title(copy))
         .accessibilityLabel(page.title(copy))
@@ -235,14 +248,12 @@ struct SettingsView: View {
 
     private func settingsDetail(for page: IslandSettingsPage) -> some View {
         Group {
-            if page == .island, #available(macOS 26.0, *) {
-                scrollingSettings(for: page)
-                    .scrollEdgeEffectHidden(true, for: .top)
+            if #available(macOS 26.0, *) {
+                scrollingSettings(for: page).scrollEdgeEffectHidden(true, for: .top)
             } else {
                 scrollingSettings(for: page)
             }
         }
-        .background(SettingsPalette.canvas)
         .id(navigation.current)
         .transition(.opacity)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: navigation.current)
@@ -250,39 +261,24 @@ struct SettingsView: View {
 
     private func scrollingSettings(for page: IslandSettingsPage) -> some View {
         let destination = navigation.current
-        return ScrollView {
-            Group {
-                if page == .island {
-                    LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                        Section {
-                            settingsContent(for: page)
-                        } header: {
-                            islandStageVisual
-                                .environment(\.colorScheme, .dark)
-                                .frame(maxWidth: SettingsWindowMetrics.contentMaxWidth)
-                                .frame(height: 210)
-                                .padding(.horizontal, SettingsWindowMetrics.contentInset)
-                                .padding(.top, SettingsLayoutMetrics.pageTopInset)
-                                .padding(.bottom, SettingsLayoutMetrics.previewBottomInset)
-                                .frame(maxWidth: .infinity)
-                                .background(SettingsPalette.canvas)
-                                .overlay(alignment: .bottom) {
-                                    if scrolledDestination == destination {
-                                        Divider().allowsHitTesting(false).accessibilityHidden(true)
-                                    }
-                                }
-                        }
-                    }
-                } else {
-                    settingsContent(for: page)
+        return QuotaViewVerticalScrollView(
+            darkSurface: false,
+            trailingInset: 4,
+            topInset: page == .island ? 8 : SettingsWindowMetrics.headerHeight + 6,
+            bottomInset: 8
+        ) {
+            settingsContent(for: page)
+                .padding(.top, page == .island ? 0 : SettingsWindowMetrics.headerHeight)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                    // A non-overlay scroller reserves part of the menu's width.
+                    if page == .island && width > 0 { islandMenuWidth = width }
                 }
-            }
-            .onGeometryChange(for: Bool.self) { content in
-                content.frame(in: .scrollView(axis: .vertical)).minY < -0.5
-            } action: { scrolled in
-                guard navigation.current == destination else { return }
-                scrolledDestination = scrolled ? destination : nil
-            }
+                .onGeometryChange(for: Bool.self) { content in
+                    content.frame(in: .scrollView(axis: .vertical)).minY < -0.5
+                } action: { scrolled in
+                    guard navigation.current == destination else { return }
+                    scrolledDestination = scrolled ? destination : nil
+                }
         }
     }
 
@@ -325,17 +321,7 @@ struct SettingsView: View {
                 }
                 .keyboardShortcut("]", modifiers: .command)
             }
-            .background {
-                if #available(macOS 26, *) {
-                    Color.clear
-                        .glassEffect(.regular, in: Capsule())
-                        .allowsHitTesting(false)
-                } else {
-                    Capsule().fill(.regularMaterial)
-                        .overlay { Capsule().strokeBorder(.quaternary, lineWidth: 0.5) }
-                        .allowsHitTesting(false)
-                }
-            }
+            .modifier(SettingsHistorySurface(interactive: !navigation.previous.isEmpty || !navigation.next.isEmpty))
             HStack(spacing: SettingsLayoutMetrics.iconGap) {
                 if let agent = navigation.current.agent {
                     AgentSettingsIcon(provider: agent)
@@ -348,9 +334,8 @@ struct SettingsView: View {
         }
         .padding(.horizontal, 8)
         .frame(height: SettingsWindowMetrics.headerHeight)
-        .background(SettingsPalette.canvas)
         .overlay(alignment: .bottom) {
-            if scrolledDestination == navigation.current {
+            if navigation.current.page != .island && scrolledDestination == navigation.current {
                 Divider().allowsHitTesting(false).accessibilityHidden(true)
             }
         }
@@ -386,8 +371,51 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity)
             .frame(height: 36)
         }
-        .buttonStyle(IslandApprovalActionStyle(primary: false, destructive: true, emphasized: true,
-            subtleDestructive: true, cornerRadius: SettingsWindowMetrics.quitButtonCornerRadius))
+        .buttonStyle(SettingsDestructiveButtonStyle())
+    }
+}
+
+private struct SettingsSidebarRowButtonStyle: ButtonStyle {
+    let selected: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let fillOpacity: Double = if configuration.isPressed {
+            scheme == .dark ? 0.18 : 0.13
+        } else if selected {
+            scheme == .dark ? 0.14 : 0.09
+        } else if hovered {
+            scheme == .dark ? 0.07 : 0.05
+        } else {
+            0
+        }
+        configuration.label
+            .background(Color.primary.opacity(fillOpacity), in: shape)
+            .contentShape(shape)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
+            .onHover { hovered = $0 }
+            .onDisappear { hovered = false }
+    }
+}
+
+private struct SettingsHistorySurface: ViewModifier {
+    let interactive: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content.glassEffect(reduceTransparency ? .identity : .regular.interactive(interactive), in: Capsule())
+                .background { if reduceTransparency { Capsule().fill(SettingsPalette.group) } }
+        } else {
+            content.background {
+                if reduceTransparency { Capsule().fill(SettingsPalette.group) }
+                else { Capsule().fill(.regularMaterial) }
+            }
+            .overlay { Capsule().strokeBorder(.quaternary, lineWidth: 0.5).allowsHitTesting(false) }
+        }
     }
 }
 

@@ -1,7 +1,7 @@
 import Foundation
 import QuotaViewCore
 
-struct DailyTokenActivity: Equatable, Sendable, Identifiable {
+struct DailyTokenActivity: Equatable, Sendable, Identifiable, Codable {
     let date: Date
     let tokens: Int64
     /// Model-priced estimate when the source knows each token's model; nil
@@ -12,7 +12,23 @@ struct DailyTokenActivity: Equatable, Sendable, Identifiable {
     var id: Date { date }
 }
 
-struct CodexQuotaWindowPresentation: Equatable, Sendable, Identifiable {
+struct CodexTokenStatistics: Codable, Equatable, Sendable {
+    var lifetime: Int64?
+    var days: [DailyTokenActivity]
+    var hasData: Bool { lifetime != nil || !days.isEmpty }
+
+    func merging(_ update: Self) -> Self {
+        var byDate: [Date: DailyTokenActivity] = [:]
+        for day in days + update.days where day.tokens >= 0 {
+            if let prior = byDate[day.date], prior.tokens > day.tokens { continue }
+            byDate[day.date] = day
+        }
+        return Self(lifetime: [lifetime, update.lifetime].compactMap { $0 }.max(),
+                    days: byDate.values.sorted { $0.date < $1.date })
+    }
+}
+
+struct CodexQuotaWindowPresentation: Equatable, Sendable, Identifiable, Codable {
     let id: EntityID
     let usedPercent: Int
     let remainingPercent: Int
@@ -20,8 +36,8 @@ struct CodexQuotaWindowPresentation: Equatable, Sendable, Identifiable {
     let resetsAt: Date?
 }
 
-struct CurrentCodexPresentation: Equatable, Sendable {
-    enum Availability: String, Equatable, Sendable {
+struct CurrentCodexPresentation: Equatable, Sendable, Codable {
+    enum Availability: String, Equatable, Sendable, Codable {
         case ready
         case limited
         case exhausted
@@ -47,12 +63,19 @@ struct CurrentCodexPresentation: Equatable, Sendable {
     let hasCredits: Bool
     let unlimitedCredits: Bool
     let availableResetCredits: Int?
-    let lifetimeTokens: Int64?
-    let recentDailyTokens: Int64?
-    let recentDailyDate: String?
-    let tokenActivity: [DailyTokenActivity]
+    var lifetimeTokens: Int64?
+    var recentDailyTokens: Int64?
+    var recentDailyDate: String?
+    var tokenActivity: [DailyTokenActivity]
     let lastUpdatedAt: Date
     var resetCreditExpirations: [Date] = []
+
+    /// Early snapshots store the primary quota directly on the presentation.
+    var displayQuotaWindows: [CodexQuotaWindowPresentation] {
+        if !quotaWindows.isEmpty { return quotaWindows }
+        return [.init(id: CodexDomainCatalog.primaryRateWindowID, usedPercent: usedPercent,
+                      remainingPercent: remainingPercent, windowDurationMinutes: windowDurationMinutes, resetsAt: resetsAt)]
+    }
 
     var weeklyRemainingPercent: Int? {
         quotaWindows.first { $0.windowDurationMinutes == 7 * 24 * 60 }?.remainingPercent
@@ -66,6 +89,24 @@ struct CurrentCodexPresentation: Equatable, Sendable {
     var availableResetCreditsAfterOne: Int {
         max(0, (availableResetCredits ?? 0) - 1)
     }
+
+    var quotaForNextLaunch: Self {
+        .init(availability: availability, planType: planType, usedPercent: usedPercent, remainingPercent: remainingPercent,
+              windowDurationMinutes: windowDurationMinutes, resetsAt: resetsAt, quotaWindows: quotaWindows,
+              sparkQuota: nil, creditBalance: nil, hasCredits: false, unlimitedCredits: false, availableResetCredits: nil,
+              lifetimeTokens: nil, recentDailyTokens: nil, recentDailyDate: nil, tokenActivity: [], lastUpdatedAt: lastUpdatedAt)
+    }
+
+    var statistics: CodexTokenStatistics {
+        get { .init(lifetime: lifetimeTokens, days: tokenActivity) }
+        set {
+            lifetimeTokens = newValue.lifetime
+            tokenActivity = newValue.days
+            recentDailyTokens = newValue.days.last?.tokens
+            recentDailyDate = newValue.days.last.map { CurrentCodexPresentationProjector.dailyDateFormatter.string(from: $0.date) }
+        }
+    }
+
 }
 
 // Island content may retain the last successful read, while current-status
@@ -102,6 +143,7 @@ struct IslandUsagePresentation: Equatable, Sendable {
     }
     let snapshot: CurrentCodexPresentation?
     let state: State
+    var savedStatistics: CodexTokenStatistics? = nil
     static let loading = Self(snapshot: nil, state: .loading)
 
     func failed(_ error: ProviderError) -> Self {
@@ -250,7 +292,7 @@ struct CurrentCodexPresentationProjector {
             }
     }
 
-    private func tokenActivity(
+    func tokenActivity(
         from observations: [MetricObservation]
     ) -> [DailyTokenActivity] {
         var valuesByDay: [Date: Int64] = [:]
@@ -323,7 +365,7 @@ struct CurrentCodexPresentationProjector {
         return NSDecimalNumber(decimal: decimal).stringValue
     }
 
-    private static let dailyDateFormatter: DateFormatter = {
+    fileprivate static let dailyDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.locale = Locale(identifier: "en_US_POSIX")

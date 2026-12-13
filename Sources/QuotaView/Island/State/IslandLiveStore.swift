@@ -23,6 +23,15 @@ final class IslandLiveStore {
         var desktopThreadID: UUID?
         var nativeConversation: IslandConversationTarget?
         var turnKey: String?
+        var desktopExecutor: DesktopExecutorTurn?
+        var desktopExecutorRunning = false
+        var desktopReportedModel = DesktopAgentModel()
+        var desktopNativeModel = DesktopAgentModel()
+        var completedChildModel: DesktopAgentModel?
+        var currentTurnModel: DesktopAgentModel {
+            guard let turnKey else { return .init() }
+            return .init(modelTurnKey == turnKey ? model : nil, effortTurnKey == turnKey ? effort : nil)
+        }
         var title = ""
         var titleSource: IslandTaskTitleSource = .fallback
         var model = ""
@@ -66,7 +75,7 @@ final class IslandLiveStore {
         var entries: [IslandTraceEntry] = []
         var removedEntryCount = 0
         var activeItems: [String: String] = [:]
-        var terminal: Bool { [.completed, .failed, .cancelled].contains(activityStatus) }
+        var terminal: Bool { activityStatus.terminal }
     }
     // QuotaView-only display suppression. This never archives a Codex thread,
     // stops a turn, or resolves a request. Persist only existing one-way hashes.
@@ -101,12 +110,14 @@ final class IslandLiveStore {
     }
     private func saveArchives() { archiveDefaults?.set(archivedTurns, forKey: Self.archivedTurnsKey) }
     func archiveFromIsland(_ id: Int) {
-        let visible = tasks.filter { !isArchived($0) }
+        let groups = desktopTaskGroups()
+        let visible = tasks.filter { groups.hostByChild[$0.id] == nil && !isArchived($0) }
         guard let position = visible.firstIndex(where: { $0.id == id }) else { return }
         let task = visible[position]
         archivedTurns[task.key] = task.turnKey ?? Self.unknownTurn
+        if let child = groups.childByHost[id] { archivedTurns[child.key] = child.turnKey ?? Self.unknownTurn }
         saveArchives()
-        if selectedID == id {
+        if selectedID == id || groups.hostByChild[selectedID] == id {
             let remaining = visible.filter { $0.id != id }
             selectedID = remaining.isEmpty ? 0 : remaining[min(position, remaining.count - 1)].id
         }
@@ -143,7 +154,7 @@ final class IslandLiveStore {
         var publicMessageID: String?
         var publicMessageText = ""
         var priorTurns = Set<String>()
-        var terminal: Bool { [.completed, .failed, .cancelled].contains(status) }
+        var terminal: Bool { status.terminal }
     }
     private(set) var subagents: [String: SubagentRecord] = [:]
     private var subagentOrder: [String] = []
@@ -317,25 +328,28 @@ final class IslandLiveStore {
         return summary(name)
     }
 
-    private func childPresentations(parent: String, english: Bool, language: AppPreferences.Language, at now: Date) -> [IslandSubagentPresentation] {
-        subagents.values.filter { $0.identity.parentSessionHash == parent && $0.startedAt != nil && !$0.terminal
-            && presentationKind(for: $0.identity.sessionHash) == .subagent }
+    private func activeChildrenByParent() -> [String: [SubagentRecord]] {
+        let active = subagents.values.filter { $0.startedAt != nil && !$0.terminal && presentationKind(for: $0.identity.sessionHash) == .subagent }
             .sorted { ($0.startedAt ?? .distantPast, $0.identity.sessionHash) < ($1.startedAt ?? .distantPast, $1.identity.sessionHash) }
-            .map { child in
-                let copy = AppCopy(language: language)
-                let title = child.title.isEmpty ? (child.identity.nickname ?? child.identity.role ?? copy.islandSubagentTitle) : child.title
-                let status: String
-                switch child.status {
-                case .unknown: status = copy.islandSubagentStatusUnavailable
-                case .cancelled: status = copy.islandSubagentInterrupted
-                default: status = CodexActivityCopy(language: language).statusTitle(for: child.status.visualState)
-                }
-                let metadata = IslandSessionMetadata(modelName: child.model, reasoningEffort: child.effort,
-                    elapsedSeconds: child.status == .unknown ? nil : child.startedAt.map { max(0, Int(now.timeIntervalSince($0))) })
-                return .init(id: child.identity.sessionHash, title: title, status: status, visualState: child.status.visualState,
-                             model: metadata.modelTitle, duration: metadata.durationTitle, detail: child.progress,
-                             avatar: provider(for: parent) == .codex ? child.identity.avatar : nil, provider: provider(for: parent))
+        return Dictionary(grouping: active, by: { $0.identity.parentSessionHash })
+    }
+
+    private func childPresentations(_ records: [SubagentRecord], parent: String, language: AppPreferences.Language, at now: Date) -> [IslandSubagentPresentation] {
+        records.map { child in
+            let copy = AppCopy(language: language)
+            let title = child.title.isEmpty ? (child.identity.nickname ?? child.identity.role ?? copy.islandSubagentTitle) : child.title
+            let status: String
+            switch child.status {
+            case .unknown: status = copy.islandSubagentStatusUnavailable
+            case .cancelled: status = copy.islandSubagentInterrupted
+            default: status = CodexActivityCopy(language: language).statusTitle(for: child.status.visualState)
             }
+            let metadata = IslandSessionMetadata(modelName: child.model, reasoningEffort: child.effort,
+                elapsedSeconds: child.status == .unknown ? nil : child.startedAt.map { max(0, Int(now.timeIntervalSince($0))) })
+            return .init(id: child.identity.sessionHash, title: title, status: status, visualState: child.status.visualState,
+                         model: metadata.modelTitle, duration: metadata.durationTitle, detail: child.progress,
+                         avatar: provider(for: parent) == .codex ? child.identity.avatar : nil, provider: provider(for: parent))
+        }
     }
 
     /// Native request.start labels one execution, not the lifetime of a thread.
@@ -424,6 +438,99 @@ final class IslandLiveStore {
             providers.removeValue(forKey: stale)
         }
     }
+    func startDesktopTask(_ row: DesktopTaskObservation, provider: IslandAgentProvider, key: String, turn: String) {
+        guard provider.readsDesktopTasks else { return }
+        setProvider(provider, for: key)
+        guard let i = index(key, admit: true), priorTurnKeys[key]?.contains(turn) != true,
+              !(tasks[i].terminal && tasks[i].turnKey == turn) else { return }
+        startTurn(i, key: turn, at: row.started)
+        applyTitle(row.title ?? provider.displayName, source: .threadTitle, at: i)
+        tasks[i].desktopReportedModel = row.executionModel
+        tasks[i].desktopNativeModel = observedModel(for: row.executor)
+        tasks[i].desktopExecutor = row.executor
+        tasks[i].desktopExecutorRunning = row.executorRunning
+        onChange?()
+    }
+
+    private func observedModel(for executor: DesktopExecutorTurn?) -> DesktopAgentModel {
+        guard let executor, let native = tasks.first(where: { $0.key == executor.sessionHash && $0.turnKey == executor.turnHash }) else { return .init() }
+        return native.currentTurnModel
+    }
+
+    func setDesktopExecutor(_ executor: DesktopExecutorTurn?, running: Bool, reportedModel: DesktopAgentModel = .init(),
+                            for key: String, turn: String) {
+        guard provider(for: key).readsDesktopTasks, let i = tasks.firstIndex(where: { $0.key == key }), tasks[i].turnKey == turn else { return }
+        let changed = tasks[i].desktopExecutor != executor
+        let reported = changed ? reportedModel : reportedModel.fillingMissing(from: tasks[i].desktopReportedModel)
+        guard changed || tasks[i].desktopExecutorRunning != running || tasks[i].desktopReportedModel != reported else { return }
+        if changed { tasks[i].desktopNativeModel = observedModel(for: executor) }
+        tasks[i].desktopExecutor = executor
+        tasks[i].desktopExecutorRunning = running
+        tasks[i].desktopReportedModel = reported
+        onChange?()
+    }
+
+    // A later run may reuse the native thread while its earlier completed host
+    // card is still visible. Retain only observations for this exact turn.
+    private func rememberDesktopModel(_ model: DesktopAgentModel, session: String, turn: String) {
+        guard model != .init() else { return }
+        for i in tasks.indices where tasks[i].desktopExecutor?.sessionHash == session && tasks[i].desktopExecutor?.turnHash == turn {
+            let next = model.fillingMissing(from: tasks[i].desktopNativeModel)
+            guard next != tasks[i].desktopNativeModel else { continue }
+            tasks[i].desktopNativeModel = next
+            onPublicChange?()
+        }
+    }
+
+    // Project the native observer into its host card without changing its
+    // session kind, approval ownership, or the next turn in the same thread.
+    private struct DesktopGroups {
+        var hostByChild: [Int: Int] = [:]
+        var childByHost: [Int: TaskRecord] = [:]
+        var uniqueHosts: Set<Int> = []
+    }
+
+    private func desktopTaskGroups() -> DesktopGroups {
+        var groups = DesktopGroups()
+        let claims = Dictionary(grouping: tasks.compactMap { task in
+            task.desktopExecutor.map { (turn: $0, hostID: task.id) }
+        }, by: \.turn)
+        guard !claims.isEmpty else { return groups }
+        var hostBySession: [String: [String: Int]] = [:]
+        for (executor, owners) in claims where owners.count == 1 {
+            let id = owners[0].hostID
+            groups.uniqueHosts.insert(id)
+            hostBySession[executor.sessionHash, default: [:]][executor.turnHash] = id
+        }
+        for task in tasks where provider(for: task.key) == .codex {
+            guard let turn = task.turnKey, let host = hostBySession[task.key]?[turn] else { continue }
+            groups.hostByChild[task.id] = host
+            groups.childByHost[host] = task
+        }
+        return groups
+    }
+
+    private func desktopPresentation(host: TaskRecord, groups: DesktopGroups, childrenByParent: [String: [SubagentRecord]], language: AppPreferences.Language,
+                                     at now: Date) -> (model: DesktopAgentModel, children: [IslandSubagentPresentation]) {
+        guard groups.uniqueHosts.contains(host.id), let executor = host.desktopExecutor else { return (host.desktopReportedModel, []) }
+        if host.terminal, let final = host.completedChildModel { return (final, []) }
+        let child = groups.childByHost[host.id]
+        let observed = child?.currentTurnModel ?? .init()
+        let primary = observed.fillingMissing(from: host.desktopNativeModel).fillingMissing(from: host.desktopReportedModel)
+        guard !host.terminal, child.map({ !$0.terminal && !isArchived($0) }) ?? host.desktopExecutorRunning else { return (primary, []) }
+        let status = child?.status ?? host.status
+        let metadata = IslandSessionMetadata(modelName: primary.name, reasoningEffort: primary.effort,
+            elapsedSeconds: child?.startedAt.map { max(0, Int(now.timeIntervalSince($0))) })
+        let row = IslandSubagentPresentation(id: executor.sessionHash, title: IslandAgentProvider.codex.displayName,
+            status: CodexActivityCopy(language: language).statusTitle(for: status.visualState), visualState: status.visualState,
+            model: metadata.modelTitle, duration: child == nil ? "" : metadata.durationTitle,
+            detail: child?.publicProgress ?? "", provider: .codex)
+        let started = child?.startedAt ?? host.startedAt ?? .distantPast
+        let nested = (childrenByParent[executor.sessionHash] ?? []).filter { ($0.startedAt ?? .distantPast) >= started }
+        let latest = nested.last.map { DesktopAgentModel($0.model, $0.effort) } ?? primary
+        return (latest, [row] + childPresentations(nested, parent: executor.sessionHash, language: language, at: now))
+    }
+
     func setConversation(_ target: IslandConversationTarget?, for key: String, provider: IslandAgentProvider) {
         guard self.provider(for: key) == provider, let i = tasks.firstIndex(where: { $0.key == key }),
               tasks[i].nativeConversation != target else { return }
@@ -471,7 +578,7 @@ final class IslandLiveStore {
         guard wire.isCodexPermissionHook, !desktopConnected, capability(for: wire),
               let i = tasks.firstIndex(where: { $0.key == wire.threadID && $0.turnKey == wire.turnID && !$0.terminal }),
               !isArchived(tasks[i]), provider(for: wire.threadID) == .codex else { return false }
-        let question = IslandDetailText("允许执行这条命令？", "Allow this command?")
+        let question = wire.isCodexMCPToolApproval ? IslandDetailText("确认工具操作", "Review tool action") : wire.kind.title
         tasks[i].requestLifecycle.observe(.init(key: wire.rpcID.text, value: .init(question: question,
             impact: .init("处理后同步至 Codex。", "Send this response to Codex."), protocolRequest: wire, canRespond: true),
             callHash: callHash, rpcEpoch: 0))
@@ -487,8 +594,8 @@ final class IslandLiveStore {
         guard wire.isDSH || wire.isAntigravity || wire.isOpenCode || wire.devinProvider != nil, provider(for: sessionKey) == agent, capability(for: wire),
               let i = tasks.firstIndex(where: { $0.key == sessionKey && $0.turnKey == turnKey && !$0.terminal }) else { return false }
         tasks[i].requestLifecycle.observe(.init(key: (agent.rawValue + ":") + wire.key, value: .init(
-            question: wire.kind == .questions ? .init(wire.questions.first?.title ?? "") : wire.isOpenCode || wire.devinProvider != nil ? wire.kind.title : wire.isDSH ? .init("DSH 请求审批", "DSH requests approval") : .init("Antigravity 请求审批", "Antigravity requests approval"),
-            impact: wire.devinProvider != nil ? .init(agent.displayName) : wire.isOpenCode ? .init("处理后同步至 OpenCode。", "Send this response to OpenCode.") : wire.isDSH ? .init("处理后同步至 DSH。", "Send this response to DSH.") : .init("处理后同步至 Antigravity。", "Send this response to Antigravity."), protocolRequest: wire, canRespond: true),
+            question: wire.kind == .questions ? .init(wire.questions.first?.title ?? "") : wire.isOpenCode || wire.devinProvider != nil ? wire.kind.title : wire.isDSH ? .init("DeepSeek Harness 请求审批", "DeepSeek Harness requests approval") : .init("Antigravity 请求审批", "Antigravity requests approval"),
+            impact: wire.devinProvider != nil ? .init(agent.displayName) : wire.isOpenCode ? .init("处理后同步至 OpenCode。", "Send this response to OpenCode.") : wire.isDSH ? .init("处理后同步至 DeepSeek Harness。", "Send this response to DeepSeek Harness.") : .init("处理后同步至 Antigravity。", "Send this response to Antigravity."), protocolRequest: wire, canRespond: true),
             callHash: callHash, rpcEpoch: 0))
         let admitted = tasks[i].requests.contains { $0.value.protocolRequest?.rpcID == wire.rpcID }
         if admitted { tasks[i].observerReminderDismissed = false; onChange?() }
@@ -503,7 +610,7 @@ final class IslandLiveStore {
         tasks[i].requestLifecycle.requests[j].value.protocolRequest = nil
         tasks[i].requestLifecycle.requests[j].value.canRespond = false
         tasks[i].requestLifecycle.requests[j].value.phase = .ready
-        tasks[i].requestLifecycle.requests[j].value.impact = .init("请在 DSH 中处理。", "Handle this request in DSH.")
+        tasks[i].requestLifecycle.requests[j].value.impact = .init("请在 DeepSeek Harness 中处理。", "Handle this request in DeepSeek Harness.")
         tasks[i].requestLifecycle.requests[j].rpcEpoch = nil
         tasks[i].requestLifecycle.requests[j].isGeneric = true
         onChange?()
@@ -714,8 +821,9 @@ final class IslandLiveStore {
         }
         for request in projection.requests where request.turnID == turn {
             guard var wire = try? IslandCodexApprovalRequest(data: request.envelopeData) else { continue }
-            wire = wire.attachingDesktopHandle(handle(request.requestID, method: request.method, turn: turn))
             if let context = request.contextItemData { wire.contextItem = try? JSONDecoder().decode(IslandApprovalJSON.self, from: context) }
+            if wire.kind == .fileChange { wire.contextUnavailable = !wire.hasReviewableFileChanges }
+            wire = wire.attachingDesktopHandle(handle(request.requestID, method: request.method, turn: turn))
             let item = wire.params["itemId"].text
             tasks[i].requestLifecycle.observe(pending(wire, identity: .server(request.identity),
                 call: item.isEmpty ? nil : CodexActivityPrivacy.hashIdentifier(item), mode: request.userInputMode))
@@ -778,6 +886,18 @@ final class IslandLiveStore {
         }
         tasks[i].updatedAt = max(tasks[i].updatedAt, event.occurredAt)
         if tasks[i].title.isEmpty { applyTitle(event.workspaceName, source: .fallback, at: i) }
+        if (event.event == .stop || event.event == .interrupt), let executor = tasks[i].desktopExecutor {
+            let groups = desktopTaskGroups()
+            if groups.uniqueHosts.contains(tasks[i].id) {
+                let start = groups.childByHost[tasks[i].id]?.startedAt ?? tasks[i].startedAt ?? .distantPast
+                let latest = subagents.values.filter { child in
+                    guard child.identity.parentSessionHash == executor.sessionHash, let time = child.startedAt,
+                          presentationKind(for: child.identity.sessionHash) == .subagent else { return false }
+                    return time >= start && time <= event.occurredAt
+                }.max { ($0.startedAt ?? .distantPast, $0.identity.sessionHash) < ($1.startedAt ?? .distantPast, $1.identity.sessionHash) }
+                tasks[i].completedChildModel = latest.map { .init($0.model, $0.effort) }
+            }
+        }
         switch event.event {
         case .userPromptSubmit: tasks[i].activityStatus = .thinking; tasks[i].operation = ""
         case .preToolUse:
@@ -889,6 +1009,9 @@ final class IslandLiveStore {
         guard presentationKind(for: content.sessionHash) != .memoryConsolidation,
               presentationKind(for: content.sessionHash) != .internalTask, presentationKind(for: content.sessionHash) != .subagent else { return }
         guard let p = try? JSONSerialization.jsonObject(with: content.data) as? [String: Any] else { return }
+        if p["type"] as? String == "metadata", p["presentationRecovery"] as? Bool != true {
+            rememberDesktopModel(.init(p["model"] as? String, p["effort"] as? String), session: content.sessionHash, turn: content.turnHash)
+        }
         guard let i = tasks.firstIndex(where: { $0.key == content.sessionHash }) else {
             pendingLocalContent.append(content)
             while pendingLocalContent.count > 200 || pendingLocalContent.reduce(0, { $0 + $1.data.count }) > 2_097_152 { pendingLocalContent.removeFirst() }
@@ -1035,6 +1158,8 @@ final class IslandLiveStore {
         }
         clearItemContexts(for: tasks[i].key)
         if let old = tasks[i].turnKey { priorTurnKeys[tasks[i].key, default: []].insert(old) }
+        tasks[i].desktopExecutor = nil; tasks[i].desktopExecutorRunning = false
+        tasks[i].desktopNativeModel = .init(); tasks[i].desktopReportedModel = .init(); tasks[i].completedChildModel = nil
         tasks[i].turnKey = key; tasks[i].startedAt = date; tasks[i].endedAt = nil
         tasks[i].outputRate = nil
         tasks[i].averageOutputRate = nil
@@ -1132,13 +1257,13 @@ final class IslandLiveStore {
         if let meta = metadata[key] { applyMetadata(meta, at: i) }
         if serverRequest {
             guard var wire = try? IslandCodexApprovalRequest(data: data) else { return }
-            if wire.kind == .nativeOnly && !["mcpServer/elicitation/request"].contains(method) { return }
-            if let itemID = p["itemId"] as? String, let entry = tasks[i].entries.last(where: { $0.publicItem?.sourceID == itemID }) {
+            if wire.kind == .nativeOnly && !["mcpServer/elicitation/request", "item/commandExecution/requestApproval"].contains(method) { return }
+            if let itemID = p["itemId"] as? String {
                 if let context = itemContexts[key + ":" + itemID] {
                     if context.value == .null { wire.contextUnavailable = true } else { wire.contextItem = context.value }
-                } else if wire.kind == .fileChange || entry.publicItem?.category == .command { wire.contextUnavailable = true }
+                } else if tasks[i].entries.contains(where: { $0.publicItem?.sourceID == itemID && $0.publicItem?.category == .command }) { wire.contextUnavailable = true }
             }
-            if wire.kind == .fileChange, wire.contextItem == nil { wire.contextUnavailable = true }
+            if wire.kind == .fileChange { wire.contextUnavailable = !wire.hasReviewableFileChanges }
             if tasks[i].turnKey == nil { tasks[i].turnKey = turnKey }
             let requestKey = RequestLifecycle.rpcKey(wire.rpcID, epoch: scope)
             guard !tasks[i].resolvedRequestKeys.contains(requestKey) else { return }
@@ -1160,6 +1285,7 @@ final class IslandLiveStore {
             tasks[i].nativeState = true
             if let model = nonempty(p["model"]) { tasks[i].model = model; tasks[i].modelTurnKey = tasks[i].turnKey }
             if let effort = nonempty(p["reasoningEffort"]) { tasks[i].effort = effort; tasks[i].effortTurnKey = tasks[i].turnKey }
+            if let current = tasks[i].turnKey { rememberDesktopModel(tasks[i].currentTurnModel, session: tasks[i].key, turn: current) }
         case "turn/completed":
             guard !tasks[i].terminal else { return }
             let status = turn?["status"] as? String
@@ -1222,18 +1348,21 @@ final class IslandLiveStore {
                ["commandExecution", "fileChange", "mcpToolCall", "dynamicToolCall"].contains(type) {
                 // Output is trace content, not approval input. Bound retained
                 // context separately; an omitted context never grants approval.
-                let context = item.filter { ["type", "id", "command", "cwd", "changes", "arguments", "server", "tool"].contains($0.key) }
-                let data = try? JSONSerialization.data(withJSONObject: context)
-                let contextKey = key + ":" + itemID
-                itemContexts.removeValue(forKey: contextKey)
-                let value = data.map { $0.count <= 32_768 } == true ? (try? IslandApprovalJSON(any: context)) : nil
-                let size = value != nil ? (data?.count ?? 0) : 0
-                while itemContexts.count >= 200 || retainedItemContextBytes + size > 2_097_152 {
-                    guard let oldest = itemContextOrder.first else { break }
-                    itemContextOrder.removeFirst(); itemContexts.removeValue(forKey: oldest)
-                }
-                itemContextOrder.removeAll { $0 == contextKey }; itemContextOrder.append(contextKey)
-                itemContexts[contextKey] = .init(value: value ?? .null, byteCount: size)
+                _ = retainItemContext(item, key: key + ":" + itemID)
+            }
+        case "item/fileChange/patchUpdated":
+            guard !tasks[i].terminal, let turnID, turnKey == tasks[i].turnKey,
+                  let itemID = nonempty(p["itemId"]), let changes = p["changes"] as? [Any] else { return }
+            let context = retainItemContext(["type": "fileChange", "id": itemID, "changes": changes], key: key + ":" + itemID)
+            for j in tasks[i].requestLifecycle.requests.indices {
+                let pending = tasks[i].requestLifecycle.requests[j]
+                guard pending.rpcEpoch == scope, pending.value.phase.canSubmit, var wire = pending.value.protocolRequest,
+                      !wire.isLocalHook, wire.desktopHandle == nil, wire.kind == .fileChange, wire.threadID == tid,
+                      wire.turnID == turnID, wire.params["itemId"].text == itemID else { continue }
+                wire.contextItem = context
+                wire.contextUnavailable = !wire.hasReviewableFileChanges
+                tasks[i].requestLifecycle.requests[j].value.protocolRequest = wire
+                tasks[i].requestLifecycle.requests[j].value.canRespond = !wire.observationOnly && respond != nil && capability(for: wire)
             }
         case "item/agentMessage/delta", "item/commandExecution/outputDelta":
             guard !tasks[i].terminal, let itemID = p["itemId"] as? String, let delta = p["delta"] as? String else { break }
@@ -1247,6 +1376,20 @@ final class IslandLiveStore {
         default: return
         }
         tasks[i].updatedAt = now; onChange?()
+    }
+    private func retainItemContext(_ item: [String: Any], key: String) -> IslandApprovalJSON? {
+        let context = item.filter { ["type", "id", "command", "cwd", "changes", "arguments", "server", "tool"].contains($0.key) }
+        let data = try? JSONSerialization.data(withJSONObject: context)
+        itemContexts.removeValue(forKey: key)
+        let value = data.map { $0.count <= 32_768 } == true ? (try? IslandApprovalJSON(any: context)) : nil
+        let size = value != nil ? (data?.count ?? 0) : 0
+        while itemContexts.count >= 200 || retainedItemContextBytes + size > 2_097_152 {
+            guard let oldest = itemContextOrder.first else { break }
+            itemContextOrder.removeFirst(); itemContexts.removeValue(forKey: oldest)
+        }
+        itemContextOrder.removeAll { $0 == key }; itemContextOrder.append(key)
+        itemContexts[key] = .init(value: value ?? .null, byteCount: size)
+        return value
     }
     private struct ItemContext { let value: IslandApprovalJSON; let byteCount: Int }
     private var itemContexts: [String: ItemContext] = [:]
@@ -1434,6 +1577,7 @@ final class IslandLiveStore {
         var activeKeys: Set<String> = []
         for i in tasks.indices {
             let pendingRequests = tasks[i].requestLifecycle.requests
+            if pendingRequests.isEmpty && tasks[i].requestIndex == 0 { continue }
             for pending in pendingRequests {
                 guard let key = asyncPresentationKey(pending, task: tasks[i]) else { continue }
                 activeKeys.insert(key)
@@ -1576,7 +1720,8 @@ final class IslandLiveStore {
     }
     private func advanceProgress(at now: Date) {
         for i in tasks.indices {
-            if tasks[i].status == .completed { tasks[i].displayedProgress = 1; continue }
+            let status = tasks[i].status
+            if status == .completed { tasks[i].displayedProgress = 1; continue }
             guard !tasks[i].terminal else { continue }
             let previous = tasks[i].progressUpdatedAt ?? tasks[i].startedAt ?? now
             guard now >= previous else { continue }
@@ -1585,7 +1730,7 @@ final class IslandLiveStore {
             var remaining = min(60, now.timeIntervalSince(previous))
             repeat {
                 let step = min(0.25, remaining)
-                if let value = tasks[i].progressResolver.resolve(state: tasks[i].status.visualState,
+                if let value = tasks[i].progressResolver.resolve(state: status.visualState,
                     plannedFraction: tasks[i].progress, elapsed: Float(step), reduceMotion: false) {
                     tasks[i].displayedProgress = max(tasks[i].displayedProgress, min(value, 0.95))
                 }
@@ -1601,35 +1746,65 @@ final class IslandLiveStore {
         advanceProgress(at: now)
         var details: [Int: IslandTaskDetailData] = [:]; var metas: [Int: IslandSessionMetadata] = [:]
         let copy = CodexActivityCopy(language: language)
-        let visibleTasks = tasks.filter { !isArchived($0) }
+        let groups = desktopTaskGroups()
+        let visibleTasks = tasks.filter { groups.hostByChild[$0.id] == nil && !isArchived($0) }
+        let selectedRoot = groups.hostByChild[selectedID] ?? selectedID
+        let childrenByParent = privacy || subagents.isEmpty ? [:] : activeChildrenByParent()
+        var activeRequestIDs: Set<UUID> = []
         let items = visibleTasks.map { task -> CodexMultitaskRenderTask in
-            let settlement = task.terminal ? nil : task.requestLifecycle.desktopSettlementDisplay(at: now)
+            let executor = groups.childByHost[task.id]
+            // Transport-backed requests retain their native task and request IDs.
+            // Prefer the host reminder if both observers only have a generic wait.
+            let taskStatus = task.status
+            let hostRequests = task.requests
+            let child = task.terminal ? nil : executor.flatMap { isArchived($0) ? nil : $0 }
+            let childRequests = child?.requests ?? []
+            if !privacy {
+                if !hostRequests.isEmpty && task.requestLifecycle.desktopSettlementDisplay(at: now) == nil {
+                    activeRequestIDs.formUnion(hostRequests.map { $0.value.id })
+                }
+                if let child, !childRequests.isEmpty && child.requestLifecycle.desktopSettlementDisplay(at: now) == nil {
+                    activeRequestIDs.formUnion(childRequests.map { $0.value.id })
+                }
+            }
+            let useChild = child?.terminal == false && !childRequests.isEmpty && (hostRequests.isEmpty || childRequests.contains { !$0.isGeneric })
+            let requestSource = useChild ? (child ?? task) : task
+            let requests = useChild ? childRequests : hostRequests
+            let requestProvider = self.provider(for: requestSource.key)
+            let settlement = requestSource.terminal ? nil : requestSource.requestLifecycle.desktopSettlementDisplay(at: now)
             let synchronizing = settlement == .synchronizing
-            let presentationStatus = settlement == nil ? task.status : task.activityStatus
+            let presentationStatus = settlement == nil ? (useChild ? requestSource.status : taskStatus) : task.activityStatus
             let visual: CodexActivityVisualState = synchronizing ? .working : presentationStatus.visualState
             let duration = task.startedAt.map { max(0, Int((task.endedAt ?? now).timeIntervalSince($0))) }
-            let children = privacy ? [] : childPresentations(parent: task.key, english: english, language: language, at: now)
-            let runningChildren = children.filter { [.thinking, .working, .compactingContext].contains($0.visualState) }
-            metas[task.id] = cardOptions.applying(to: .init(modelName: task.model.isEmpty ? (appCopy.text("模型未知", "Unknown model")) : task.model, reasoningEffort: task.effort, elapsedSeconds: duration, subagents: children))
             let provider = self.provider(for: task.key)
-            let pending = task.requests.isEmpty ? nil : task.requests[min(task.requestIndex, task.requests.count - 1)]
+            let desktop = provider.readsDesktopTasks && !privacy ? desktopPresentation(host: task, groups: groups, childrenByParent: childrenByParent, language: language, at: now) : nil
+            let children = privacy ? [] : childPresentations(childrenByParent[task.key] ?? [], parent: task.key, language: language, at: now) + (desktop?.children ?? [])
+            let runningChildren = children.filter { [.thinking, .working, .compactingContext].contains($0.visualState) }
+            let modelName = desktop?.model.name ?? task.model
+            metas[task.id] = cardOptions.applying(to: .init(modelName: modelName.isEmpty ? appCopy.text("模型未知", "Unknown model") : modelName,
+                reasoningEffort: desktop?.model.effort ?? task.effort, elapsedSeconds: duration, subagents: children))
+            let pending = requests.isEmpty ? nil : requests[min(requestSource.requestIndex, requests.count - 1)]
             var request = settlement == nil ? pending?.value : nil
+            if requestSource.id != task.id {
+                request?.sourceTaskID = requestSource.id
+                request?.sourceConversationURL = requestSource.desktopThreadID.flatMap(CodexDesktopQuestionInput.conversationURL(for:))
+            }
             if let pending, request != nil {
-                request?.canDismissLocally = asyncPresentationKey(pending, task: task) != nil
-                    || (pending.isGeneric && task.requestLifecycle.canHideObserverReminder)
-                if provider == .codex, pending.isGeneric, !desktopConnected {
+                request?.canDismissLocally = asyncPresentationKey(pending, task: requestSource) != nil
+                    || (pending.isGeneric && requestSource.requestLifecycle.canHideObserverReminder)
+                if requestProvider == .codex, pending.isGeneric, !desktopConnected {
                     request?.impact = .init("QuotaView 尚未连接到 Codex 桌面端的审批通道。请在原对话中处理。",
                         "QuotaView is disconnected from Codex desktop approvals. Respond in the original conversation.")
                 }
             }
-            request?.queueIndex = task.requestIndex + 1; request?.queueCount = task.requests.count
-            request?.provider = provider
+            request?.queueIndex = requestSource.requestIndex + 1; request?.queueCount = requests.count
+            request?.provider = requestProvider
             // DSH task observation remains read-only, but an admitted live
             // approval carries its own revocable response capability.
-            if provider.isObserverOnly && request?.protocolRequest?.devinProvider != provider && !(provider == .openCode && request?.protocolRequest?.isOpenCode == true) && !(provider == .dsh && request?.protocolRequest?.isDSH == true)
-                && !(provider == .antigravity && request?.protocolRequest?.isAntigravity == true) {
+            if requestProvider.isObserverOnly && request?.protocolRequest?.devinProvider != requestProvider && !(requestProvider == .openCode && request?.protocolRequest?.isOpenCode == true) && !(requestProvider == .dsh && request?.protocolRequest?.isDSH == true)
+                && !(requestProvider == .antigravity && request?.protocolRequest?.isAntigravity == true) {
                 request?.canRespond = false
-                request?.impact = .init("请在 \(provider.displayName) 中确认。", "Confirm this request in \(provider.displayName).")
+                request?.impact = .init("请在 \(requestProvider.displayName) 中确认。", "Confirm this request in \(requestProvider.displayName).")
             }
             details[task.id] = .init(entries: privacy ? [] : task.entries, confirmation: privacy ? nil : request, status: presentationStatus, removedEntryCount: task.removedEntryCount, provider: provider,
                 desktopThreadID: enabled && !privacy ? task.desktopThreadID : nil,
@@ -1637,12 +1812,12 @@ final class IslandLiveStore {
             let title = privacy ? provider.displayName + (appCopy.text(" 任务", " task")) : (task.title.isEmpty ? (appCopy.text("未命名任务", "Untitled task")) : task.title)
             let status: String
             if synchronizing { status = appCopy.text("同步中", "Syncing") }
-            else if task.status == .cancelled { status = appCopy.text("已中断", "Interrupted") }
-            else if task.status == .queued { status = appCopy.text("排队中", "Queued") }
-            else if presentationStatus == .waiting && task.sourceWaitReason == .userInput { status = appCopy.text("等待回答", "Awaiting answer") }
+            else if taskStatus == .cancelled { status = appCopy.text("已中断", "Interrupted") }
+            else if taskStatus == .queued { status = appCopy.text("排队中", "Queued") }
+            else if presentationStatus == .waiting && requestSource.sourceWaitReason == .userInput { status = appCopy.text("等待回答", "Awaiting answer") }
             else { status = copy.statusTitle(for: visual) }
             let operation: String
-            if [.thinking, .working].contains(task.status), let focus = task.antigravityFocus {
+            if [.thinking, .working].contains(taskStatus), let focus = task.antigravityFocus {
                 operation = focus.title
             } else if task.operation == "exec" || task.operation.hasPrefix("exec · ") {
                 operation = (appCopy.text("执行中", "Executing")) + task.operation.dropFirst(4)
@@ -1652,24 +1827,22 @@ final class IslandLiveStore {
             } else { operation = task.publicProgress }
             let render = CodexActivityRenderState(taskIdentity: .init(sessionHash: task.key, turnHash: task.turnKey),
                 visualState: visual, approximateProgressFraction: task.displayedProgress,
-                windowTitle: title, statusTitle: status, operation: privacy || task.status == .compacting ? "" : (synchronizing
+                windowTitle: title, statusTitle: status, operation: privacy || taskStatus == .compacting ? "" : (synchronizing
                     ? (appCopy.text("请求已处理", "Request handled")) : presentationStatus == .waiting
                     ? status + " · " + (request?.question.value(language) ?? "") : operation),
                 tokenUsageTitle: cardOptions.tokens ? task.tokens.map { CodexActivityTokenUsageFormatter.string(for: $0) + " tok" } : nil,
                 accessibilityLabel: "\(title), \(status)")
-            return .init(id: task.id, renderState: render, playbackEnabled: !task.terminal || task.status == .completed, hasPendingRequest: settlement == nil && !task.requests.isEmpty, provider: provider,
-                         outputRate: cardOptions.outputRate ? (task.status == .completed ? task.averageOutputRate :
+            return .init(id: task.id, renderState: render, playbackEnabled: !task.terminal || taskStatus == .completed, hasPendingRequest: settlement == nil && !requests.isEmpty, provider: provider,
+                         outputRate: cardOptions.outputRate ? (taskStatus == .completed ? task.averageOutputRate :
                             (!task.terminal ? task.outputRate : nil)) : nil, cardOptions: cardOptions)
         }
         let connectionCopy = AppCopy(language: language)
-        return .init(state: .init(tasks: items, selectedID: selectedID, allCompleted: !visibleTasks.isEmpty && visibleTasks.allSatisfy(\.terminal), compact: true, receiptStartedAt: nil),
+        return .init(state: .init(tasks: items, selectedID: visibleTasks.contains { $0.id == selectedRoot } ? selectedRoot : visibleTasks.first?.id ?? 0, allCompleted: !visibleTasks.isEmpty && visibleTasks.allSatisfy(\.terminal), compact: true, receiptStartedAt: nil),
             english: english, effect: .dropField, visible: enabled, playbackEnabled: true, totalTokens: nil, remainingPercent: remaining,
             sessionMetadata: metas, taskDetails: details, connectionTitle: connection == .connected || desktopConnected
                 ? (visibleTasks.isEmpty ? connectionCopy.text("就绪", "Ready") : connectionCopy.text("已连接", "Connected"))
-                : (visibleTasks.isEmpty ? connectionCopy.text("等待 Codex 任务", "Waiting for Codex") : connectionCopy.text("本地活动数据", "Local activity")),
-            privacyMode: privacy, activeRequestIDs: privacy ? [] : Set(visibleTasks.flatMap {
-                $0.requestLifecycle.desktopSettlementDisplay(at: now) != nil ? [] : $0.requests.map { $0.value.id }
-            }), language: language)
+                : (visibleTasks.isEmpty ? connectionCopy.text("等待任务", "Waiting for tasks") : connectionCopy.text("本地活动数据", "Local activity")),
+            privacyMode: privacy, activeRequestIDs: activeRequestIDs, language: language)
     }
 }
 

@@ -504,6 +504,28 @@ final class CodexDesktopIPCClientTests: XCTestCase {
         await client.stop()
     }
 
+    func testChangedFileDiffRetiresOldDecisionAndHumanCheckpointStaysNative() async throws {
+        var file = Self.request(id: "file", method: "item/fileChange/requestApproval")
+        file["params"] = ["threadId": "conversation", "turnId": "turn", "itemId": "patch"]
+        var human = Self.request(id: "human")
+        human["params"] = ["threadId": "conversation", "turnId": "turn", "kind": "humanCommand"]
+        func state(diff: String) -> [String: Any] {
+            let item: [String: Any] = ["id": "patch", "type": "fileChange", "changes": [["path": "a", "diff": diff]]]
+            return Self.state(requests: [human, file], items: [item])
+        }
+        let fixture = CodexDesktopIPCFixture(state: state(diff: "+one"))
+        let (client, recorder, initial) = try await fixture.connectedClient()
+        XCTAssertEqual(initial.requests.map(\.requestID), [.string("file")])
+        let old = try XCTUnwrap(initial.requests.first)
+        let count = await recorder.count
+        fixture.setState(state(diff: "+two"), revision: 8)
+        let updated = try await recorder.wait(after: count)
+        XCTAssertNotEqual(updated.requests.first, old)
+        await assertSubmissionError(.staleRequest, client: client, handle: old)
+        XCTAssertTrue(fixture.submissions.isEmpty)
+        await client.stop()
+    }
+
     func testOutOfSequencePatchesRequireFreshSnapshotBeforeWrites() async throws {
         let fixture = CodexDesktopIPCFixture(state: Self.state(requests: [Self.request()]))
         let (client, recorder, initial) = try await fixture.connectedClient()

@@ -82,17 +82,20 @@ public struct CodexProviderPayload: Sendable {
     public let rateLimits: AccountRateLimitsResponse
     public let usage: AccountUsageResponse?
     public let capturedAt: Date
+    public let historyAccountID: String?
     public let optionalIssues: [SanitizedErrorSummary]
 
     public init(
         rateLimits: AccountRateLimitsResponse,
         usage: AccountUsageResponse?,
         capturedAt: Date,
-        optionalIssues: [SanitizedErrorSummary]
+        optionalIssues: [SanitizedErrorSummary],
+        historyAccountID: String? = nil
     ) {
         self.rateLimits = rateLimits
         self.usage = usage
         self.capturedAt = capturedAt
+        self.historyAccountID = historyAccountID
         self.optionalIssues = optionalIssues
     }
 }

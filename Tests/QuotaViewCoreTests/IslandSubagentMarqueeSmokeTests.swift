@@ -246,7 +246,7 @@ final class IslandSubagentMarqueeSmokeTests: XCTestCase {
             color: IslandTextPalette.detail, visible: true, reduceMotion: false, shimmer: true)
         XCTAssertNotNil(fixture.host.scrollAnimation)
         XCTAssertNotNil(fixture.host.shimmerAnimation)
-        XCTAssertTrue(fixture.host.shimmerColorAlphas.allSatisfy { $0 == 1 })
+        XCTAssertEqual(fixture.host.textColorAlpha, 1)
         fixture.host.configure(text: "Short", font: fixture.font,
             color: .white, visible: true, reduceMotion: true, shimmer: true)
         XCTAssertNil(fixture.host.scrollAnimation)

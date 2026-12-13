@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// Codex's own discovery result. Hook commands and trust hashes stay local.
@@ -112,6 +113,8 @@ public actor CodexAppServerClient: CodexResetTransport {
     private let executablePath: String?
     private let startupTimeoutNanoseconds: UInt64
     private let requestTimeoutNanoseconds: UInt64
+    private let localHistoryAccount: @Sendable () -> CodexLocalHistoryAccount?
+    private var connectionHistoryAccount: CodexLocalHistoryAccount?
     private let maximumLineBytes: Int
     private let clientVersion: String
     private var socksBridge: SOCKS5HTTPBridge?
@@ -123,6 +126,7 @@ public actor CodexAppServerClient: CodexResetTransport {
     private var nextRequestID = 1
     private var connectionGeneration: UInt64 = 0
     private var initialized = false
+    private var verifyConnectionAfterTimeout = false
     private var lastStandardError = ""
     private var activityNotificationHandler:
         (@Sendable (CodexActivityEvent) async -> Void)?
@@ -144,6 +148,7 @@ public actor CodexAppServerClient: CodexResetTransport {
         executablePath: String? = CodexExecutableLocator.locate(),
         proxyConfiguration: ProxyConfiguration = .default,
         environment: [String: String] = ProcessInfo.processInfo.environment,
+        localHistoryAccount: @escaping @Sendable () -> CodexLocalHistoryAccount? = { nil },
         startupTimeoutSeconds: TimeInterval = 45,
         requestTimeoutSeconds: TimeInterval = 15,
         maximumLineBytes: Int = 1_048_576,
@@ -151,6 +156,7 @@ public actor CodexAppServerClient: CodexResetTransport {
             forInfoDictionaryKey: "CFBundleShortVersionString"
         ) as? String ?? "0.4.0"
     ) {
+        self.localHistoryAccount = localHistoryAccount
         self.proxyConfiguration = proxyConfiguration
         self.inheritedEnvironment = environment
         self.executablePath = executablePath
@@ -166,43 +172,109 @@ public actor CodexAppServerClient: CodexResetTransport {
 
     public func fetchPayload(
         now: Date = Date(),
-        includeUsage: Bool = true
+        includeUsage: Bool = true,
+        deadline: Date? = nil,
+        onHistoryOnly: (@Sendable (String, AccountUsageResponse) async -> Void)? = nil,
+        onQuotaReady: (@Sendable (CodexProviderPayload) async -> Void)? = nil
     ) async throws -> CodexProviderPayload {
-        try await connectIfNeeded()
-
-        guard includeUsage else {
-            let rateLimits: AccountRateLimitsResponse
+        let account = localHistoryAccount()
+        if connectionHistoryAccount != account {
+            stop()
+            connectionHistoryAccount = account
+        }
+        try Task.checkCancellation()
+        if verifyConnectionAfterTimeout, initialized, process?.isRunning == true {
+            // Quota depends on a remote service. Only recycle a timed-out child if
+            // it also cannot answer this local, non-refreshing account query.
+            let timeout = try remainingTimeout(2_000_000_000, until: deadline)
+            let generation = connectionGeneration
             do {
-                rateLimits = try await request(
-                    method: "account/rateLimits/read"
-                )
-            } catch {
+                let _: EmptyResult = try await request(method: "account/read", params: ["refreshToken": false],
+                                                       timeoutNanoseconds: timeout)
+            } catch ClientError.server {
+                // A JSON-RPC error is also a response from a functioning transport.
+            } catch let error as ClientError where error == .connectionClosed || error == .requestTimedOut("account/read") {
+                try Task.checkCancellation()
+                guard connectionGeneration == generation else { throw ClientError.cancelled }
                 stop()
-                throw error
             }
-            return CodexProviderPayload(
-                rateLimits: rateLimits,
-                usage: nil,
-                capturedAt: now,
-                optionalIssues: []
+            if generation == connectionGeneration { verifyConnectionAfterTimeout = false }
+        }
+        try Task.checkCancellation()
+        try await connectIfNeeded(deadline: deadline)
+        let generation = connectionGeneration
+        do {
+            return try await executeFetchPayload(now: now, includeUsage: includeUsage, deadline: deadline,
+                                                 onHistoryOnly: onHistoryOnly, onQuotaReady: onQuotaReady)
+        } catch let error as ClientError {
+            if connectionGeneration == generation {
+                switch error {
+                case .requestTimedOut: verifyConnectionAfterTimeout = true
+                case .connectionClosed: stop()
+                default: break
+                }
+            }
+            throw error
+        }
+    }
+
+    private func executeFetchPayload(
+        now: Date,
+        includeUsage: Bool,
+        deadline: Date?,
+        onHistoryOnly: (@Sendable (String, AccountUsageResponse) async -> Void)?,
+        onQuotaReady: (@Sendable (CodexProviderPayload) async -> Void)?
+    ) async throws -> CodexProviderPayload {
+        let quotaTimeout = try remainingTimeout(requestTimeoutNanoseconds, until: deadline)
+        let generation = connectionGeneration
+        let local = localHistoryAccount()
+        let usageDeadline = deadline ?? Date().addingTimeInterval(Double(requestTimeoutNanoseconds) / 1_000_000_000)
+        let identity = Task {
+            includeUsage || local != nil ? await self.historyIdentity(until: usageDeadline) : nil
+        }
+        defer { identity.cancel() }
+        func quotaScope(_ account: CodexResetAccountResponse?, _ limits: AccountRateLimitsResponse) throws -> String? {
+            if let local, let account, local.conflicts(with: account) {
+                if generation == connectionGeneration { stop() }
+                throw ClientError.server(code: 403, message: "Account changed")
+            }
+            return account?.historyScope(plan: (limits.rateLimitsByLimitId?["codex"] ?? limits.rateLimits).planType)
+        }
+        guard includeUsage else {
+            let rateLimits: AccountRateLimitsResponse = try await request(
+                method: "account/rateLimits/read", timeoutNanoseconds: quotaTimeout
             )
+            if let deadline, Date() > deadline { throw ClientError.requestTimedOut("account/rateLimits/read") }
+            let account = await identity.value
+            return CodexProviderPayload(rateLimits: rateLimits, usage: nil, capturedAt: now, optionalIssues: [],
+                historyAccountID: try quotaScope(account, rateLimits))
         }
 
         async let rateLimits: AccountRateLimitsResponse = request(
-            method: "account/rateLimits/read"
+            method: "account/rateLimits/read", timeoutNanoseconds: quotaTimeout
         )
-        async let optionalUsage: AccountUsageResponse? = try? await request(
-            method: "account/usage/read"
-        )
-
+        async let history = readScopedHistory(before: identity, local: local, until: usageDeadline)
         let resolvedRateLimits: AccountRateLimitsResponse
         do {
             resolvedRateLimits = try await rateLimits
         } catch {
-            stop()
+            if let onHistoryOnly, !Task.isCancelled, Self.canPublishHistory(after: error) {
+                let (usage, account) = await history
+                if let usage, let scope = account?.historyScope(plan: account?.account?.planType),
+                   generation == connectionGeneration, localHistoryAccount() == local, local?.matches(scope) != false {
+                    await onHistoryOnly(scope, usage)
+                }
+            }
             throw error
         }
-        let resolvedUsage = await optionalUsage
+        if let deadline, Date() > deadline { throw ClientError.requestTimedOut("account/rateLimits/read") }
+        if let onQuotaReady {
+            let account = local != nil ? await identity.value : nil
+            await onQuotaReady(CodexProviderPayload(rateLimits: resolvedRateLimits, usage: nil,
+                capturedAt: now, optionalIssues: [],
+                historyAccountID: try quotaScope(account, resolvedRateLimits)))
+        }
+        let (resolvedUsage, account) = await history
         let optionalIssues: [SanitizedErrorSummary] = resolvedUsage == nil
             ? [SanitizedErrorSummary("account/usage/read unavailable")]
             : []
@@ -211,8 +283,45 @@ public actor CodexAppServerClient: CodexResetTransport {
             rateLimits: resolvedRateLimits,
             usage: resolvedUsage,
             capturedAt: now,
-            optionalIssues: optionalIssues
+            optionalIssues: optionalIssues,
+            historyAccountID: try quotaScope(account, resolvedRateLimits)
         )
+    }
+
+    private func historyIdentity(until deadline: Date) async -> CodexResetAccountResponse? {
+        try? await request(method: "account/read", params: ["refreshToken": false], includeNullParams: false,
+                           timeoutNanoseconds: remainingTimeout(min(requestTimeoutNanoseconds, 5_000_000_000), until: deadline))
+    }
+
+    private func readScopedHistory(before identity: Task<CodexResetAccountResponse?, Never>, local: CodexLocalHistoryAccount?,
+                                   until deadline: Date) async -> (AccountUsageResponse?, CodexResetAccountResponse?) {
+        let before = await identity.value
+        let usage: AccountUsageResponse? = try? await request(method: "account/usage/read",
+            timeoutNanoseconds: remainingTimeout(requestTimeoutNanoseconds, until: deadline))
+        guard localHistoryAccount() == local else { return (nil, nil) }
+        if let local, let before, let scope = before.historyScope(plan: before.account?.planType), local.matches(scope) {
+            return (usage, before)
+        }
+        guard let after = await historyIdentity(until: deadline) else { return (usage, nil) }
+        if before == nil, let local, let scope = after.historyScope(plan: after.account?.planType),
+           localHistoryAccount() == local, local.matches(scope) { return (usage, after) }
+        guard let before, before.account != nil else { return (usage, nil) }
+        guard before.account == after.account else { return (nil, nil) }
+        return (usage, after)
+    }
+
+    private nonisolated static func canPublishHistory(after error: Error) -> Bool {
+        guard let clientError = error as? ClientError else {
+            return !(error is CancellationError)
+        }
+        switch clientError {
+        case .connectionClosed, .requestTimedOut, .launchFailed:
+            return true
+        case .server(let code, _):
+            return code != 401 && code != 403
+        case .executableNotFound, .invalidMessage, .messageTooLarge, .cancelled:
+            return false
+        }
     }
 
     public func readResetAccount() async throws -> CodexResetAccountResponse {
@@ -469,10 +578,28 @@ public actor CodexAppServerClient: CodexResetTransport {
         }
         process = nil
         initialized = false
+        verifyConnectionAfterTimeout = false
         failAllPending(with: ClientError.connectionClosed)
     }
 
-    private func connectIfNeeded() async throws {
+    private func remainingTimeout(_ normal: UInt64, until deadline: Date?) throws -> UInt64 {
+        guard let deadline else { return normal }
+        let seconds = deadline.timeIntervalSinceNow - 0.05
+        guard seconds > 0 else { throw ClientError.requestTimedOut("quota refresh") }
+        return UInt64(min(Double(normal), seconds * 1_000_000_000))
+    }
+
+    static func makeInputPipe() throws -> Pipe {
+        let pipe = Pipe()
+        // A child can exit between checking isRunning and writing a request.
+        // Report EPIPE to writeMessage without changing process-wide signal handling.
+        guard fcntl(pipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else {
+            throw ClientError.launchFailed(String(cString: strerror(errno)))
+        }
+        return pipe
+    }
+
+    private func connectIfNeeded(deadline: Date? = nil) async throws {
         if initialized, process?.isRunning == true {
             return
         }
@@ -484,12 +611,14 @@ public actor CodexAppServerClient: CodexResetTransport {
         }
 
         let process = Process()
-        let standardInput = Pipe()
+        let standardInput = try Self.makeInputPipe()
         let standardOutput = Pipe()
         let standardError = Pipe()
 
         process.executableURL = URL(fileURLWithPath: executablePath)
-        process.arguments = ["app-server"]
+        // These private stdio clients never run conversations or plugin tools.
+        // Use per-process config overrides so the user's interactive Codex keeps its plugins.
+        process.arguments = ["app-server", "-c", "features.plugins=false", "-c", "features.remote_plugin=false"]
         var effectiveProxy = proxyConfiguration
         if proxyConfiguration.isEnabled, proxyConfiguration.scheme == .socks5 {
             let generation = connectionGeneration
@@ -506,7 +635,10 @@ public actor CodexAppServerClient: CodexResetTransport {
                 throw error
             }
         }
-        process.environment = try effectiveProxy.applying(to: inheritedEnvironment)
+        var environment = try effectiveProxy.applying(to: inheritedEnvironment)
+        // Also deny Git transports in case a different Codex build ignores the feature overrides.
+        environment["GIT_ALLOW_PROTOCOL"] = ""
+        process.environment = environment
         process.standardInput = standardInput
         process.standardOutput = standardOutput
         process.standardError = standardError
@@ -578,7 +710,7 @@ public actor CodexAppServerClient: CodexResetTransport {
                     ]
                 ],
                 includeNullParams: false,
-                timeoutNanoseconds: startupTimeoutNanoseconds
+                timeoutNanoseconds: try remainingTimeout(startupTimeoutNanoseconds, until: deadline)
             )
             try sendNotification(method: "initialized", params: [:])
             initialized = true
@@ -800,6 +932,7 @@ public actor CodexAppServerClient: CodexResetTransport {
             return
         }
         initialized = false
+        verifyConnectionAfterTimeout = false
         failAllPending(with: ClientError.connectionClosed)
     }
 

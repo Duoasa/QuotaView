@@ -2,15 +2,89 @@ import CryptoKit
 import Foundation
 
 public struct CodexResetAccountResponse: Decodable, Sendable {
-    public struct Account: Decodable, Sendable {
+    public struct Account: Decodable, Sendable, Equatable {
         public let type: String
         public let email: String?
+        let planType: String?
+        let workspaceId: String?
+        let accountId: String?
     }
     public let account: Account?
     var scope: String? {
         guard let account, account.type == "chatgpt",
               let email = account.email?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty else { return nil }
         return SHA256.hash(data: Data(email.lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+    /// Without a workspace identifier, a shared plan cannot safely reuse history across refreshes.
+    func historyScope(plan: String?) -> String? {
+        guard let user = scope else { return nil }
+        if let workspace = account?.workspaceId ?? account?.accountId, !workspace.isEmpty {
+            return SHA256.hash(data: Data((user + ":" + workspace).utf8)).map { String(format: "%02x", $0) }.joined()
+        }
+        guard let plan, Self.isPersonalPlan(plan) else { return nil }
+        return user
+    }
+    fileprivate static func isPersonalPlan(_ plan: String) -> Bool {
+        personalPlans.contains(plan.lowercased().replacingOccurrences(of: "-", with: "_").replacingOccurrences(of: " ", with: "_"))
+    }
+    private static let personalPlans: Set<String> = ["free", "go", "plus", "pro", "prolite", "pro_lite",
+        "pro_5x", "pro100", "pro_100", "pro_20x", "pro200", "pro_200", "pro500", "pro_500", "promax", "pro_max", "proplus", "pro_plus"]
+}
+
+/// Used only to select already verified local history. No token or email is persisted.
+public struct CodexLocalHistoryAccount: Equatable, Sendable {
+    public let key: String
+    private let userScope: String
+    private let workspaceScope: String
+    private let personalPlan: Bool?
+
+    public func matches(_ serverScope: String) -> Bool { serverScope == workspaceScope || (serverScope == userScope && personalPlan != false) }
+
+    public func canBindQuota(to serverScope: String) -> Bool {
+        serverScope == workspaceScope || (serverScope == userScope && personalPlan == true)
+    }
+
+    func conflicts(with response: CodexResetAccountResponse) -> Bool {
+        guard response.scope == userScope else { return true }
+        if let workspace = response.account?.workspaceId ?? response.account?.accountId, !workspace.isEmpty {
+            return response.historyScope(plan: nil) != workspaceScope
+        }
+        return false
+    }
+
+    public static func authURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+        let home = environment["CODEX_HOME"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
+        return home.appendingPathComponent("auth.json")
+    }
+
+    public static func current(environment: [String: String] = ProcessInfo.processInfo.environment) -> Self? {
+        guard let file = try? FileHandle(forReadingFrom: authURL(environment: environment)) else { return nil }
+        defer { try? file.close() }
+        guard let data = try? file.read(upToCount: 262_145), data.count <= 262_144 else { return nil }
+        return decode(data)
+    }
+
+    public static func decode(_ data: Data) -> Self? {
+        guard let auth = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              (auth["auth_mode"] as? String ?? "chatgpt") == "chatgpt",
+              let tokens = auth["tokens"] as? [String: Any], let workspace = tokens["account_id"] as? String, !workspace.isEmpty,
+              let token = tokens["id_token"] as? String else { return nil }
+        let parts = token.components(separatedBy: ".")
+        guard parts.count == 3 else { return nil }
+        var encoded = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        encoded += String(repeating: "=", count: (4 - encoded.count % 4) % 4)
+        guard let bytes = Data(base64Encoded: encoded), let claims = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+              let subject = claims["sub"] as? String, !subject.isEmpty,
+              let email = (claims["email"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty,
+              let identity = claims["https://api.openai.com/auth"] as? [String: Any],
+              identity["chatgpt_account_id"] as? String == workspace else { return nil }
+        func hash(_ string: String) -> String {
+            SHA256.hash(data: Data(string.utf8)).map { String(format: "%02x", $0) }.joined()
+        }
+        let user = hash(email.lowercased())
+        return Self(key: hash(subject + ":" + workspace), userScope: user, workspaceScope: hash(user + ":" + workspace),
+                    personalPlan: (identity["chatgpt_plan_type"] as? String).map(CodexResetAccountResponse.isPersonalPlan))
     }
 }
 

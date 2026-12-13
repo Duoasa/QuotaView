@@ -84,6 +84,36 @@ final class CodexLongRolloutMetadataSmokeTests: XCTestCase {
         XCTAssertEqual(metadata.cumulativeTotalTokens, 987654)
     }
 
+    func testDatabaseRenameReachesAnIdleTailWithoutAnotherFileWrite() async throws {
+        let root = try root()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = try writeThread(root)
+        let stamp = try XCTUnwrap(LocalLogFileStamp(file))
+        try sql(root, metadataSQL(file))
+        let ready = expectation(description: "initial metadata delivered")
+        let idle = expectation(description: "previous poll checked the existing EOF")
+        idle.expectedFulfillmentCount = 3
+        idle.assertForOverFulfill = false
+        let renamed = expectation(description: "updated title delivered")
+        let client = CodexLocalRolloutActivityClient(configuration: .init(
+            isEnabled: true, codexHomeURL: root, pollIntervalSeconds: 0.1, candidateRefreshSeconds: 0.2
+        ))
+        await client.setActiveExecutionProvider { idle.fulfill(); return [] }
+        await client.start(handler: { record, _ in
+            guard case .sessionMetadata = record.update else { return }
+            switch record.threadIdentity?.threadMetadata?.title {
+            case "Real thread title": ready.fulfill()
+            case "Renamed at EOF": renamed.fulfill()
+            default: break
+            }
+        }, connectionStateHandler: { _ in })
+        await fulfillment(of: [ready, idle], timeout: 3)
+        try sql(root, "UPDATE threads SET name='Renamed at EOF' WHERE id='user'")
+        await fulfillment(of: [renamed], timeout: 3)
+        await client.stop()
+        XCTAssertEqual(LocalLogFileStamp(file), stamp)
+    }
+
     func testOptionalDatabaseColumnsAreIndependentAndLegacySourceStillValidates() throws {
         let root = try root(); defer { try? FileManager.default.removeItem(at: root) }
         let file = try writeThread(root)
@@ -196,17 +226,14 @@ final class CodexLongRolloutMetadataSmokeTests: XCTestCase {
             "The old decoder must not prevent exact new-turn recovery at EOF, or replay another lifecycle start")
     }
 
-    func testNewPublicAppendWorksAfterMetadataTurnBinding() async throws {
+    func testFileNotificationDrainsLargeAppendThroughFinalPublicRecord() async throws {
         let root = try root(); defer { try? FileManager.default.removeItem(at: root) }
         let file = try writeThread(root, long: true)
         let sink = LongMetadataSink()
         let initial = expectation(description: "initial recovery")
         let progress = expectation(description: "new public append")
-        // The initial callback can resume this test before the startup poll releases
-        // its reentrancy guard. Let maintenance observe the append if the manual
-        // poll below is skipped, within the existing three-second expectation.
         let client = CodexLocalRolloutActivityClient(configuration: .init(isEnabled: true, codexHomeURL: root,
-            pollIntervalSeconds: 0.1, startupTailBytes: 1_048_576))
+            pollIntervalSeconds: 60, startupTailBytes: 1_048_576))
         let expected = CodexLocalExecutionMetadata.Execution(sessionHash: hash("user"), turnHash: hash("active"))
         await client.setActiveExecutionProvider { [expected] }
         await client.setPublicContentHandler { content in
@@ -220,8 +247,12 @@ final class CodexLongRolloutMetadataSmokeTests: XCTestCase {
         let message = try line("response_item", ["type": "message", "role": "assistant", "channel": "commentary",
             "content": [["type": "output_text", "text": "Fresh public progress"]]])
         let handle = try FileHandle(forWritingTo: file)
-        try handle.seekToEnd(); try handle.write(contentsOf: message); try handle.close()
-        await client.pollOnceForTesting()
+        try handle.seekToEnd()
+        var burst = Data(repeating: 32, count: 2_100_000)
+        burst.append(10)
+        burst.append(message)
+        try handle.write(contentsOf: burst)
+        try handle.close()
         await fulfillment(of: [progress], timeout: 3)
         await client.stop()
         let contents = await sink.contents

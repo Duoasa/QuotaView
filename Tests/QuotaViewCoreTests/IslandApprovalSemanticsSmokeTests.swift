@@ -23,7 +23,7 @@ final class IslandApprovalSemanticsSmokeTests: XCTestCase {
             protocolRequest: wire, canRespond: true)
         return .init(task: task, metadata: nil, request: confirmation,
             metrics: .init(request: confirmation, width: 610, english: english, maximumViewportHeight: 300),
-            english: english, visible: false, playbackEnabled: false, reduceMotion: true, scrollLink: .init(),
+            english: english, visible: false, playbackEnabled: false, reduceMotion: true,
             draft: .constant(draft), onDecision: { _, _ in XCTFail("Reading presentation must not submit") })
     }
 

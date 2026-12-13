@@ -554,12 +554,16 @@ final class CodexActivityStateSmokePreviewHostView: NSView {
     private let smokeView = ActivityStateSmokeMetalView(frame: .zero)
     private var fallbackView: NSImageView?
     private var previewCornerRadius: CGFloat = 4
+    private var previewProgressFraction: Double = CodexActivityStateSmokeContract.previewProgressFraction
     private var requestedPlayback = false
     private var lastPlayback = false
+    private var visibilityCheckPending = false
     var isRendererAvailable: Bool { smokeView.isRendererAvailable }
     override var isOpaque: Bool { false }
 
-    init(frame frameRect: NSRect, effect: AppPreferences.CodexActivityProgressEffect) {
+    init(frame frameRect: NSRect, effect: AppPreferences.CodexActivityProgressEffect,
+         progressFraction: Double = CodexActivityStateSmokeContract.previewProgressFraction) {
+        self.previewProgressFraction = progressFraction
         super.init(frame: frameRect)
         wantsLayer = true
         layer?.masksToBounds = true
@@ -569,12 +573,13 @@ final class CodexActivityStateSmokePreviewHostView: NSView {
         smokeView.autoResizeDrawable = false
         smokeView.setState(CodexActivityStateSmokeContract.previewState)
         smokeView.setEffect(effect)
-        smokeView.setApproximateProgress(CodexActivityStateSmokeContract.previewProgressFraction)
-        smokeView.restoreProgressPosition(CodexActivityStateSmokeContract.previewProgressFraction)
+        smokeView.setApproximateProgress(progressFraction)
+        smokeView.restoreProgressPosition(progressFraction)
     }
 
-    convenience init(effect: AppPreferences.CodexActivityProgressEffect) {
-        self.init(frame: .zero, effect: effect)
+    convenience init(effect: AppPreferences.CodexActivityProgressEffect,
+                     progressFraction: Double = CodexActivityStateSmokeContract.previewProgressFraction) {
+        self.init(frame: .zero, effect: effect, progressFraction: progressFraction)
     }
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -592,8 +597,12 @@ final class CodexActivityStateSmokePreviewHostView: NSView {
             for name in [NSApplication.didHideNotification, NSApplication.didUnhideNotification] {
                 NotificationCenter.default.addObserver(self, selector: #selector(visibilityChanged), name: name, object: NSApp)
             }
-            var ancestor = superview
+            // SwiftUI can move a mounted preview (or its container) from an
+            // empty visibleRect without resizing it or scrolling an NSClipView.
+            var ancestor: NSView? = self
             while let view = ancestor {
+                NotificationCenter.default.addObserver(self, selector: #selector(visibilityChanged),
+                    name: NSView.frameDidChangeNotification, object: view)
                 if let clip = view as? NSClipView {
                     clip.postsBoundsChangedNotifications = true
                     NotificationCenter.default.addObserver(self, selector: #selector(visibilityChanged),
@@ -603,10 +612,24 @@ final class CodexActivityStateSmokePreviewHostView: NSView {
             }
         }
         synchronizePlayback()
+        if window != nil { checkAfterLayout() }
     }
     override func viewDidHide() { super.viewDidHide(); synchronizePlayback() }
-    override func viewDidUnhide() { super.viewDidUnhide(); synchronizePlayback() }
-    @objc private func visibilityChanged(_ notification: Notification) { synchronizePlayback() }
+    override func viewDidUnhide() { super.viewDidUnhide(); checkAfterLayout() }
+    @objc private func visibilityChanged(_ notification: Notification) {
+        synchronizePlayback()
+        checkAfterLayout()
+    }
+
+    // AppKit can post frame and unhide notifications before the new clip is committed.
+    private func checkAfterLayout() {
+        guard !visibilityCheckPending else { return }
+        visibilityCheckPending = true
+        DispatchQueue.main.async { [weak self] in
+            self?.visibilityCheckPending = false
+            self?.synchronizePlayback()
+        }
+    }
 
     override func layout() {
         super.layout()
@@ -632,10 +655,16 @@ final class CodexActivityStateSmokePreviewHostView: NSView {
     }
 
     func update(effect: AppPreferences.CodexActivityProgressEffect, reduceMotion: Bool,
-                cornerRadius: CGFloat = 4, playbackEnabled: Bool = true) {
+                cornerRadius: CGFloat = 4, playbackEnabled: Bool = true,
+                progressFraction: Double = CodexActivityStateSmokeContract.previewProgressFraction) {
         requestedPlayback = playbackEnabled
         if previewCornerRadius != cornerRadius {
             previewCornerRadius = max(0, cornerRadius)
+        }
+        if abs(previewProgressFraction - progressFraction) > 0.001 {
+            previewProgressFraction = progressFraction
+            smokeView.setApproximateProgress(progressFraction)
+            smokeView.restoreProgressPosition(progressFraction)
         }
         layer?.cornerRadius = previewCornerRadius
         layer?.cornerCurve = .continuous

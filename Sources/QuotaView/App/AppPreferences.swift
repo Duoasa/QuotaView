@@ -413,7 +413,7 @@ final class AppPreferences: ObservableObject {
         case .antigravity: return antigravityEnabled && antigravityInteractiveApprovals
         case .devinDesktop: return devinDesktopEnabled && devinDesktopApprovals
         case .devinCLI: return devinCLIEnabled && devinCLIApprovals
-        case .kimiCode, .cursor, .geminiCLI, .copilotCLI: return false
+        case .kimiCode, .cursor, .geminiCLI, .copilotCLI, .orca, .t3Code, .zCode, .pi, .workBuddy, .qoder: return false
         }
     }
 
@@ -456,6 +456,12 @@ final class AppPreferences: ObservableObject {
     @Published var devinDesktopEnabled: Bool {
         didSet { defaults.set(devinDesktopEnabled, forKey: "integrations.devinDesktop.enabled") }
     }
+    @Published var orcaEnabled: Bool { didSet { defaults.set(orcaEnabled, forKey: "integrations.orca.enabled") } }
+    @Published var zCodeEnabled: Bool { didSet { defaults.set(zCodeEnabled, forKey: "integrations.zCode.enabled") } }
+    @Published var piEnabled: Bool { didSet { defaults.set(piEnabled, forKey: "integrations.pi.enabled") } }
+    @Published var workBuddyEnabled: Bool { didSet { defaults.set(workBuddyEnabled, forKey: "integrations.workBuddy.enabled") } }
+    @Published var qoderEnabled: Bool { didSet { defaults.set(qoderEnabled, forKey: "integrations.qoder.enabled") } }
+    @Published var t3CodeEnabled: Bool { didSet { defaults.set(t3CodeEnabled, forKey: "integrations.t3Code.enabled") } }
     @Published var devinCLIEnabled: Bool {
         didSet { defaults.set(devinCLIEnabled, forKey: "integrations.devinCLI.enabled") }
     }
@@ -752,6 +758,12 @@ final class AppPreferences: ObservableObject {
         devinDesktopApprovals = defaults.bool(forKey: "integrations.devinDesktop.approvals")
         devinCLIApprovals = defaults.bool(forKey: "integrations.devinCLI.approvals")
         devinDesktopEnabled = defaults.bool(forKey: "integrations.devinDesktop.enabled")
+        orcaEnabled = defaults.bool(forKey: "integrations.orca.enabled")
+        zCodeEnabled = defaults.bool(forKey: "integrations.zCode.enabled")
+        piEnabled = defaults.bool(forKey: "integrations.pi.enabled")
+        workBuddyEnabled = defaults.bool(forKey: "integrations.workBuddy.enabled")
+        qoderEnabled = defaults.bool(forKey: "integrations.qoder.enabled")
+        t3CodeEnabled = defaults.bool(forKey: "integrations.t3Code.enabled")
         devinCLIEnabled = defaults.bool(forKey: "integrations.devinCLI.enabled")
         copilotCLIEnabled = defaults.bool(forKey: "integrations.copilotCLI.enabled")
         claudeCodeEnabled = defaults.bool(forKey: "claudeCode.enabled")

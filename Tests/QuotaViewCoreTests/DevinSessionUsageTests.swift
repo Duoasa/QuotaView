@@ -44,7 +44,9 @@ final class DevinUsageFixture {
         sqlite3_bind_text(s, 3, String(decoding: data, as: UTF8.self), -1, transient)
         let result = sqlite3_step(s)
         guard result == SQLITE_DONE else {
-            throw NSError(domain: "DevinFixture", code: Int(result))
+            let reason = String(cString: sqlite3_errmsg(db))
+            throw NSError(domain: "DevinFixture", code: Int(sqlite3_extended_errcode(db)),
+                          userInfo: [NSLocalizedDescriptionKey: "Inserting fixture message \(id): \(reason)"])
         }
     }
 }

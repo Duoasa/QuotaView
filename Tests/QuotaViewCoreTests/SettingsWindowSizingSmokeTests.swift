@@ -13,7 +13,7 @@ final class SettingsWindowSizingSmokeTests: XCTestCase {
         let initial = IslandAgentProvider.allCases
         XCTAssertEqual(prefs.agentSettingsOrder, initial)
         prefs.moveAgentInSettings(.devinCLI, to: .codex)
-        XCTAssertEqual(prefs.agentSettingsOrder, [.devinCLI] + initial.dropLast())
+        XCTAssertEqual(prefs.agentSettingsOrder, [.devinCLI] + initial.filter { $0 != .devinCLI })
         XCTAssertEqual(AppPreferences(defaults: defaults).agentSettingsOrder, prefs.agentSettingsOrder)
         prefs.moveAgentInSettings(.devinCLI, to: .devinDesktop)
         prefs.moveAgentInSettings(.codex, to: .codex)

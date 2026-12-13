@@ -40,13 +40,13 @@ struct IslandUsageOptions: Equatable {
 /// Enabled quota sources follow their order in Agent settings.
 extension IslandUsageOptions {
     func providers(claude: IslandClaudeUsage?, antigravity: AntigravityUsage?,
-                   external: [IslandAgentProvider: AgentQuotaState]) -> [IslandAgentProvider] {
+                   external: [IslandAgentProvider: AgentQuotaState], history: [IslandAgentProvider: [DailyTokenActivity]] = [:]) -> [IslandAgentProvider] {
         providerOrder.filter { provider in
             switch provider {
             case .codex: codexEnabled
             case .claudeCode: claudeEnabled || claude != nil
             case .antigravity: antigravity != nil
-            default: provider.quotaSource != nil && external[provider] != nil
+            default: (provider.quotaSource != nil && external[provider] != nil) || history[provider]?.isEmpty == false
             }
         }
     }
@@ -279,7 +279,7 @@ struct IslandSessionMetadata: Equatable {
         }
     }
     var usesExtraLine: Bool {
-        (modelTitle as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 10, weight: .semibold)]).width > 190
+        (modelTitle as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: IslandBoardLayout.metadataFont, weight: .regular)]).width > 190
     }
     // Child activity occupies one bounded third row inside the same card.
     // Admitting more children changes horizontal content, never the row height.
@@ -290,7 +290,7 @@ struct IslandSessionMetadata: Equatable {
     func primaryContentHeight(width: CGFloat) -> CGFloat {
         guard usesExtraLine else { return IslandBoardLayout.rowHeight }
         let rect = (modelTitle as NSString).boundingRect(with: .init(width: max(80, width - IslandBoardLayout.contentInset * 2), height: 10000),
-            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: NSFont.systemFont(ofSize: 10, weight: .semibold)])
+            options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: NSFont.systemFont(ofSize: IslandBoardLayout.metadataFont, weight: .regular)])
         return IslandBoardLayout.rowHeight + ceil(rect.height) + IslandBoardLayout.lineGap
     }
     var durationTitle: String {
@@ -369,6 +369,12 @@ extension AppCopy {
 
 enum IslandTaskStatus: String, CaseIterable {
     case thinking, working, compacting, waiting, completed, failed, unknown, cancelled, queued
+    var terminal: Bool {
+        switch self {
+        case .completed, .failed, .cancelled: true
+        default: false
+        }
+    }
     var visualState: CodexActivityVisualState {
         switch self {
         case .thinking, .queued: .thinking
@@ -414,13 +420,33 @@ struct CodexPublicTraceItem: Equatable {
     var isStepTitle = false
 }
 enum IslandAgentProvider: String, CaseIterable, Equatable, Sendable {
-    case codex, claudeCode, dsh, kimiCode, cursor, geminiCLI, openCode, antigravity, copilotCLI, devinDesktop, devinCLI
-    var usesApplicationArtwork: Bool { [.codex, .claudeCode, .antigravity].contains(self) }
+    case codex, claudeCode, dsh, kimiCode, cursor, geminiCLI, openCode, antigravity, copilotCLI, devinDesktop, devinCLI, orca, t3Code, zCode, pi, workBuddy, qoder
+    var usesApplicationArtwork: Bool { [.codex, .claudeCode, .antigravity, .orca, .t3Code].contains(self) }
+    var readsDesktopTasks: Bool { [.orca, .t3Code, .workBuddy].contains(self) }
     var isObserverOnly: Bool { self != .codex && self != .claudeCode }
     var isDevin: Bool { self == .devinDesktop || self == .devinCLI }
-    var usesExternalHooks: Bool { [.cursor, .geminiCLI, .openCode, .antigravity, .copilotCLI, .devinDesktop, .devinCLI].contains(self) }
+    var usesExternalHooks: Bool { [.cursor, .geminiCLI, .openCode, .antigravity, .copilotCLI, .devinDesktop, .devinCLI, .zCode, .pi, .qoder].contains(self) }
+    // Raw values are stable storage and bridge identifiers, independent of product renames.
     var displayName: String {
-        switch self { case .codex: "Codex"; case .claudeCode: "Claude Code"; case .dsh: "DSH"; case .kimiCode: "Kimi Code"; case .cursor: "Cursor"; case .geminiCLI: "Gemini CLI"; case .antigravity: "Antigravity"; case .openCode: "OpenCode"; case .copilotCLI: "GitHub Copilot CLI"; case .devinDesktop: "Devin Desktop"; case .devinCLI: "Devin CLI" }
+        switch self {
+        case .codex: "Codex"
+        case .claudeCode: "Claude Code"
+        case .dsh: "DeepSeek Harness"
+        case .kimiCode: "Kimi Code CLI"
+        case .cursor: "Grok Build"
+        case .geminiCLI: "Gemini CLI"
+        case .antigravity: "Antigravity"
+        case .openCode: "OpenCode"
+        case .copilotCLI: "GitHub Copilot CLI"
+        case .devinDesktop: "Devin Desktop"
+        case .devinCLI: "Devin CLI"
+        case .orca: "Orca"
+        case .t3Code: "T3 Code"
+        case .zCode: "ZCode"
+        case .pi: "Pi"
+        case .workBuddy: "WorkBuddy"
+        case .qoder: "Qoder"
+        }
     }
 }
 enum IslandConfirmationDecision: Equatable { case allowOnce, reject, skipQuestion, reply(IslandApprovalJSON), sendVisibleCodexQuestion(IslandApprovalJSON) }
@@ -438,6 +464,8 @@ struct IslandConfirmation: Identifiable, Equatable {
     var protocolRequest: IslandCodexApprovalRequest?
     var canRespond = false; var queueIndex = 1; var queueCount = 1
     // Local presentation handoff, never an approval or an answer.
+    var sourceTaskID: Int?
+    var sourceConversationURL: URL?
     var canDismissLocally = false
     var provider: IslandAgentProvider = .codex
 }

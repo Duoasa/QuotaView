@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import QuotaViewCore
 #if SWIFT_PACKAGE
@@ -26,8 +27,12 @@ final class AntigravityAgentAdapter {
     private var usageTasks: [UUID: Task<Void, Never>] = [:]
     private let readsInstalledAccount: Bool
     private var accountTimer: Task<Void, Never>?
-    private var accountRead: Task<AntigravityAccount?, Never>?
-    private let scanner = AntigravityUsageScanner()
+    private var accountRead: Task<AntigravityAccount.ReadResult, Never>?
+    private var wakeObserver: NSObjectProtocol?
+    private var wakeRefreshTask: Task<Void, Never>?
+    private var consecutiveNilAccountReads = 0
+    private static let accountRetryBackoffSeconds: [Int] = [5, 15, 45, 300]
+    private let scanner: AntigravityUsageScanner
     private var detailTasks: [String: Task<Void, Never>] = [:]
     private var usageScan: Task<Void, Never>?
     private var scanDirty = false
@@ -47,8 +52,9 @@ final class AntigravityAgentAdapter {
     init(context hookContext: NativeAgentHookContext, readsInstalledAccount: Bool,
          readApprovalCards: @escaping (Set<UUID>) async -> [UUID: AntigravityDesktopApproval.Card],
          pressApprovalButton: @escaping (AntigravityDesktopApproval.Card, Bool) -> Bool,
-         answerNativeQuestion: @escaping NativeAgentRuntime.AnswerNativeQuestion) {
+         answerNativeQuestion: @escaping NativeAgentRuntime.AnswerNativeQuestion, usageCheckpointURL: URL? = nil, historyArchiveURL: URL? = nil) {
         self.context = hookContext
+        scanner = AntigravityUsageScanner(checkpointURL: usageCheckpointURL, archiveURL: historyArchiveURL)
         self.readsInstalledAccount = readsInstalledAccount
         self.readApprovalCards = readApprovalCards
         self.pressApprovalButton = pressApprovalButton
@@ -116,16 +122,41 @@ final class AntigravityAgentAdapter {
     }
 
     func start() {
-        context.island.antigravityUsage = .init()
+        scheduleUsageScan()
+        // Neither local quota source supplies a verified identity for a previous launch.
+        consecutiveNilAccountReads = 0
+        context.island.antigravityUsage = .init(account: nil)
         if readsInstalledAccount {
+            if wakeObserver == nil {
+                wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                    forName: NSWorkspace.didWakeNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.scheduleWakeAccountRefresh() }
+                }
+            }
             accountTimer = Task { [weak self] in
                 while !Task.isCancelled {
                     await self?.refreshAntigravityAccount()
-                    try? await Task.sleep(nanoseconds: 300_000_000_000)
+                    guard let self else { return }
+                    let failures = self.consecutiveNilAccountReads
+                    let delaySeconds = failures > 0
+                        ? Self.accountRetryBackoffSeconds[min(failures - 1, Self.accountRetryBackoffSeconds.count - 1)]
+                        : 300
+                    do { try await Task.sleep(for: .seconds(delaySeconds)) } catch { return }
                 }
             }
         }
-        Task { await refreshAntigravityUsage() }
+    }
+
+    private func scheduleWakeAccountRefresh() {
+        wakeRefreshTask?.cancel()
+        wakeRefreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, let self else { return }
+            await self.refreshAntigravityAccount()
+        }
     }
 
     func stop() {
@@ -138,6 +169,12 @@ final class AntigravityAgentAdapter {
         usageScan?.cancel(); usageScan = nil; scanDirty = false
         accountTimer?.cancel(); accountTimer = nil
         accountRead?.cancel(); accountRead = nil
+        wakeRefreshTask?.cancel(); wakeRefreshTask = nil
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
+        consecutiveNilAccountReads = 0
         context.island.antigravityUsage = nil
         for task in usageTasks.values { task.cancel() }
         usageTasks.removeAll()
@@ -253,7 +290,7 @@ final class AntigravityAgentAdapter {
 
     func observeUsage(key: String, sourceSession: String, turn: String, session: NativeAgentHookContext.Session, name: String, payload: [String: Any]) {
         if session.parent != nil {
-            if ["Usage", "Stop"].contains(name) { Task { await refreshAntigravityUsage() } }
+            if ["Usage", "Stop"].contains(name) { scheduleUsageScan() }
             return
         }
         if ["Usage", "Stop"].contains(name), let id = session.rateRequestID,
@@ -377,42 +414,77 @@ final class AntigravityAgentAdapter {
         guard context.provider == .antigravity, readsInstalledAccount, context.running, context.enabled else { return }
         if let read = accountRead { _ = await read.value; return }
         let version = context.revision
-        let read = Task.detached(priority: .utility) { AntigravityAccount.read(manual: manual) }
+        let read = Task.detached(priority: .utility) {
+            let response = AntigravityCLI.executable().flatMap { AntigravityCLI.usageResponse(executable: $0) }
+            return AntigravityAccount.sample(manual: manual, response: response)
+        }
         accountRead = read
-        let account = await read.value
+        let result = await read.value
         guard context.revision == version, context.enabled else { return }
         accountRead = nil
         if var usage = context.island.antigravityUsage {
-            if !usage.didCheckAccount || (usage.account?.windows.isEmpty == false) != (account?.windows.isEmpty == false) {
+            let resolvedAccount = result.account(retaining: usage.account)
+            if case .unavailable = result {
+                consecutiveNilAccountReads = min(consecutiveNilAccountReads + 1, Self.accountRetryBackoffSeconds.count)
+            } else {
+                consecutiveNilAccountReads = 0
+            }
+            if !usage.didCheckAccount || (usage.account?.windows.isEmpty == false) != (resolvedAccount?.windows.isEmpty == false) {
                 accountAvailabilityChanged?()
             }
-            usage.account = account
+            usage.account = resolvedAccount
             usage.didCheckAccount = true
             context.island.antigravityUsage = usage
         }
     }
 
     func refreshAntigravityUsage() async {
-        guard context.provider == .antigravity, context.running, context.enabled else { return }
+        await scheduleUsageScan()?.value
+    }
+
+    @discardableResult
+    private func scheduleUsageScan() -> Task<Void, Never>? {
+        guard context.provider == .antigravity, context.running, context.enabled else { return nil }
         if let usageScan {
             scanDirty = true
-            await usageScan.value
-            return
+            return usageScan
         }
         let version = context.revision, root = context.installer.home.deletingLastPathComponent()
-        let task = Task {
+        scanDirty = false
+        // Start the file read even when the main actor is laying out the island.
+        let task = Task.detached(priority: .utility) { [weak self, scanner] in
+            let saved = await scanner.savedUsage(root: root)
+            if !saved.days.isEmpty { await self?.publishSavedHistory(saved, revision: version) }
             repeat {
-                scanDirty = false
-                var usage = await scanner.scan(root: root)
-                guard !Task.isCancelled, context.revision == version, context.enabled else { return }
-                usage.account = context.island.antigravityUsage?.account
-                usage.didCheckAccount = context.island.antigravityUsage?.didCheckAccount ?? false
-                context.island.antigravityUsage = usage
-            } while scanDirty
-            usageScan = nil
+                let usage = await scanner.scan(root: root)
+                guard await self?.publishUsageAndCheckForChanges(usage, revision: version) == true else { return }
+            } while !Task.isCancelled
         }
         usageScan = task
-        await task.value
+        return task
+    }
+
+    private func publishSavedHistory(_ saved: AntigravityUsage, revision: UUID) {
+        guard context.running, context.enabled, context.revision == revision, var current = context.island.antigravityUsage,
+              current.days.isEmpty else { return }
+        current.days = saved.days
+        current.updatedAt = saved.updatedAt
+        context.island.antigravityUsage = current
+    }
+
+    private func publishUsageAndCheckForChanges(_ scanned: AntigravityUsage, revision: UUID) -> Bool {
+        guard !Task.isCancelled else { return false }
+        guard context.running, context.enabled, context.revision == revision else { return false }
+        var usage = scanned
+        usage.account = context.island.antigravityUsage?.account
+        usage.didCheckAccount = context.island.antigravityUsage?.didCheckAccount ?? false
+        context.island.antigravityUsage = usage
+        if scanDirty {
+            scanDirty = false
+            return true
+        }
+        usageScan = nil
+        return false
     }
 
     func refreshDetail(key: String, source: String, turn: String, session: NativeAgentHookContext.Session, event: String) {
@@ -467,12 +539,10 @@ final class AntigravityAgentAdapter {
         guard (try? handle.seek(toOffset: length - size)) != nil, let data = try? handle.read(upToCount: Int(size)) else { return nil }
         // created_at has one-second resolution in desktop logs. Intermediate
         // system and tool steps can precede the actual planner response.
-        let clock = ISO8601DateFormatter()
         var matches: [(step: Int, output: Int64, total: Int64?)] = []
         for line in data.split(separator: 10) {
-            guard let row = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
-                  row["type"] as? String == "PLANNER_RESPONSE", let index = row["step_index"] as? Int,
-                  let timestamp = row["created_at"] as? String, let date = clock.date(from: timestamp),
+            guard let row = AntigravityHistory.plannerResponse(line), let index = row["step_index"] as? Int,
+                  let timestamp = row["created_at"] as? String, let date = LocalLogTimestamp.wholeSecondsDate(timestamp),
                   date.timeIntervalSince1970 >= floor(start.timeIntervalSince1970) - 1, date <= end,
                   let output = AgentRateObservation.integer(row["output_tokens"]), (0...1_000_000_000).contains(output) else { continue }
             matches.append((index, output, AntigravityHistory.tokens(row)))

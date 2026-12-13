@@ -2,6 +2,18 @@
 
 Spec ID：`QV-PRODUCT-AGENT-INTEGRATIONS-001` · `Accepted / Verifying` · 2026-10-09。
 
+## 开源版 0.9.9 Build 6
+
+本地开发版沿用原有「Agent 接入」页，与 1.0.0 Build 184 对齐 17 个入口。已保存的排序、开关和原有标识继续有效。DeepSeek Harness、Kimi Code CLI 和 Grok Build 沿用原标识，Grok Build 兼容 Cursor 的已有接入与额度凭据。
+
+| 接入方式 | Agent | 约束 |
+|---|---|---|
+| 原有接入 | Codex、Claude Code、DeepSeek Harness、Kimi Code CLI、Grok Build、Gemini CLI、OpenCode、Antigravity、GitHub Copilot CLI、Devin Desktop、Devin CLI | 保留各自的交互能力和额度开关。Devin 双端共用额度 |
+| 本机任务读取 | Orca、T3 Code、WorkBuddy | 默认关闭。只读本机任务状态，关闭或进入隐私模式后撤下卡片。T3 Code 已关闭且 WAL 完成检查点时只读主数据库，文件变化则丢弃本次结果 |
+| 本机 Hook | ZCode、Pi、Qoder | 默认关闭。观察任务事件，审批和答题留在原客户端。停用保留第三方配置 |
+
+Codex 额度与本地历史按账号和工作区核对，切换后丢弃旧请求回包。Claude Code 保留桌面额度和本地记录。各 Agent 的已知消耗进入原有用量详情，费用依据能识别的模型和计价信息估算。支持本地统计的接入不依赖在线额度开关，未知用量保留占位。开源版不添加汇总页或 CSV 导入入口。开源更新源与公告继续独立。
+
 ## 0.9.9 Build 4 审批与问答排查
 
 Agent 设置将审批和问答合并为一行。适配器有独立交互偏好时，可在该行切换。排查入口根据接入状态、用户开关、隐私模式、辅助功能和原生连接能力给出下一步。对 DSH、OpenCode 和 Devin 仅在展开排查时读取当前实例的路由，显示检查结果；用户可以修复不一致的通道。检查本身只读。

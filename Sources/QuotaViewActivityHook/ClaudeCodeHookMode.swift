@@ -281,6 +281,8 @@ struct ClaudeCodeHookForwarder {
         }
 
         let awaitsDecision = event == "PermissionRequest" && route.interactiveApprovals != false
+            && (payload["tool_name"] as? String != "AskUserQuestion"
+                || !ClaudeQuestionPolicy.requiresOriginalQuestion(environment: ProcessInfo.processInfo.environment))
         let eventID = UUID().uuidString.lowercased()
         let envelope: [String: Any] = [
             "authenticationToken": route.authenticationToken,
@@ -465,7 +467,8 @@ enum NativeAgentHookForwarder {
         }
         guard let object = decoded as? [String: Any],
               var payload = NativeAgentHookNormalizer.normalize(object, provider: provider, event: event) else { return }
-        if ["kimiCode", "geminiCLI", "copilotCLI", "devinCLI"].contains(provider),
+        let grokTerminal = provider == "cursor" && (payload["session_id"] as? String)?.hasPrefix("tui:") == true
+        if grokTerminal || ["kimiCode", "geminiCLI", "copilotCLI", "devinCLI", "pi", "zCode", "qoder"].contains(provider),
            let terminal = ClaudeConversationHost.current(provider: provider).terminal,
            let data = try? JSONEncoder().encode(terminal) {
             payload["terminal_host"] = try? JSONSerialization.jsonObject(with: data)

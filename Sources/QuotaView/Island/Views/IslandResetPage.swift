@@ -71,162 +71,219 @@ struct IslandResetPage: View {
     private var isClaude: Bool { provider == .claudeCode }
     static let claudeResetCommand = "/limit-reset"
     private var copy: AppCopy { .init(language: appLanguage ?? (english ? .english : .simplifiedChinese)) }
-    private let secondary = Color(white: 0.84)
+    private let titleMuted = Color.white.opacity(0.72)
+    private let labelMuted = Color.white.opacity(0.58)
+    private let bodyMuted = Color.white.opacity(0.68)
+    private let bulletMuted = Color.white.opacity(0.38)
+    private let captionMuted = Color.white.opacity(0.48)
     private let contentInset: CGFloat = 14
 
     var body: some View {
         let expiringCredits = data.expiringCredits(at: Date())
         IslandPageLayout(maximumHeight: maximumHeight, onHeightChange: onHeightChange) {
             VStack(spacing: 10) {
-            VStack(spacing: 16) {
-                VStack(spacing: 12) {
-                    Group {
-                        if let resetController, !isClaude {
-                            IslandResetAnimatedTicket(controller: resetController,
-                                playbackEnabled: playbackEnabled, isPresented: isPresented,
-                                isEmpty: data.creditAvailability == .empty)
-                        } else {
-                            IslandResetTicket(playbackEnabled: playbackEnabled, size: IslandResetTicketFlight.cardSize,
-                                              provider: provider, isEmpty: ticketIsEmptyOverride ?? (data.creditAvailability == .empty))
+                VStack(spacing: 14) {
+                    VStack(spacing: 14) {
+                        Group {
+                            if let resetController, !isClaude {
+                                IslandResetAnimatedTicket(controller: resetController,
+                                    playbackEnabled: playbackEnabled, isPresented: isPresented,
+                                    isEmpty: data.creditAvailability == .empty)
+                            } else {
+                                IslandResetTicket(playbackEnabled: playbackEnabled, size: IslandResetTicketFlight.cardSize,
+                                                  provider: provider, isEmpty: ticketIsEmptyOverride ?? (data.creditAvailability == .empty))
+                            }
                         }
-                    }
                         .opacity(hidesTicket ? 0 : 1)
                         .anchorPreference(key: IslandResetTicketAnchors.self, value: .bounds) { [.reset: $0] }
                         .accessibilityHidden(true)
-                    HStack(spacing: 4) {
-                        Text(copy.text("额度重置", "Quota reset")).foregroundStyle(secondary)
-                        if isClaude {
-                            Text(Self.claudeResetCommand).font(.system(size: 14, weight: .semibold, design: .monospaced))
 
-
-                        } else {
-                            Text(data.credits.map { copy.text("\($0)次", "\($0) left") } ?? "—")
-                        }
-                    }.font(AstaSans.semiBold(15)).tracking(-0.15)
-                }.padding(.top, 12).frame(maxWidth: .infinity)
-
-                if !isClaude, !expiringCredits.isEmpty {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(expiringCredits.enumerated()), id: \.offset) { index, expiry in
-                            if index > 0 { Divider().overlay(Color.white.opacity(0.10)) }
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Text(copy.text("即将到期", "Expiring soon"))
-                                    .font(AstaSans.semiBold(11))
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Spacer(minLength: 8)
-                                let date = expiry.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute()
-                                    .locale(Locale(identifier: copy.language.localeIdentifier)))
-                                let fullDate = expiry.formatted(.dateTime.year().month().day().hour().minute().timeZone()
-                                    .locale(Locale(identifier: copy.language.localeIdentifier)))
-                                Text(date)
-                                    .font(AstaSans.regular(10.5)).foregroundStyle(secondary)
-                                    .monospacedDigit().fixedSize()
-                                    .help(copy.text("将于 \(fullDate) 到期", "Expires on \(fullDate)"))
-                                    .accessibilityLabel(copy.text("将于 \(fullDate) 到期", "Expires on \(fullDate)"))
+                        HStack(spacing: 6) {
+                            Text(copy.text("额度重置", "Quota reset"))
+                                .foregroundStyle(titleMuted)
+                            if isClaude {
+                                Text(Self.claudeResetCommand)
+                                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(.white)
+                            } else {
+                                Text(data.credits.map { copy.text("\($0)次", "\($0) left") } ?? "—")
+                                    .foregroundStyle((data.credits ?? 0) > 0 ? .white : Color.white.opacity(0.50))
+                                    .monospacedDigit()
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityElement(children: .combine)
                         }
+                        .font(AstaSans.semiBold(16))
+                        .tracking(-0.2)
                     }
-                    .padding(contentInset)
-                    .islandGlass(RoundedRectangle(cornerRadius: 14, style: .continuous),
-                        tint: Color(white: 0.075).opacity(0.75), solidTint: Color(white: 0.075))
-                }
+                    .padding(.top, 10)
+                    .padding(.bottom, 4)
+                    .frame(maxWidth: .infinity)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(usageState.isStale
-                            ? copy.text("上次剩余额度", "Previous remaining quota")
-                            : copy.text("剩余额度", "Remaining quota"))
-                            .font(AstaSans.regular(10.5)).foregroundStyle(secondary)
-                        Spacer(minLength: 8)
-                        Text(data.remainingPercent.map { "\($0)%" } ?? "—")
-                            .font(AstaSans.medium(12)).monospacedDigit()
-                    }.accessibilityElement(children: .combine)
-                    if usageState.isStale {
-                        Text(copy.text("显示上次数据", "Showing previous data"))
-                            .font(AstaSans.regular(10.5)).foregroundStyle(secondary)
+                    VStack(alignment: .leading, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text(usageState.isStale
+                                    ? copy.text("上次剩余额度", "Previous remaining quota")
+                                    : copy.text("剩余额度", "Remaining quota"))
+                                    .font(AstaSans.medium(12))
+                                    .foregroundStyle(labelMuted)
+                                Spacer(minLength: 8)
+                                Text(data.remainingPercent.map { "\($0)%" } ?? "—")
+                                    .font(AstaSans.semiBold(14))
+                                    .foregroundStyle(data.remainingPercent != nil ? .white : Color.white.opacity(0.44))
+                                    .monospacedDigit()
+                            }
+                            .accessibilityElement(children: .combine)
+                            if usageState.isStale {
+                                Text(copy.text("显示上次数据", "Showing previous data"))
+                                    .font(AstaSans.regular(11))
+                                    .foregroundStyle(captionMuted)
+                            }
+                        }
+                        .padding(.horizontal, contentInset)
+
+                        if !isClaude, !expiringCredits.isEmpty {
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach(Array(expiringCredits.enumerated()), id: \.offset) { index, expiry in
+                                    if index > 0 {
+                                        Rectangle()
+                                            .fill(Color.white.opacity(0.07))
+                                            .frame(height: 0.5)
+                                            .allowsHitTesting(false)
+                                    }
+                                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                        Text(copy.text("即将到期", "Expiring soon"))
+                                            .font(AstaSans.semiBold(12))
+                                            .foregroundStyle(Color.white.opacity(0.94))
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Spacer(minLength: 8)
+                                        let date = expiry.formatted(.dateTime.month(.twoDigits).day(.twoDigits).hour().minute()
+                                            .locale(Locale(identifier: copy.language.localeIdentifier)))
+                                        let fullDate = expiry.formatted(.dateTime.year().month().day().hour().minute().timeZone()
+                                            .locale(Locale(identifier: copy.language.localeIdentifier)))
+                                        Text(date)
+                                            .font(AstaSans.regular(11.5))
+                                            .foregroundStyle(bodyMuted)
+                                            .monospacedDigit()
+                                            .fixedSize()
+                                            .help(copy.text("将于 \(fullDate) 到期", "Expires on \(fullDate)"))
+                                            .accessibilityLabel(copy.text("将于 \(fullDate) 到期", "Expires on \(fullDate)"))
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .accessibilityElement(children: .combine)
+                                }
+                            }
+                            .padding(.horizontal, contentInset)
+                            .padding(.vertical, 12)
+                            .islandCardSurface(RoundedRectangle(cornerRadius: 14, style: .continuous),
+                                fill: Color(white: 0.075, opacity: 0.72), solid: Color(white: 0.075))
+                        }
+
+                        VStack(alignment: .leading, spacing: 9) {
+                            if isClaude {
+                                Text(copy.text("在 Claude Code 中使用重置", "Use resets in Claude Code"))
+                                    .font(AstaSans.semiBold(12.5))
+                                    .foregroundStyle(Color.white.opacity(0.96))
+                                VStack(alignment: .leading, spacing: 7) {
+                                    warning(copy.text("运行 /limit-reset 查看剩余次数与使用期限。", "Run /limit-reset to see resets left and their deadline."))
+                                    warning(copy.text("每次重置立即恢复额度，每周重置日保持不变。", "Each reset refills your limits now; your weekly reset day stays the same."))
+                                    warning(copy.text("QuotaView 只读取本机数据，不会替你使用重置。", "QuotaView reads local data only and never uses a reset for you."))
+                                }
+                            } else {
+                                switch data.creditAvailability {
+                                case .empty:
+                                    Text(copy.text("暂无可用重置卡", "No reset credits available"))
+                                        .font(AstaSans.semiBold(12.5))
+                                        .foregroundStyle(Color.white.opacity(0.96))
+                                    Text(copy.text("返回用量页查看额度与恢复时间。", "Return to usage to check your quota and reset time."))
+                                        .foregroundStyle(bodyMuted)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                case .unknown:
+                                    Text(copy.text("重置卡数据暂不可用", "Reset credits unavailable"))
+                                        .font(AstaSans.semiBold(12.5))
+                                        .foregroundStyle(Color.white.opacity(0.96))
+                                    Text(copy.text("刷新以获取重置次数。", "Refresh to check reset credits."))
+                                        .foregroundStyle(bodyMuted)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                case .available:
+                                    Text(copy.text("⚠️ 重置须知", "⚠️ Before resetting"))
+                                        .font(AstaSans.semiBold(12.5))
+                                        .foregroundStyle(Color.white.opacity(0.96))
+                                    VStack(alignment: .leading, spacing: 7) {
+                                        warning(copy.text("重置会消耗 1 次机会。", "Resetting uses one reset credit."))
+                                        warning(copy.text("立即重置符合条件的 Codex 用量周期。", "Eligible Codex usage cycles reset immediately."))
+                                        warning(copy.text("重置后无法撤销。", "A reset cannot be undone."))
+                                    }
+                                }
+                            }
+                        }
+                        .font(AstaSans.regular(12))
+                        .lineSpacing(3.5)
+                        .padding(.horizontal, contentInset)
+                        .padding(.vertical, 13)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .islandCardSurface(RoundedRectangle(cornerRadius: 14, style: .continuous),
+                            fill: Color(white: 0.075, opacity: 0.72),
+                            solid: Color(white: 0.075))
                     }
-                }.padding(.horizontal, contentInset)
 
-                VStack(alignment: .leading, spacing: 8) {
                     if isClaude {
-                        Text(copy.text("在 Claude Code 中使用重置", "Use resets in Claude Code"))
-                            .font(AstaSans.semiBold(11)).foregroundStyle(.white)
-                        warning(copy.text("运行 /limit-reset 查看剩余次数与使用期限。", "Run /limit-reset to see resets left and their deadline."))
-                        warning(copy.text("每次重置立即恢复额度，每周重置日保持不变。", "Each reset refills your limits now; your weekly reset day stays the same."))
-                        warning(copy.text("QuotaView 只读取本机数据，不会替你使用重置。", "QuotaView reads local data only and never uses a reset for you."))
-                    } else {
-                    switch data.creditAvailability {
-                    case .empty:
-                        Text(copy.text("暂无可用重置卡", "No reset credits available"))
-                            .font(AstaSans.semiBold(11)).foregroundStyle(.white)
-                        Text(copy.text("返回用量页查看额度与恢复时间。", "Return to usage to check your quota and reset time."))
-                            .foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
-                    case .unknown:
-                        Text(copy.text("重置卡数据暂不可用", "Reset credits unavailable"))
-                            .font(AstaSans.semiBold(11)).foregroundStyle(.white)
-                        Text(copy.text("刷新以获取重置次数。", "Refresh to check reset credits."))
-                            .foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
-                    case .available:
-                        Text(copy.text("⚠️ 重置须知", "⚠️ Before resetting"))
-                            .font(AstaSans.semiBold(11)).foregroundStyle(.white)
-                        warning(copy.text("重置会消耗 1 次机会。", "Resetting uses one reset credit."))
-                        warning(copy.text("立即重置符合条件的 Codex 用量周期。", "Eligible Codex usage cycles reset immediately."))
-                        warning(copy.text("重置后无法撤销。", "A reset cannot be undone."))
-                    }
-                    }
-                }.font(AstaSans.regular(11)).lineSpacing(3).padding(contentInset)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .islandGlass(RoundedRectangle(cornerRadius: 14, style: .continuous),
-                        tint: Color(white: 0.075).opacity(0.75),
-                        solidTint: Color(white: 0.075))
-
-                if isClaude {
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(Self.claudeResetCommand, forType: .string)
-                        copiedCommand = true
-                    } label: {
-                        Text(copiedCommand ? copy.text("已复制，到 Claude Code 中粘贴运行", "Copied — paste it in Claude Code")
-                            : copy.text("复制 /limit-reset", "Copy /limit-reset"))
-                            .font(AstaSans.semiBold(13))
-                            .frame(maxWidth: .infinity).frame(height: IslandApprovalMetrics.buttonHeight)
-                    }.buttonStyle(IslandApprovalActionStyle(primary: false, followsGlassAppearance: true))
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(Self.claudeResetCommand, forType: .string)
+                            copiedCommand = true
+                        } label: {
+                            Text(copiedCommand ? copy.text("已复制，到 Claude Code 中运行", "Copied. Run it in Claude Code.")
+                                : copy.text("复制 /limit-reset", "Copy /limit-reset"))
+                                .font(AstaSans.semiBold(13.5))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: IslandApprovalMetrics.buttonHeight)
+                        }
+                        .buttonStyle(IslandResetActionButtonStyle(destructive: false))
                         .frame(maxWidth: .infinity)
                         .accessibilityHint(copy.text("复制命令，不会使用重置", "Copies the command; no reset is used"))
-                } else if let resetController, data.snapshot != nil {
-                    IslandCodexResetControls(controller: resetController, data: data, copy: copy, isCurrent: usageState == .current)
-                } else {
-                    Text(copy.text("重置服务不可用", "Reset service unavailable"))
-                        .font(AstaSans.regular(10.5)).modifier(IslandGlassForeground())
+                    } else if let resetController, data.snapshot != nil {
+                        IslandCodexResetControls(controller: resetController, data: data, copy: copy, isCurrent: usageState == .current)
+                    } else {
+                        Text(copy.text("重置服务不可用", "Reset service unavailable"))
+                            .font(AstaSans.regular(11))
+                            .foregroundStyle(captionMuted)
+                    }
+                }
+
+                if isClaude {
+                    Text(copy.text("重置次数与期限只在 Claude Code 中显示。", "Resets left and deadlines are shown only in Claude Code."))
+                        .font(AstaSans.regular(11))
+                        .lineSpacing(2)
+                        .foregroundStyle(captionMuted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-
-            if isClaude {
-            Text(copy.text("重置次数与期限只在 Claude Code 中显示。", "Resets left and deadlines are shown only in Claude Code."))
-                .font(AstaSans.regular(10.5)).lineSpacing(2)
-                .modifier(IslandGlassForeground())
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            }.padding(.horizontal, IslandBoardLayout.listInset).padding(.top, 10)
+            .padding(.horizontal, IslandBoardLayout.listInset)
+            .padding(.top, 10)
         } footer: {
             IslandChromeFooter {
                 Text((data.snapshot?.lastUpdatedAt).map {
                     copy.text("更新于 ", "Updated ") + $0.formatted(date: .omitted, time: .shortened)
-                } ?? copy.text("等待更新", "Waiting for data")).lineLimit(1)
+                } ?? copy.text("等待更新", "Waiting for data"))
+                .lineLimit(1)
             } trailing: { utilities }
-        }.foregroundStyle(.white)
-            .accessibilityElement(children: .contain)
-            .onChange(of: provider) { _, _ in resetController?.cancelConfirmation(); copiedCommand = false }
-            .onChange(of: data.credits) { _, credits in if credits == nil { resetController?.cancelConfirmation() } }
-            .onChange(of: isPresented) { _, visible in if !visible { resetController?.cancelConfirmation() } }
+        }
+        .foregroundStyle(.white)
+        .accessibilityElement(children: .contain)
+        .onChange(of: provider) { _, _ in resetController?.cancelConfirmation(); copiedCommand = false }
+        .onChange(of: data.credits) { _, credits in if credits == nil { resetController?.cancelConfirmation() } }
+        .onChange(of: isPresented) { _, visible in if !visible { resetController?.cancelConfirmation() } }
     }
+
     private func warning(_ text: String) -> some View {
-        HStack(alignment: .top, spacing: 5) {
+        HStack(alignment: .top, spacing: 7) {
             Text("•")
-            Text(text).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-        }.foregroundStyle(secondary)
+                .foregroundStyle(bulletMuted)
+            Text(text)
+                .foregroundStyle(bodyMuted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 // A reversible, sampled 3D flight. Only the card's compositor layers animate;

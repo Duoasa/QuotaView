@@ -18,12 +18,12 @@ enum IslandBoardLayout {
     static let rowSpacing: CGFloat = 8
     static let rowPitch: CGFloat = rowHeight + rowSpacing
     static let minimumDetailHeight: CGFloat = rowHeight
-    static let maximumDetailViewportHeight: CGFloat = rowHeight * 2 + rowSpacing
+    static let maximumDetailViewportHeight: CGFloat = 156
     static let listInset: CGFloat = 28
     static let listVerticalInset: CGFloat = 12
     static let maximumNotchLip: CGFloat = 16
-    static let scrollRailWidth: CGFloat = 14
-    static let scrollThumbWidth: CGFloat = 6
+    static let scrollRailWidth: CGFloat = 18
+    static let scrollThumbWidth: CGFloat = QuotaViewScrollerMetrics.restingThickness
     static let scrollRailGap: CGFloat = 8
     // Equal visible spacing on both sides of the thumb, inside the notch lip.
     static let scrollRailTrailingInset = maximumNotchLip + scrollRailGap - (scrollRailWidth - scrollThumbWidth) / 2
@@ -41,9 +41,9 @@ enum IslandBoardLayout {
     static let contentInset: CGFloat = 10
     static let textRowHeight: CGFloat = 18
     static let lineGap: CGFloat = 6
-    static let titleFont: CGFloat = 13
-    static let operationFont: CGFloat = 11
-    static let metadataFont: CGFloat = 10
+    static let titleFont: CGFloat = 13.5
+    static let operationFont: CGFloat = 11.5
+    static let metadataFont: CGFloat = 11
     static let taskActionSize: CGFloat = 24
     static let taskActionIconSize: CGFloat = 16
     static let taskActionOpticalInset = (taskActionSize - taskActionIconSize) / 2
@@ -137,52 +137,37 @@ struct IslandGlassForeground: ViewModifier {
     }
 }
 
-// Shared native material: static styling, system batching, no per-frame work.
-// Applied to cards and controls; chart cells and task archive icons stay plain.
-struct IslandGlassSurface<Outline: InsettableShape>: ViewModifier {
+// Keep the same content subtree when compact mode or accessibility settings change.
+private struct IslandGlassSurface<Outline: InsettableShape>: ViewModifier {
     let outline: Outline
-    var tint: Color = .black.opacity(0.28)
-    var solidTint: Color = Color(white: 0.14)
-    var clearSurface = false
+    let tint: Color
+    let solidTint: Color
+    let clearSurface: Bool
+    let interactive: Bool
+    var separatesTint = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.islandGlassActive) private var active
     @Environment(\.islandLiquidGlassEnabled) private var liquidGlassEnabled
-    @Environment(\.self) private var environment
     private var usesSolidFill: Bool { reduceTransparency || !liquidGlassEnabled }
-    private var separatesDarkTint: Bool {
-        guard #available(macOS 27.0, *) else { return false }
-        let color = tint.resolve(in: environment)
-        // macOS 27 composites near-black native tints as an opaque-looking
-        // material. Keep light controls and semantic accent tints unchanged.
-        return color.opacity > 0 && max(color.red, color.green, color.blue) <= 0.2
-    }
-    @available(macOS 26.0, *)
-    private var material: Glass {
-        guard active && !usesSolidFill else { return .identity }
-        let glass: Glass = clearSurface ? .clear : .regular
-        // Clear glass avoids regular's pale backing under our separate dark
-        // fill. The fill supplies the charcoal tone and limited backdrop color.
-        return separatesDarkTint ? .clear : glass.tint(tint)
-    }
+
     @ViewBuilder func body(content: Content) -> some View {
         if #available(macOS 26.0, *) {
-            // Keep the content/anchor identity when a page becomes hidden.
-            // Identity disables the material without replacing the card subtree.
+            let glass: Glass = clearSurface ? .clear : .regular
+            let material = separatesTint ? Glass.clear : glass.tint(tint).interactive(interactive)
             content
                 .background {
-                    if active && !usesSolidFill && separatesDarkTint {
-                        // Retain the original fill strength, independently of
-                        // native tint compositing, without dimming text/icons.
+                    if separatesTint && active && !usesSolidFill {
                         outline.fill(tint).allowsHitTesting(false)
                     }
                 }
-                .glassEffect(material, in: outline)
+                .glassEffect(active && !usesSolidFill ? material : .identity, in: outline)
                 .background {
                     if active && usesSolidFill { outline.fill(solidTint) }
                 }
                 .overlay {
                     if active && usesSolidFill {
-                        outline.strokeBorder(.white.opacity(reduceTransparency ? 0.30 : 0.12), lineWidth: 0.5).allowsHitTesting(false)
+                        outline.strokeBorder(.white.opacity(reduceTransparency ? 0.30 : 0.12), lineWidth: 0.5)
+                            .allowsHitTesting(false)
                     }
                 }
         } else {
@@ -200,12 +185,6 @@ struct IslandGlassSurface<Outline: InsettableShape>: ViewModifier {
                 }
             }
         }
-    }
-}
-
-extension View {
-    func islandGlass<Outline: InsettableShape>(_ outline: Outline, tint: Color = .black.opacity(0.28), solidTint: Color = Color(white: 0.14), clearSurface: Bool = false) -> some View {
-        modifier(IslandGlassSurface(outline: outline, tint: tint, solidTint: solidTint, clearSurface: clearSurface))
     }
 }
 
@@ -244,7 +223,34 @@ private struct IslandCardSurface<Outline: InsettableShape>: ViewModifier {
     }
 }
 
+extension EnvironmentValues {
+    var islandUsesNativeGlass: Bool {
+        if #available(macOS 26, *) {
+            return islandGlassActive && islandLiquidGlassEnabled && !accessibilityReduceTransparency
+        }
+        return false
+    }
+}
+
 extension View {
+    func islandGlass<Outline: InsettableShape>(_ outline: Outline, tint: Color, solidTint: Color = Color(white: 0.14),
+                                               clearSurface: Bool = false, interactive: Bool = false) -> some View {
+        modifier(IslandGlassSurface(outline: outline, tint: tint, solidTint: solidTint,
+                                    clearSurface: clearSurface, interactive: interactive))
+    }
+
+    func islandTaskCardGlass(_ appearance: IslandTaskCardAppearance) -> some View {
+        islandTintedDarkCardGlass(tint: appearance.glassTint, solidTint: appearance.solidTint)
+    }
+
+    func islandTintedDarkCardGlass(tint: Color, solidTint: Color) -> some View {
+        // On macOS 27, composite the card's near-black tint separately from clear glass.
+        let separatesTint = if #available(macOS 27, *) { true } else { false }
+        return modifier(IslandGlassSurface(outline: IslandBoardLayout.rowShape, tint: tint,
+                                           solidTint: solidTint, clearSurface: false, interactive: false,
+                                           separatesTint: separatesTint))
+    }
+
     func islandCardSurface<Outline: InsettableShape>(_ outline: Outline, fill: Color = Color(white: 0.06, opacity: 0.64),
                                                      solid: Color = Color(white: 0.055), topHighlight: Double = 0.12,
                                                      glassBacking: Bool = false) -> some View {
@@ -252,6 +258,21 @@ extension View {
                                    topHighlight: topHighlight, glassBacking: glassBacking))
     }
 
+    @ViewBuilder func islandGlassGroup(spacing: CGFloat) -> some View {
+        if #available(macOS 26, *) { GlassEffectContainer(spacing: spacing) { self } }
+        else { self }
+    }
+}
+
+struct IslandGlassTextShadow: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.islandLiquidGlassEnabled) private var liquid
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        let shadow = scheme == .light ? Color.white.opacity(0.45) : Color.black.opacity(0.32)
+        content.shadow(color: liquid && !reduceTransparency ? shadow : .clear, radius: 2, y: 0.5)
+    }
 }
 
 // Center fitting titles on the island, but let overflowing titles use the
@@ -810,7 +831,7 @@ enum IslandProviderIcon {
         Bundle.main
         #endif
     }
-    static let image = bundle.url(forResource: "CodexProviderIcon", withExtension: "png").flatMap { NSImage(contentsOf: $0) }
+    static let image = bundle.url(forResource: "CodexProviderIcon256", withExtension: "png").flatMap { NSImage(contentsOf: $0) } ?? codexMark
     static let codexMark = bundle.image(forResource: NSImage.Name("CodexProviderMark"))
     static let claudeImage = bundle.image(forResource: NSImage.Name("ClaudeProviderIcon"))
     static let claudeApplicationIcon = bundle.image(forResource: NSImage.Name("ClaudeApplicationIcon"))
@@ -823,19 +844,45 @@ enum IslandProviderIcon {
         case .claudeCode: claudeApplicationIcon
         case .dsh: dshBrandMark
         case .kimiCode: kimiApplicationIcon
-        case .cursor: bundle.image(forResource: NSImage.Name("CursorProviderMark"))
+        case .cursor: grokBuildMark
         case .geminiCLI: bundle.image(forResource: NSImage.Name("GeminiCLIProviderMark"))
         case .antigravity: antigravityIcon
         case .openCode: bundle.image(forResource: NSImage.Name("OpenCodeProviderMark"))
         case .copilotCLI: bundle.image(forResource: NSImage.Name("CopilotCLIProviderMark"))
+        case .orca: orcaMark
+        case .zCode: zCodeMark
+        case .pi: piMark
+        case .workBuddy: workBuddyMark
+        case .qoder: bundle.image(forResource: NSImage.Name("QoderProviderIcon"))
+        case .t3Code: t3CodeMark
         case .devinDesktop, .devinCLI: bundle.image(forResource: NSImage.Name("DevinProviderMark"))
         }
     }
-    static let dshImage = NSImage(systemSymbolName: "terminal.fill", accessibilityDescription: "DSH")
-    static let kimiImage = NSImage(systemSymbolName: "k.circle.fill", accessibilityDescription: "Kimi Code")
+    private static func installedIcon(_ identifier: String, fallback: NSImage.Name) -> NSImage? {
+        if let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
+            return NSWorkspace.shared.icon(forFile: app.path)
+        }
+        return bundle.image(forResource: fallback)
+    }
+    // These marks sit on white tiles even in dark mode. Use fixed-color artwork.
+    private static let zCodeMark = installedIcon("dev.zcode.app", fallback: "ZCodeProviderMark")
+    private static let piMark = bundle.image(forResource: "PiProviderMark")
+    private static let workBuddyMark = installedIcon("com.workbuddy.workbuddy-ai", fallback: "WorkBuddyProviderMark")
+    private static let grokBuildMark: NSImage? = {
+        // The desktop bundle was renamed, but the identifier and on-disk profile remain stable.
+        if let app = NSWorkspace.shared.urlsForApplications(withBundleIdentifier: "com.todesktop.230313mzl4w4u92")
+            .first(where: { $0.lastPathComponent == "Grok Build.app" }) {
+            return NSWorkspace.shared.icon(forFile: app.path)
+        }
+        return bundle.image(forResource: NSImage.Name("GrokBuildProviderIcon"))
+    }()
+    private static let orcaMark = bundle.image(forResource: NSImage.Name("OrcaApplicationIcon"))
+    private static let t3CodeMark = bundle.image(forResource: NSImage.Name("T3CodeApplicationIcon"))
+    static let dshImage = NSImage(systemSymbolName: "terminal.fill", accessibilityDescription: "DeepSeek Harness")
+    static let kimiImage = NSImage(systemSymbolName: "k.circle.fill", accessibilityDescription: "Kimi Code CLI")
     static func image(for provider: IslandAgentProvider) -> NSImage? {
         switch provider { case .codex: image; case .claudeCode: claudeApplicationIcon; case .dsh: dshImage; case .kimiCode: kimiImage
-        case .cursor, .geminiCLI, .openCode, .antigravity, .copilotCLI, .devinDesktop, .devinCLI: settingsMark(for: provider)
+        case .cursor, .geminiCLI, .openCode, .antigravity, .copilotCLI, .devinDesktop, .devinCLI, .orca, .t3Code, .zCode, .pi, .workBuddy, .qoder: settingsMark(for: provider)
         }
     }
     static func usageMark(for provider: IslandAgentProvider) -> NSImage? {
@@ -846,6 +893,7 @@ enum IslandProviderIcon {
 enum IslandBoardStyle {
     static let secondary = Color(nsColor: IslandTextPalette.secondary)
     static let muted = Color(nsColor: IslandTextPalette.muted)
+    static let runningDetailInk = IslandTextPalette.detail
     static let attention = Color(nsColor: CodexActivityIslandConfirmationReminderContract.approvalColor)
     static let confirmationHighlight = attention
     static let failure = Color(nsColor: .init(srgbRed: 0.95, green: 0.43, blue: 0.42, alpha: 1))
@@ -854,9 +902,9 @@ enum IslandBoardStyle {
         switch state {
         case .awaitingConfirmation: attention
         case .error: failure
-        case .completed: Color(red: 0.36, green: 0.80, blue: 0.55)
-        case .unavailable, .disconnectedCodex, .standby: muted
-        case .thinking, .working, .compactingContext: Color(white: 0.92)
+        case .completed: Color(red: 0.34, green: 0.85, blue: 0.56)
+        case .unavailable, .disconnectedCodex, .standby: Color.white.opacity(0.50)
+        case .thinking, .working, .compactingContext: Color(white: 0.88)
         }
     }
     static func attentionColor(for tasks: [CodexMultitaskRenderTask]) -> Color {
@@ -885,12 +933,13 @@ enum IslandBoardStyle {
 }
 
 struct IslandQuotaRing: View {
+    @Environment(\.colorScheme) private var scheme
     let remainingPercent: Int?
     var body: some View {
         let fraction = CGFloat(min(100, max(0, remainingPercent ?? 0))) / 100
         let color = Color(nsColor: CodexActivityQuotaRingContract.color(for: remainingPercent))
         ZStack {
-            Circle().stroke(Color(white: 0.18), lineWidth: IslandChromeMetrics.quotaRingLineWidth)
+            Circle().stroke(scheme == .light ? Color.black.opacity(0.14) : .white.opacity(0.18), lineWidth: IslandChromeMetrics.quotaRingLineWidth)
             Circle().trim(from: 0, to: fraction)
                 .stroke(color, style: StrokeStyle(lineWidth: IslandChromeMetrics.quotaRingLineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
@@ -914,7 +963,7 @@ struct IslandUtilityActions: View {
                     else { Image(systemName: "arrow.clockwise").font(IslandChromeMetrics.iconFont) }
                 }.frame(width: IslandChromeMetrics.buttonSize, height: IslandChromeMetrics.buttonSize).contentShape(Rectangle())
             }
-            .disabled(state.isRefreshingUsage || state.onRefreshUsage == nil || (state.showsUsage && state.usageProvider == nil))
+            .disabled(state.isRefreshingUsage || state.onRefreshUsage == nil)
             .accessibilityLabel(state.isRefreshingUsage ? state.text("刷新中", "Refreshing") : state.text("刷新用量", "Refresh usage"))
             .help(state.text("刷新用量", "Refresh usage"))
             Button { state.onOpenSettings?() } label: {
@@ -925,12 +974,13 @@ struct IslandUtilityActions: View {
             .help(state.text("打开 QuotaView 设置", "Open QuotaView settings"))
         }
         .font(IslandChromeMetrics.font).foregroundStyle(ink)
-        .buttonStyle(IslandUtilityButtonStyle(clearSurface: true))
+        .buttonStyle(IslandUtilityButtonStyle())
+        .islandGlassGroup(spacing: 8)
         .fixedSize(horizontal: true, vertical: false)
     }
 }
 struct IslandUtilityButtonStyle: ButtonStyle {
-    var clearSurface = true
+    @Environment(\.islandUsesNativeGlass) private var nativeGlass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.colorScheme) private var colorScheme
@@ -941,9 +991,9 @@ struct IslandUtilityButtonStyle: ButtonStyle {
             // Explicit contrast avoids inactive nonactivating-panel label dimming.
             // The black header inherits dark; only exposed chrome inherits light.
             .foregroundStyle(colorScheme == .light ? Color.black : .white)
-            .islandGlass(Capsule(), tint: clearSurface ? .white.opacity(colorScheme == .light ? 0.22 : 0.04) : .black.opacity(0.28),
-                         clearSurface: clearSurface)
-            .brightness(configuration.isPressed ? -0.08 : hovered ? 0.05 : 0)
+            .islandGlass(Capsule(), tint: .white.opacity(colorScheme == .light ? 0.22 : 0.04),
+                         clearSurface: true, interactive: isEnabled)
+            .brightness(nativeGlass ? 0 : configuration.isPressed ? -0.08 : hovered ? 0.05 : 0)
             .opacity(isEnabled ? 1 : 0.4)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
             .onHover { hovered = isEnabled && $0 }

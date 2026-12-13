@@ -47,10 +47,12 @@ final class IslandScrollingTextHost: NSView {
     private let repeatedTextLayer = CATextLayer()
     private let richTextLayer = IslandRichTextLayer()
     private let repeatedRichTextLayer = IslandRichTextLayer()
-    private let shimmerLayer = CAGradientLayer()
-    private let shimmerMaskTrack = CALayer()
-    private let shimmerMask = CATextLayer()
-    private let repeatedShimmerMask = CATextLayer()
+    private let highlight = CALayer()
+    private let sweepMask = CAGradientLayer()
+    private static let sweepWidth: CGFloat = 85
+    private let highlightTextTrack = CALayer()
+    private let highlightText = CATextLayer()
+    private let repeatedHighlightText = CATextLayer()
     private var inlineImageLayers: [CALayer] = []
     private var repeatedInlineImageLayers: [CALayer] = []
     private var inlineImageSources: [NSImage] = []
@@ -88,10 +90,10 @@ final class IslandScrollingTextHost: NSView {
         var animate: Bool
     }
     var scrollAnimation: CAKeyframeAnimation? { textTrack.animation(forKey: Self.scrollKey) as? CAKeyframeAnimation }
-    var shimmerAnimation: CAKeyframeAnimation? { shimmerLayer.animation(forKey: Self.shimmerKey) as? CAKeyframeAnimation }
+    var shimmerAnimation: CAKeyframeAnimation? { sweepMask.animation(forKey: Self.shimmerKey) as? CAKeyframeAnimation }
     private(set) var scrollDistance: CGFloat = 0
     var textColorAlpha: CGFloat { color.alphaComponent }
-    var shimmerColorAlphas: [CGFloat] { (shimmerLayer.colors as? [CGColor] ?? []).map(\.alpha) }
+    var shimmerBandWidth: CGFloat { sweepMask.bounds.width }
     var renderedAttributedText: NSAttributedString? { textLayer.string as? NSAttributedString }
     var inlineImageFrames: [CGRect] { inlineImageLayers.map(\.frame) }
     var visibleInlineImageFrames: [CGRect] { inlineImageLayers.filter { !$0.isHidden }.map(\.frame) }
@@ -125,19 +127,30 @@ final class IslandScrollingTextHost: NSView {
         layer?.masksToBounds = true
         textLayer.isWrapped = false
         repeatedTextLayer.isWrapped = false
-        shimmerMask.isWrapped = false
-        repeatedShimmerMask.isWrapped = false
+        highlightText.isWrapped = false
+        repeatedHighlightText.isWrapped = false
         textTrack.addSublayer(textLayer)
         textTrack.addSublayer(repeatedTextLayer)
         textTrack.addSublayer(richTextLayer)
         textTrack.addSublayer(repeatedRichTextLayer)
         layer?.addSublayer(textTrack)
-        shimmerLayer.startPoint = CGPoint(x: 0, y: 0.5)
-        shimmerLayer.endPoint = CGPoint(x: 1, y: 0.5)
-        shimmerMaskTrack.addSublayer(shimmerMask)
-        shimmerMaskTrack.addSublayer(repeatedShimmerMask)
-        shimmerLayer.mask = shimmerMaskTrack
-        layer?.addSublayer(shimmerLayer)
+        sweepMask.anchorPoint = CGPoint(x: 0, y: 0.5)
+        sweepMask.startPoint = CGPoint(x: 0, y: 0.5)
+        sweepMask.endPoint = CGPoint(x: 1, y: 0.5)
+        highlightTextTrack.addSublayer(highlightText)
+        highlightTextTrack.addSublayer(repeatedHighlightText)
+        let white = NSColor.white.cgColor
+        let clear = NSColor.white.withAlphaComponent(0).cgColor
+        sweepMask.colors = [clear, white, white, clear]
+        sweepMask.locations = [0, 0.4, 0.6, 1]
+        highlightTextTrack.shadowColor = white
+        highlightTextTrack.shadowOffset = .zero
+        highlightTextTrack.shadowRadius = 1.6
+        highlightTextTrack.shadowOpacity = 0.4
+        highlight.addSublayer(highlightTextTrack)
+        highlight.mask = sweepMask
+        highlight.isHidden = true
+        layer?.addSublayer(highlight)
         setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -199,7 +212,7 @@ final class IslandScrollingTextHost: NSView {
         // Keep the clock through text changes; a real visibility/motion boundary
         // still starts a new cycle. Rebuild only its geometry when needed.
         let shimmerBeginTime = key.shimmer && previousKey?.shimmer == true
-            ? shimmerLayer.animation(forKey: Self.shimmerKey)?.beginTime : nil
+            ? sweepMask.animation(forKey: Self.shimmerKey)?.beginTime : nil
         // Status labels can change width many times during the opening pause.
         // Stable membership retains the stream's clock while values adapt to
         // new widths, so repeated updates cannot keep postponing that pause.
@@ -209,8 +222,8 @@ final class IslandScrollingTextHost: NSView {
             ? previousAnimation?.beginTime : nil
         scrollGeometry = geometry
         if !preserveScroll { textTrack.removeAnimation(forKey: Self.scrollKey) }
-        shimmerMaskTrack.removeAnimation(forKey: Self.scrollKey)
-        shimmerLayer.removeAnimation(forKey: Self.shimmerKey)
+        highlightTextTrack.removeAnimation(forKey: Self.scrollKey)
+        sweepMask.removeAnimation(forKey: Self.shimmerKey)
         scrollDistance = animate ? max(0, measured - bounds.width) : 0
         let scrolling = scrollDistance > 1
         let loopDistance = measured + 32
@@ -218,8 +231,6 @@ final class IslandScrollingTextHost: NSView {
                                width: scrolling ? measured : max(0, bounds.width), height: height)
         CATransaction.begin(); CATransaction.setDisableActions(true)
         textTrack.frame = bounds
-        // Shimmer is the sole glyph layer while active, using opaque RGB stops.
-        textTrack.isHidden = key.shimmer
         textLayer.frame = textFrame
         textLayer.string = renderedText
         textLayer.truncationMode = scrolling ? .none : .end
@@ -244,23 +255,24 @@ final class IslandScrollingTextHost: NSView {
         let richLine = rich ? makeRichLine(renderedText, width: textFrame.width, truncate: !scrolling) : nil
         richTextLayer.configure(line: richLine, baseline: baseline)
         repeatedRichTextLayer.configure(line: richLine, baseline: baseline)
-        shimmerLayer.frame = bounds
-        shimmerLayer.isHidden = !key.shimmer
-        // Opaque RGB equivalents of the dark Codex reference; no text opacity.
-        // Preserve each text role's opaque base color instead of replacing it
-        // with a dim shared gray while shimmering.
-        shimmerLayer.colors = [color.withAlphaComponent(1).cgColor, NSColor.white.cgColor,
-                               NSColor.white.cgColor, color.withAlphaComponent(1).cgColor]
-        shimmerMaskTrack.frame = bounds
-        shimmerMask.frame = textFrame
-        shimmerMask.string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.white])
-        shimmerMask.truncationMode = textLayer.truncationMode
-        shimmerMask.contentsScale = key.scale
-        repeatedShimmerMask.frame = repeatedTextLayer.frame
-        repeatedShimmerMask.string = shimmerMask.string
-        repeatedShimmerMask.truncationMode = .none
-        repeatedShimmerMask.contentsScale = key.scale
-        repeatedShimmerMask.isHidden = !scrolling
+        // The opaque text stays readable between passes. The moving mask reveals
+        // only the bright glyphs and their soft shadow inside the band.
+        highlight.isHidden = !key.shimmer
+        if key.shimmer {
+            highlight.frame = bounds
+            sweepMask.bounds = CGRect(x: 0, y: 0, width: Self.sweepWidth, height: bounds.height)
+            sweepMask.position = CGPoint(x: -Self.sweepWidth, y: bounds.midY)
+            highlightTextTrack.frame = bounds
+            highlightText.frame = textFrame
+            highlightText.string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.white])
+            highlightText.truncationMode = textLayer.truncationMode
+            highlightText.contentsScale = key.scale
+            repeatedHighlightText.frame = repeatedTextLayer.frame
+            repeatedHighlightText.string = highlightText.string
+            repeatedHighlightText.truncationMode = .none
+            repeatedHighlightText.contentsScale = key.scale
+            repeatedHighlightText.isHidden = !scrolling
+        }
         updateInlineImages(line: richLine, loopDistance: loopDistance, scale: key.scale, scrolling: scrolling,
             visualCentre: textFrame.minY + baseline + font.capHeight / 2)
         CATransaction.commit()
@@ -277,27 +289,20 @@ final class IslandScrollingTextHost: NSView {
             animation.duration = duration; animation.repeatCount = .infinity; animation.calculationMode = .linear
             animation.beginTime = preservedBeginTime ?? textTrack.convertTime(CACurrentMediaTime(), from: nil)
             textTrack.add(animation, forKey: Self.scrollKey)
-            if key.shimmer { shimmerMaskTrack.add(animation, forKey: Self.scrollKey) }
+            if key.shimmer { highlightTextTrack.add(animation, forKey: Self.scrollKey) }
         }
         if key.shimmer {
-            // Fixed half-width of the supplied Retina reference phrase (~170 pt),
-            // not half of each arbitrary label. Codex uses a 40%-60% flat crest,
-            // a 1 s / 48-step sweep, 4 s cadence and a 600 ms initial delay.
-            let band: CGFloat = 85
-            let width = max(1, bounds.width)
-            let travel = min(measured, width) + band * 1.5
-            let stops: [CGFloat] = [0, 0.4, 0.6, 1]
-            let frames = (0...48).map { frame in
-                stops.map { NSNumber(value: Double((-band + travel * CGFloat(frame) / 48 + $0 * band) / width)) }
-            }
-            let animation = CAKeyframeAnimation(keyPath: "locations")
-            shimmerLayer.locations = frames[0]
-            animation.values = frames + [frames[48]]
-            animation.keyTimes = (0...48).map { NSNumber(value: Double($0) / 48 / 4) } + [1]
-            animation.calculationMode = .discrete
-            animation.duration = 4; animation.repeatCount = .infinity
-            animation.beginTime = shimmerBeginTime ?? (shimmerLayer.convertTime(CACurrentMediaTime(), from: nil) + 0.6)
-            shimmerLayer.add(animation, forKey: Self.shimmerKey)
+            let sweepDuration = 2.4
+            let cycleDuration = 4.0
+            let end = min(measured, bounds.width)
+            let animation = CAKeyframeAnimation(keyPath: "position.x")
+            animation.values = [-Self.sweepWidth, end, end]
+            animation.keyTimes = [0, NSNumber(value: sweepDuration / cycleDuration), 1]
+            animation.calculationMode = .linear
+            animation.duration = cycleDuration
+            animation.repeatCount = .infinity
+            animation.beginTime = shimmerBeginTime ?? (sweepMask.convertTime(CACurrentMediaTime(), from: nil) + 0.6)
+            sweepMask.add(animation, forKey: Self.shimmerKey)
         }
     }
 

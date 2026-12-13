@@ -428,11 +428,16 @@ struct CodexMultitaskDisplay: Equatable {
     var weeklyRemainingPercent: Int? = nil
     var quotaResetsAt: Date? = nil
     var usageSnapshot: CurrentCodexPresentation? = nil
+    var savedCodexStatistics: CodexTokenStatistics? = nil
+    var agentTokenDays: [IslandAgentProvider: [DailyTokenActivity]] = [:]
     var agentQuotas: [IslandAgentProvider: AgentQuotaState] = [:]
     var antigravityUsage: AntigravityUsage? = nil
     var claudeUsage: IslandClaudeUsage? = nil
     var usageState: IslandUsagePresentation.State = .loading
     var usageOptions = IslandUsageOptions()
+    var usageProviders: [IslandAgentProvider] {
+        usageOptions.providers(claude: claudeUsage, antigravity: antigravityUsage, external: agentQuotas, history: agentTokenDays)
+    }
     var automaticPopupEnabled = true
     var automaticPopupDuration = AppPreferences.CodexActivityAutomaticPopupTiming.defaultDuration
     var expandedWidth = AppPreferences.IslandExpandedWidth.defaultValue
@@ -449,6 +454,26 @@ struct CodexMultitaskDisplay: Equatable {
     // Background memory work has its own lifecycle and never becomes a session row.
     var backgroundMemorySnapshots: [CodexActivitySnapshot] = []
     var language: AppPreferences.Language? = nil
+
+    /// Account data has independent readers in the notch, task header and capsule.
+    /// New display fields take the normal board update path by default.
+    func hasSameBoardContent(as other: Self, showsUsage: Bool) -> Bool {
+        var comparable = self
+        comparable.remainingPercent = other.remainingPercent
+        comparable.weeklyRemainingPercent = other.weeklyRemainingPercent
+        comparable.quotaResetsAt = other.quotaResetsAt
+        if !showsUsage {
+            comparable.savedCodexStatistics = other.savedCodexStatistics
+            comparable.usageSnapshot = other.usageSnapshot
+            comparable.agentTokenDays = other.agentTokenDays
+            comparable.agentQuotas = other.agentQuotas
+            comparable.antigravityUsage = other.antigravityUsage
+            comparable.claudeUsage = other.claudeUsage
+            comparable.usageState = other.usageState
+            comparable.usageOptions = other.usageOptions
+        }
+        return comparable == other
+    }
 }
 
 @MainActor

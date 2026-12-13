@@ -259,6 +259,168 @@ final class CodexFirstConnectionTests: XCTestCase {
         await store.stop()
     }
 
+    func testDiscoveryRetainsTieOrderAcrossRefreshRemovalAndReset() throws {
+        let root = try fixtureRoot()
+        let manager = FileManager.default
+        defer { try? manager.removeItem(at: root) }
+        let folder = root.appendingPathComponent("sessions", isDirectory: true)
+        let discovery = CodexLocalRolloutDiscovery(codexHomeURL: root, maximumCandidateCount: 2, fileManager: manager)
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        for name in ["c", "b", "a"] {
+            let file = try writeRollout(root, id: name, lines: [])
+            try manager.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        }
+        func ids(_ changed: Set<URL> = []) -> [String] {
+            discovery.recentCandidates(changedDirectories: changed, days: [], scanHistory: false).map(\.threadID)
+        }
+        XCTAssertEqual(ids([folder]), ["a", "b"])
+        let newer = try writeRollout(root, id: "new", lines: [])
+        try manager.setAttributes([.modificationDate: date.addingTimeInterval(1)], ofItemAtPath: newer.path)
+        XCTAssertEqual(ids([folder]), ["new", "a"])
+        XCTAssertEqual(ids(), ["new", "a"])
+        try manager.removeItem(at: newer)
+        try manager.removeItem(at: folder.appendingPathComponent("a.jsonl"))
+        XCTAssertEqual(ids([folder]), ["b", "c"])
+        discovery.reset()
+        XCTAssertEqual(ids(), [])
+        XCTAssertEqual(ids([folder]), ["b", "c"])
+    }
+
+    func testDiscoveryPromotesAChangedFileBeyondPreviousHistoryLimit() throws {
+        let root = try fixtureRoot()
+        let manager = FileManager.default
+        defer { try? manager.removeItem(at: root) }
+        let folder = root.appendingPathComponent("sessions", isDirectory: true)
+        let discovery = CodexLocalRolloutDiscovery(codexHomeURL: root, maximumCandidateCount: 1, fileManager: manager)
+        let origin = Date(timeIntervalSince1970: 1_800_000_000)
+        for index in 0...1024 {
+            let file = try writeRollout(root, id: "rank-\(index)", lines: [])
+            try manager.setAttributes([.modificationDate: origin.addingTimeInterval(Double(index))], ofItemAtPath: file.path)
+        }
+        func first() -> String? {
+            discovery.recentCandidates(changedDirectories: [folder], days: [], scanHistory: false).first?.threadID
+        }
+        XCTAssertEqual(first(), "rank-1024")
+        let oldest = folder.appendingPathComponent("rank-0.jsonl")
+        try manager.setAttributes([.modificationDate: origin.addingTimeInterval(2000)], ofItemAtPath: oldest.path)
+        XCTAssertEqual(first(), "rank-0")
+        try manager.removeItem(at: oldest)
+        XCTAssertEqual(first(), "rank-1024")
+    }
+
+    func testHistoryResumesWithLiveDatesAfterWritesBetweenPages() throws {
+        let root = try fixtureRoot()
+        let manager = FileManager.default
+        defer { try? manager.removeItem(at: root) }
+        let discovery = CodexLocalRolloutDiscovery(codexHomeURL: root, maximumCandidateCount: 750, fileManager: manager)
+        let files = try (0..<750).map { try writeRollout(root, id: "history-\($0)", lines: []) }
+        let first = discovery.recentCandidates(days: [])
+        XCTAssertFalse(first.isEmpty)
+        XCTAssertLessThan(first.count, files.count)
+
+        // Reverse the relative dates of every entry, including unread names in
+        // the cursor's last attribute page, and remove an existing file.
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        for (index, file) in files.dropLast().enumerated() {
+            try manager.setAttributes([.modificationDate: start.addingTimeInterval(-Double(index))], ofItemAtPath: file.path)
+        }
+        try manager.removeItem(at: files[749])
+        let next = discovery.recentCandidates(days: []).map(\.threadID)
+        XCTAssertEqual(next, (0..<749).map { "history-\($0)" })
+    }
+
+    func testChangedDirectoryPreservesSubsecondOrderAndSkipsNonRolloutEntries() throws {
+        let root = try fixtureRoot()
+        let manager = FileManager.default
+        defer { try? manager.removeItem(at: root) }
+        let folder = root.appendingPathComponent("sessions", isDirectory: true)
+        let first = try writeRollout(root, id: "a", lines: [])
+        let second = try writeRollout(root, id: "会话", lines: [])
+        _ = try writeRollout(root, id: ".hidden", lines: [])
+        try manager.createDirectory(at: folder.appendingPathComponent("folder.jsonl"), withIntermediateDirectories: false)
+        try manager.createSymbolicLink(at: folder.appendingPathComponent("alias.jsonl"), withDestinationURL: first)
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        try manager.setAttributes([.modificationDate: date.addingTimeInterval(0.125)], ofItemAtPath: first.path)
+        try manager.setAttributes([.modificationDate: date.addingTimeInterval(0.875)], ofItemAtPath: second.path)
+
+        let discovery = CodexLocalRolloutDiscovery(codexHomeURL: root, maximumCandidateCount: 24, fileManager: manager)
+        func scan() -> [String] {
+            discovery.recentCandidates(changedDirectories: [folder], days: [], scanHistory: false).map(\.threadID)
+        }
+        XCTAssertEqual(scan(), ["会话", "a"])
+        try manager.removeItem(at: second)
+        XCTAssertEqual(scan(), ["a"])
+        XCTAssertTrue(discovery.partialHeaders.isEmpty)
+        XCTAssertFalse(discovery.readFailed)
+    }
+
+    func testDiscoveryReranksExistingFilesAndDropsMovedDirectory() throws {
+        let root = try fixtureRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = FileManager.default
+        let first = try writeRollout(root, id: "first", lines: [])
+        let second = try writeRollout(root, id: "second", lines: [])
+        let nested = root.appendingPathComponent("sessions/nested", isDirectory: true)
+        try manager.createDirectory(at: nested, withIntermediateDirectories: true)
+        let moved = nested.appendingPathComponent("second.jsonl")
+        try manager.moveItem(at: second, to: moved)
+        try manager.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)], ofItemAtPath: first.path)
+        let discovery = CodexLocalRolloutDiscovery(codexHomeURL: root, maximumCandidateCount: 1, fileManager: manager)
+        XCTAssertEqual(discovery.recentCandidates().map(\.threadID), ["second"])
+        try manager.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 60)], ofItemAtPath: first.path)
+        XCTAssertEqual(discovery.recentCandidates().map(\.threadID), ["first"])
+        try manager.removeItem(at: first)
+        let outside = root.appendingPathComponent("archived", isDirectory: true)
+        try manager.moveItem(at: nested, to: outside)
+        try manager.createSymbolicLink(at: nested, withDestinationURL: outside)
+        let linkedFile = root.appendingPathComponent("sessions/leaf.jsonl")
+        try manager.createSymbolicLink(at: linkedFile, withDestinationURL: outside.appendingPathComponent("second.jsonl"))
+        XCTAssertTrue(discovery.recentCandidates(changedDirectories: [nested, first.deletingLastPathComponent()], scanHistory: false).isEmpty)
+        XCTAssertTrue(discovery.recentCandidates().isEmpty)
+        XCTAssertNil(CodexLocalRolloutDiscovery.rolloutStamp(moved, sessionsURL: root.appendingPathComponent("sessions")))
+    }
+
+    func testDiscoveryMatchesDatabaseExclusionsThroughAnAlternateHomePath() throws {
+        let root = try fixtureRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let alias = root.appendingPathComponent("alternate-home", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: root)
+        let hidden = try writeRollout(root, id: "review", lines: [])
+        let visible = try writeRollout(root, id: "visible #1", lines: [])
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(root.appendingPathComponent("state_5.sqlite").path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        let path = hidden.path.replacingOccurrences(of: "'", with: "''")
+        XCTAssertEqual(sqlite3_exec(db, """
+            CREATE TABLE threads(id TEXT, rollout_path TEXT, cwd TEXT, thread_source TEXT, archived INTEGER, updated_at_ms INTEGER);
+            INSERT INTO threads VALUES('review','\(path)',NULL,'guardian_review',0,1);
+            """, nil, nil, nil), SQLITE_OK)
+        let discovery = CodexLocalRolloutDiscovery(codexHomeURL: alias, maximumCandidateCount: 4, fileManager: .default)
+        let day = alias.appendingPathComponent("sessions", isDirectory: true)
+        for candidates in [discovery.recentCandidates(days: []),
+                           discovery.recentCandidates(changedDirectories: [day], days: [], scanHistory: false)] {
+            XCTAssertEqual(candidates.map(\.threadID), ["visible #1"])
+            XCTAssertEqual(candidates.first?.fileURL.lastPathComponent, visible.lastPathComponent)
+        }
+    }
+
+    func testHistorySkipsHiddenTreesAndPackagesAndFindsAUnicodeFilename() throws {
+        let root = try fixtureRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = FileManager.default
+        let sessions = root.appendingPathComponent("sessions", isDirectory: true)
+        for name in [".hidden", "Hidden.app", "历史 #1"] {
+            let folder = sessions.appendingPathComponent(name, isDirectory: true)
+            try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = try writeRollout(root, id: name, lines: [])
+            try manager.moveItem(at: file, to: folder.appendingPathComponent("会话 %.jsonl"))
+        }
+        let discovery = CodexLocalRolloutDiscovery(codexHomeURL: root, maximumCandidateCount: 4, fileManager: manager)
+        XCTAssertEqual(discovery.recentCandidates(days: []).map(\.threadID), ["历史 #1"])
+        discovery.recheck()
+        XCTAssertEqual(discovery.recentCandidates(days: []).map(\.threadID), ["历史 #1"])
+    }
+
     func testArchivedRolloutDoesNotPoisonDirectoryHealthOrRecheck() throws {
         let root = try fixtureRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -580,6 +742,145 @@ final class CodexFirstConnectionTests: XCTestCase {
         let candidates = discovery.recentCandidates()
         XCTAssertFalse(candidates.contains { $0.sessionHash == CodexActivityPrivacy.hashIdentifier("internal") },
             "Directory merging must keep internal exclusions beyond the first candidate page")
+        let newFile = try writeRollout(root, id: "new-visible", lines: [])
+        let updated = discovery.recentCandidates(changedDirectories: [newFile.deletingLastPathComponent()], scanHistory: false)
+        XCTAssertTrue(updated.contains { $0.threadID == "new-visible" })
+        XCTAssertFalse(updated.contains { $0.threadID == "internal" })
+    }
+
+    func testRolloutStampFollowsTheSelectedPathForHardLinksAndAliases() throws {
+        let manager = FileManager.default
+        let root = try fixtureRoot()
+        defer { try? manager.removeItem(at: root) }
+        let sessions = root.appendingPathComponent("sessions", isDirectory: true)
+        let file = try writeRollout(root, id: "路径", lines: [])
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        try manager.createDirectory(at: outside, withIntermediateDirectories: true)
+        let externalFile = outside.appendingPathComponent(file.lastPathComponent)
+        try manager.linkItem(at: file, to: externalFile)
+        let alias = root.appendingPathComponent("alias")
+        try manager.createSymbolicLink(at: alias, withDestinationURL: sessions)
+        func stamp(_ file: URL) -> LocalLogFileStamp? {
+            CodexLocalRolloutDiscovery.rolloutStamp(file, sessionsURL: sessions)
+        }
+        XCTAssertNotNil(stamp(file))
+        XCTAssertNil(stamp(externalFile))
+        XCTAssertEqual(stamp(alias.appendingPathComponent(file.lastPathComponent)), stamp(file))
+        try manager.removeItem(at: alias)
+        try manager.createSymbolicLink(at: alias, withDestinationURL: outside)
+        XCTAssertNil(stamp(alias.appendingPathComponent(file.lastPathComponent)))
+        let leaf = sessions.appendingPathComponent("leaf.jsonl")
+        try manager.createSymbolicLink(at: leaf, withDestinationURL: externalFile)
+        XCTAssertNil(stamp(leaf))
+    }
+
+    func testThreadIndexRechecksRolloutsAndReadsOnlyCommittedChanges() throws {
+        for journal in ["WAL", "DELETE"] {
+            let root = try fixtureRoot()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let dbURL = root.appendingPathComponent("state_5.sqlite")
+            var db: OpaquePointer?
+            XCTAssertEqual(sqlite3_open(dbURL.path, &db), SQLITE_OK)
+            defer { sqlite3_close(db) }
+            func sql(_ query: String) {
+                XCTAssertEqual(sqlite3_exec(db, query, nil, nil, nil), SQLITE_OK)
+            }
+            sql("PRAGMA journal_mode=\(journal)")
+            sql("CREATE TABLE threads(id TEXT, rollout_path TEXT, cwd TEXT, thread_source TEXT, archived INTEGER, updated_at_ms INTEGER, title TEXT)")
+            for (priority, id) in ["third", "second", "first"].enumerated() {
+                let path = root.appendingPathComponent("sessions/\(id).jsonl").path.replacingOccurrences(of: "'", with: "''")
+                sql("INSERT INTO threads VALUES('\(id)','\(path)',NULL,'user',0,\(priority),'old title')")
+            }
+            let second = try writeRollout(root, id: "second", lines: [])
+            _ = try writeRollout(root, id: "third", lines: [])
+            let discovery = CodexLocalRolloutDiscovery(codexHomeURL: root, maximumCandidateCount: 1, fileManager: .default)
+            func current() -> CodexLocalRolloutDiscovery.Candidate? {
+                discovery.recentCandidates(days: [], scanHistory: false).first
+            }
+            XCTAssertEqual(current()?.threadID, "second")
+            let first = try writeRollout(root, id: "first", lines: [])
+            XCTAssertEqual(current()?.threadID, "first")
+            try FileManager.default.removeItem(at: first)
+            try FileManager.default.removeItem(at: second)
+            XCTAssertEqual(current()?.threadID, "third")
+            sql("BEGIN; UPDATE threads SET title='new title' WHERE id='third'")
+            XCTAssertEqual(current()?.threadMetadata?.title, "old title")
+            sql("COMMIT")
+            XCTAssertEqual(current()?.threadMetadata?.title, "new title")
+            sql("UPDATE threads SET thread_source='guardian_review' WHERE id='third'")
+            XCTAssertNil(current())
+        }
+    }
+
+    func testOnlyPreviouslyObservedInternalFilesNeedIdentityProof() throws {
+        let root = try fixtureRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let discovery = CodexLocalRolloutDiscovery(codexHomeURL: root, maximumCandidateCount: 1, fileManager: .default)
+        let file = try writeRollout(root, id: "live", lines: [])
+        let previous = try XCTUnwrap(discovery.recentCandidates().first)
+        let newer = try writeRollout(root, id: "newer", lines: [])
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(root.appendingPathComponent("state_5.sqlite").path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        let livePath = file.path.replacingOccurrences(of: "'", with: "''")
+        let newerPath = newer.path.replacingOccurrences(of: "'", with: "''")
+        XCTAssertEqual(sqlite3_exec(db, """
+            CREATE TABLE threads(id TEXT,rollout_path TEXT,cwd TEXT,thread_source TEXT,archived INTEGER,updated_at_ms INTEGER);
+            INSERT INTO threads VALUES('newer','\(newerPath)',NULL,'user',0,2);
+            INSERT INTO threads VALUES('live','\(livePath)',NULL,'guardian_review',0,1);
+            """, nil, nil, nil), SQLITE_OK)
+        try append(startRecord("late", timestamp: timestamp()), to: file)
+        let reads = discovery.metadataReadCount
+        XCTAssertEqual(discovery.recentCandidates().map(\.threadID), ["newer"])
+        XCTAssertEqual(discovery.metadataReadCount, reads + 1, "The new visible file is the only header needed")
+        XCTAssertTrue(discovery.excludedIdentities.isEmpty)
+        XCTAssertEqual(discovery.recentCandidates(observedFiles: [previous.fileURL]).map(\.threadID), ["newer"])
+        XCTAssertEqual(discovery.excludedIdentities[previous.fileURL]?.sessionHash, previous.sessionHash)
+        XCTAssertEqual(discovery.metadataReadCount, reads + 2)
+        XCTAssertEqual(sqlite3_exec(db, "UPDATE threads SET id='different' WHERE id='live'", nil, nil, nil), SQLITE_OK)
+        _ = discovery.recentCandidates(observedFiles: [previous.fileURL])
+        XCTAssertNil(discovery.excludedIdentities[previous.fileURL], "A reused path alone cannot retract a task")
+    }
+
+    func testInternalExclusionsFollowParentAliasesAndKeepOtherFilesWithTheSameName() throws {
+        let root = try fixtureRoot()
+        let manager = FileManager.default
+        defer { try? manager.removeItem(at: root) }
+        let sessions = root.appendingPathComponent("sessions", isDirectory: true)
+        let first = sessions.appendingPathComponent("first", isDirectory: true)
+        let second = sessions.appendingPathComponent("second", isDirectory: true)
+        for folder in [first, second] {
+            try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        for (id, folder) in [("one", first), ("two", second)] {
+            let source = try writeRollout(root, id: id, lines: [])
+            try manager.moveItem(at: source, to: folder.appendingPathComponent("Case.jsonl"))
+        }
+        let unicode = try writeRollout(root, id: "unicode", lines: [])
+        try manager.moveItem(at: unicode, to: first.appendingPathComponent("Kilo.jsonl"))
+        let alias = root.appendingPathComponent("alias")
+        try manager.createSymbolicLink(at: alias, withDestinationURL: first)
+        let leafLink = first.appendingPathComponent("leaf.jsonl")
+        try manager.createSymbolicLink(at: leafLink, withDestinationURL: second.appendingPathComponent("Case.jsonl"))
+        let discovery = CodexLocalRolloutDiscovery(codexHomeURL: root, maximumCandidateCount: 8, fileManager: manager)
+        let observed = Set(discovery.recentCandidates(days: []).map(\.fileURL))
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(root.appendingPathComponent("state_5.sqlite").path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        XCTAssertEqual(sqlite3_exec(db, """
+            CREATE TABLE threads(id TEXT, rollout_path TEXT, cwd TEXT, thread_source TEXT, archived INTEGER, updated_at_ms INTEGER)
+            """, nil, nil, nil), SQLITE_OK)
+        for (id, alternate, original) in [("one", "case.jsonl", "Case.jsonl"), ("unicode", "Kilo.jsonl", "Kilo.jsonl"), ("two", "leaf.jsonl", "leaf.jsonl")] {
+            let spelling = manager.fileExists(atPath: alias.appendingPathComponent(alternate).path) ? alternate : original
+            let path = alias.appendingPathComponent(spelling).path.replacingOccurrences(of: "'", with: "''")
+            XCTAssertEqual(sqlite3_exec(db, "INSERT INTO threads VALUES('\(id)','\(path)',NULL,'guardian_review',0,1)", nil, nil, nil), SQLITE_OK)
+        }
+        XCTAssertEqual(discovery.recentCandidates(days: [], observedFiles: observed).map(\.threadID), ["two"])
+        XCTAssertEqual(Set(discovery.excludedIdentities.values.map(\.threadID)), ["one", "unicode"])
+        try manager.removeItem(at: alias)
+        try manager.createSymbolicLink(at: alias, withDestinationURL: second)
+        XCTAssertEqual(Set(discovery.recentCandidates(days: [], observedFiles: observed).map(\.threadID)), ["one", "unicode"])
+        XCTAssertTrue(discovery.excludedIdentities.isEmpty, "Changing an alias cannot retract a different identity")
     }
 
     func testAuditAtomicReplacementCannotReuseThePreviousTurnDecoder() async throws {

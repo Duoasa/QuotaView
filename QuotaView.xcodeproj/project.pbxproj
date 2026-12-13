@@ -104,7 +104,7 @@
 		B07500000000000000000031 /* IslandMarkdownResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = F07500000000000000000031 /* IslandMarkdownResult.swift */; };
 		B0730000000000000000000A /* IslandTaskScrolling.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0730000000000000000000A /* IslandTaskScrolling.swift */; };
 		B0730000000000000000000B /* CodexLocalPublicContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0730000000000000000000B /* CodexLocalPublicContent.swift */; };
-		B0730000000000000000000C /* CodexProviderIcon.png in Resources */ = {isa = PBXBuildFile; fileRef = F0730000000000000000000C /* CodexProviderIcon.png */; };
+		B0730000000000000000000C /* CodexProviderIcon256.png in Resources */ = {isa = PBXBuildFile; fileRef = F0730000000000000000000C /* CodexProviderIcon256.png */; };
 		B09102000000000000000001 /* QuotaViewAppIcon.png in Resources */ = {isa = PBXBuildFile; fileRef = F09102000000000000000001 /* QuotaViewAppIcon.png */; };
 		B07400000000000000000001 /* CodexAgentAvatars in Resources */ = {isa = PBXBuildFile; fileRef = F07400000000000000000001 /* CodexAgentAvatars */; };
 		B07500000000000000000001 /* QuotaViewFeedbackQQ.jpg in Resources */ = {isa = PBXBuildFile; fileRef = F07500000000000000000001 /* QuotaViewFeedbackQQ.jpg */; };
@@ -115,12 +115,15 @@
 		F8CFDE9DBF8AB09BDC1C0436 /* ClaudeCodeSupportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D82FCD3B84F496710A7CD589 /* ClaudeCodeSupportTests.swift */; };
 		8465EE7F8E52F8799C024713 /* ClaudeCodeUsage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0A2A3B4D5BF182FDB3B4A6 /* ClaudeCodeUsage.swift */; };
 		8389AE5F5B3CC1FAD5B1167D /* ClaudeCodeTranscript.swift in Sources */ = {isa = PBXBuildFile; fileRef = C583BA1490B044ED1DF07864 /* ClaudeCodeTranscript.swift */; };
+		BB48D78099D943ADAD56B016 /* LocalLogReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = E17F3A9901924E609B84C13A /* LocalLogReader.swift */; };
 		916489B01D97822C2A04FCF0 /* ClaudeCodePricing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40AB7B873382334984E07BD2 /* ClaudeCodePricing.swift */; };
+		1177ECF001234567984E7702 /* TokenHistoryPricing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1177ECF001234567984E7701 /* TokenHistoryPricing.swift */; };
 		A7CFAFDF0D4A7FAC16D5FD3A /* NativeAgentInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDEEA9DA1218C93A18C0309C /* NativeAgentInstaller.swift */; };
 		8CC1FE7DA176DCABD3EEA6AF /* NativeAgentDSHPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 545DA089A9305D7423476545 /* NativeAgentDSHPlugin.swift */; };
 		D58A00100000000000000001 /* DSHApproval.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58A00100000000000000002 /* DSHApproval.swift */; };
 		10AF17967D6FFCBC3878A583 /* NativeAgentRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC444F5D7CD70F5E03B5E18E /* NativeAgentRuntime.swift */; };
 		F124AA046A000A1231449201 /* AntigravityHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F124AA046A000A1231449202 /* AntigravityHistory.swift */; };
+		F124FF008800004422335001 /* AgentTokenHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F124FF008800004422335002 /* AgentTokenHistory.swift */; };
 		F125BB046A000A1231459401 /* CodexDesktopQuestionInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = F125BB046A000A1231459402 /* CodexDesktopQuestionInput.swift */; };
 		F124AA046A000A1231449301 /* AntigravityDesktopApproval.swift in Sources */ = {isa = PBXBuildFile; fileRef = F124AA046A000A1231449302 /* AntigravityDesktopApproval.swift */; };
 		A047AE046A000A1231449201 /* AgentQuota.swift in Sources */ = {isa = PBXBuildFile; fileRef = A047AE046A000A1231449202 /* AgentQuota.swift */; };
@@ -134,8 +137,10 @@
 		F7A949BC4A7A431AAB0CB333 /* OpenCodeInteractionAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C02DEB7A5194B7B9F0C7A63 /* OpenCodeInteractionAdapter.swift */; };
 		42AB862663C04DE29160BCF6 /* NativeAgentHookNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 477DA501CB2502379A625F95 /* NativeAgentHookNormalizer.swift */; };
 		AD26CA070000009701000003 /* ClaudeConversationHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD26CA070000009701000005 /* ClaudeConversationHost.swift */; };
+		CC260C040000008300000003 /* ClaudeQuestionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC260C040000008300000005 /* ClaudeQuestionPolicy.swift */; };
 		5C56C929A6ED683B94977A0D /* NativeAgentHookNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 477DA501CB2502379A625F95 /* NativeAgentHookNormalizer.swift */; };
 		AD26CA070000009701000004 /* ClaudeConversationHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD26CA070000009701000005 /* ClaudeConversationHost.swift */; };
+		CC260C040000008300000004 /* ClaudeQuestionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC260C040000008300000005 /* ClaudeQuestionPolicy.swift */; };
 		B08730000000000000000001 /* ProviderIconNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = F08730000000000000000001 /* ProviderIconNotices.txt */; };
 		B1D500000000000000000027 /* YamsNotices.txt in Resources */ = {isa = PBXBuildFile; fileRef = F1D500000000000000000027 /* YamsNotices.txt */; };
 		2B2D77B0C4F6522288DEC1CD /* CodexActivityIslandController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20746FCD6F868CF85CF6579 /* CodexActivityIslandController.swift */; };
@@ -164,6 +169,8 @@
 		820E9587D69483973B6C6315 /* SettingsUsagePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8D96D1D4B44878286584899 /* SettingsUsagePage.swift */; };
 		91294080B9D5FE3DD08B3F79 /* AntigravityAgentAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A689526F764D8B1E52776E9D /* AntigravityAgentAdapter.swift */; };
 		0600810272C1C5F41C8BD3F0 /* DevinAgentAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3D5E18ABEE96C509980E3D /* DevinAgentAdapter.swift */; };
+		9C1E06FB92BE529DA2D7110D /* DesktopTaskReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5161C405A5005A50A323C5DE /* DesktopTaskReader.swift */; };
+		DE078AA73C8250C2A964975C /* DesktopTaskRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CF0BCDBAFB856968148CCF9 /* DesktopTaskRuntime.swift */; };
 		7B4BFDF4CF0D27B8E88C8DB6 /* GenericHookAgentAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = F289CE4569AAC0575D76630B /* GenericHookAgentAdapter.swift */; };
 		7A297A76C6AF914442BCE2E9 /* NativeAgentHookContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5235ADF6FDC4F26FADB8E164 /* NativeAgentHookContext.swift */; };
 		F1E02C411FB38412924200F2 /* ActivityTitleCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13BC5105B46635E51D4C5459 /* ActivityTitleCache.swift */; };
@@ -337,7 +344,7 @@
 		F07500000000000000000031 /* IslandMarkdownResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandMarkdownResult.swift; sourceTree = "<group>"; };
 		F0730000000000000000000A /* IslandTaskScrolling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IslandTaskScrolling.swift; sourceTree = "<group>"; };
 		F0730000000000000000000B /* CodexLocalPublicContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexLocalPublicContent.swift; sourceTree = "<group>"; };
-		F0730000000000000000000C /* CodexProviderIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Resources/CodexProviderIcon.png; sourceTree = "<group>"; };
+		F0730000000000000000000C /* CodexProviderIcon256.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Resources/CodexProviderIcon256.png; sourceTree = "<group>"; };
 		F09102000000000000000001 /* QuotaViewAppIcon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Resources/QuotaViewAppIcon.png; sourceTree = "<group>"; };
 		F07400000000000000000001 /* CodexAgentAvatars */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Resources/CodexAgentAvatars; sourceTree = "<group>"; };
 		F07500000000000000000001 /* QuotaViewFeedbackQQ.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = Resources/QuotaViewFeedbackQQ.jpg; sourceTree = "<group>"; };
@@ -348,12 +355,15 @@
 		D82FCD3B84F496710A7CD589 /* ClaudeCodeSupportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeCodeSupportTests.swift; sourceTree = "<group>"; };
 		7C0A2A3B4D5BF182FDB3B4A6 /* ClaudeCodeUsage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeCodeUsage.swift; sourceTree = "<group>"; };
 		C583BA1490B044ED1DF07864 /* ClaudeCodeTranscript.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeCodeTranscript.swift; sourceTree = "<group>"; };
+		E17F3A9901924E609B84C13A /* LocalLogReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalLogReader.swift; sourceTree = "<group>"; };
 		40AB7B873382334984E07BD2 /* ClaudeCodePricing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeCodePricing.swift; sourceTree = "<group>"; };
+		1177ECF001234567984E7701 /* TokenHistoryPricing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenHistoryPricing.swift; sourceTree = "<group>"; };
 		EDEEA9DA1218C93A18C0309C /* NativeAgentInstaller.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAgentInstaller.swift; sourceTree = "<group>"; };
 		545DA089A9305D7423476545 /* NativeAgentDSHPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAgentDSHPlugin.swift; sourceTree = "<group>"; };
 		D58A00100000000000000002 /* DSHApproval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DSHApproval.swift; sourceTree = "<group>"; };
 		CC444F5D7CD70F5E03B5E18E /* NativeAgentRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAgentRuntime.swift; sourceTree = "<group>"; };
 		F124AA046A000A1231449202 /* AntigravityHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityHistory.swift; sourceTree = "<group>"; };
+		F124FF008800004422335002 /* AgentTokenHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentTokenHistory.swift; sourceTree = "<group>"; };
 		F125BB046A000A1231459402 /* CodexDesktopQuestionInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexDesktopQuestionInput.swift; sourceTree = "<group>"; };
 		F124AA046A000A1231449302 /* AntigravityDesktopApproval.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityDesktopApproval.swift; sourceTree = "<group>"; };
 		A047AE046A000A1231449202 /* AgentQuota.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentQuota.swift; sourceTree = "<group>"; };
@@ -367,6 +377,7 @@
 		1C02DEB7A5194B7B9F0C7A63 /* OpenCodeInteractionAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenCodeInteractionAdapter.swift; sourceTree = "<group>"; };
 		477DA501CB2502379A625F95 /* NativeAgentHookNormalizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAgentHookNormalizer.swift; sourceTree = "<group>"; };
 		AD26CA070000009701000005 /* ClaudeConversationHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeConversationHost.swift; sourceTree = "<group>"; };
+		CC260C040000008300000005 /* ClaudeQuestionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeQuestionPolicy.swift; sourceTree = "<group>"; };
 		F08730000000000000000001 /* ProviderIconNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Resources/ProviderIconNotices.txt; sourceTree = "<group>"; };
 		F1D500000000000000000027 /* YamsNotices.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Resources/YamsNotices.txt; sourceTree = "<group>"; };
 		C20746FCD6F868CF85CF6579 /* CodexActivityIslandController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodexActivityIslandController.swift; sourceTree = "<group>"; };
@@ -395,6 +406,8 @@
 		C8D96D1D4B44878286584899 /* SettingsUsagePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsUsagePage.swift; sourceTree = "<group>"; };
 		A689526F764D8B1E52776E9D /* AntigravityAgentAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AntigravityAgentAdapter.swift; sourceTree = "<group>"; };
 		AF3D5E18ABEE96C509980E3D /* DevinAgentAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevinAgentAdapter.swift; sourceTree = "<group>"; };
+		5161C405A5005A50A323C5DE /* DesktopTaskReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopTaskReader.swift; sourceTree = "<group>"; };
+		9CF0BCDBAFB856968148CCF9 /* DesktopTaskRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesktopTaskRuntime.swift; sourceTree = "<group>"; };
 		F289CE4569AAC0575D76630B /* GenericHookAgentAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenericHookAgentAdapter.swift; sourceTree = "<group>"; };
 		5235ADF6FDC4F26FADB8E164 /* NativeAgentHookContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAgentHookContext.swift; sourceTree = "<group>"; };
 		13BC5105B46635E51D4C5459 /* ActivityTitleCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityTitleCache.swift; sourceTree = "<group>"; };
@@ -479,7 +492,7 @@
 				99C2888B0A73506A566EE574 /* Island */,
 				231718817A81C09365BF7310 /* Runtimes */,
 				F2ED5FFFD54EFEACC75D5CA4 /* Settings */,
-				F0730000000000000000000C /* CodexProviderIcon.png */,
+				F0730000000000000000000C /* CodexProviderIcon256.png */,
 				F09102000000000000000001 /* QuotaViewAppIcon.png */,
 				F07400000000000000000001 /* CodexAgentAvatars */,
 				F07500000000000000000001 /* QuotaViewFeedbackQQ.jpg */,
@@ -498,7 +511,9 @@
 			children = (
 				7C0A2A3B4D5BF182FDB3B4A6 /* ClaudeCodeUsage.swift */,
 				C583BA1490B044ED1DF07864 /* ClaudeCodeTranscript.swift */,
+				E17F3A9901924E609B84C13A /* LocalLogReader.swift */,
 				40AB7B873382334984E07BD2 /* ClaudeCodePricing.swift */,
+				1177ECF001234567984E7701 /* TokenHistoryPricing.swift */,
 				F0730000000000000000000B /* CodexLocalPublicContent.swift */,
 				F10000000000000000000037 /* CodexLocalRolloutActivityClient.swift */,
 				F48800000000000000000011 /* CodexLocalRolloutDiscovery.swift */,
@@ -559,6 +574,7 @@
 				F10000000000000000000034 /* PlanProgressParser.swift */,
 				477DA501CB2502379A625F95 /* NativeAgentHookNormalizer.swift */,
 				AD26CA070000009701000005 /* ClaudeConversationHost.swift */,
+				CC260C040000008300000005 /* ClaudeQuestionPolicy.swift */,
 				D391B1200000000000000003 /* DevinSessionUsage.swift */,
 			);
 			path = QuotaViewActivityHookSupport;
@@ -692,6 +708,7 @@
 				5235ADF6FDC4F26FADB8E164 /* NativeAgentHookContext.swift */,
 				F21D2FA65CA79030BB6B1662 /* Adapters */,
 				F124AA046A000A1231449202 /* AntigravityHistory.swift */,
+				F124FF008800004422335002 /* AgentTokenHistory.swift */,
 				56247C0A64DE2AF5F0377DCF /* ClaudeCodeBridge.swift */,
 				246B3B9B8E904093E43E6CC3 /* ClaudeCodeInstaller.swift */,
 				CD642417FEC058836A0BC3CD /* ClaudeCodeRuntime.swift */,
@@ -781,6 +798,8 @@
 			children = (
 				A689526F764D8B1E52776E9D /* AntigravityAgentAdapter.swift */,
 				AF3D5E18ABEE96C509980E3D /* DevinAgentAdapter.swift */,
+				5161C405A5005A50A323C5DE /* DesktopTaskReader.swift */,
+				9CF0BCDBAFB856968148CCF9 /* DesktopTaskRuntime.swift */,
 				F289CE4569AAC0575D76630B /* GenericHookAgentAdapter.swift */,
 				7FA53CE1CEAB4D44AC6CD807 /* DSHInteractionAdapter.swift */,
 				1C02DEB7A5194B7B9F0C7A63 /* OpenCodeInteractionAdapter.swift */,
@@ -963,7 +982,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1B8334E7B215F8E2A9879CDF /* CodexActivityStateSmokeShader.txt in Resources */,
-				B0730000000000000000000C /* CodexProviderIcon.png in Resources */,
+				B0730000000000000000000C /* CodexProviderIcon256.png in Resources */,
 				B09102000000000000000001 /* QuotaViewAppIcon.png in Resources */,
 				B07400000000000000000001 /* CodexAgentAvatars in Resources */,
 				B07500000000000000000001 /* QuotaViewFeedbackQQ.jpg in Resources */,
@@ -1022,6 +1041,8 @@
 				DC4A6ECD425ACADDF291C617 /* SubagentActivityTracker.swift in Sources */,
 				91294080B9D5FE3DD08B3F79 /* AntigravityAgentAdapter.swift in Sources */,
 				0600810272C1C5F41C8BD3F0 /* DevinAgentAdapter.swift in Sources */,
+				9C1E06FB92BE529DA2D7110D /* DesktopTaskReader.swift in Sources */,
+				DE078AA73C8250C2A964975C /* DesktopTaskRuntime.swift in Sources */,
 				7B4BFDF4CF0D27B8E88C8DB6 /* GenericHookAgentAdapter.swift in Sources */,
 				7A297A76C6AF914442BCE2E9 /* NativeAgentHookContext.swift in Sources */,
 				2B2D77B0C4F6522288DEC1CD /* CodexActivityIslandController.swift in Sources */,
@@ -1056,6 +1077,7 @@
 				097A0B95FDBE28D1E79D3247 /* AgentIntegrationSettings.swift in Sources */,
 				10AF17967D6FFCBC3878A583 /* NativeAgentRuntime.swift in Sources */,
 				F124AA046A000A1231449201 /* AntigravityHistory.swift in Sources */,
+				F124FF008800004422335001 /* AgentTokenHistory.swift in Sources */,
 				F125BB046A000A1231459401 /* CodexDesktopQuestionInput.swift in Sources */,
 				F124AA046A000A1231449301 /* AntigravityDesktopApproval.swift in Sources */,
 				A047AE046A000A1231449201 /* AgentQuota.swift in Sources */,
@@ -1064,6 +1086,7 @@
 				C047AE046A000A1231449201 /* NativeQuotaResponse.swift in Sources */,
 				42AB862663C04DE29160BCF6 /* NativeAgentHookNormalizer.swift in Sources */,
 				AD26CA070000009701000003 /* ClaudeConversationHost.swift in Sources */,
+				CC260C040000008300000003 /* ClaudeQuestionPolicy.swift in Sources */,
 				D391B1200000000000000001 /* DevinSessionUsage.swift in Sources */,
 				8CC1FE7DA176DCABD3EEA6AF /* NativeAgentDSHPlugin.swift in Sources */,
 				D58A00100000000000000001 /* DSHApproval.swift in Sources */,
@@ -1124,7 +1147,9 @@
 			files = (
 				8465EE7F8E52F8799C024713 /* ClaudeCodeUsage.swift in Sources */,
 				8389AE5F5B3CC1FAD5B1167D /* ClaudeCodeTranscript.swift in Sources */,
+				BB48D78099D943ADAD56B016 /* LocalLogReader.swift in Sources */,
 				916489B01D97822C2A04FCF0 /* ClaudeCodePricing.swift in Sources */,
+				1177ECF001234567984E7702 /* TokenHistoryPricing.swift in Sources */,
 				B0730000000000000000000B /* CodexLocalPublicContent.swift in Sources */,
 				B10000000000000000000033 /* CodexLocalRolloutActivityClient.swift in Sources */,
 				B48800000000000000000011 /* CodexLocalRolloutDiscovery.swift in Sources */,
@@ -1182,6 +1207,7 @@
 				B10000000000000000000030 /* PlanProgressParser.swift in Sources */,
 				5C56C929A6ED683B94977A0D /* NativeAgentHookNormalizer.swift in Sources */,
 				AD26CA070000009701000004 /* ClaudeConversationHost.swift in Sources */,
+				CC260C040000008300000004 /* ClaudeQuestionPolicy.swift in Sources */,
 				D391B1200000000000000002 /* DevinSessionUsage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

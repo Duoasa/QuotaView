@@ -4,11 +4,12 @@ import Observation
 import SwiftUI
 import QuotaViewCore
 
-/// The floating capsule alone reads the minute used for its quota countdown.
+/// The quota readers observe their summary and minute clock independently of task rows.
 @MainActor
 @Observable
-final class IslandFloatingUsageClock {
+final class IslandFloatingUsageState {
     private(set) var now = Date()
+    fileprivate(set) var quota: IslandLeadingQuota?
 
     func advance(to date: Date) {
         if Int(date.timeIntervalSince1970 / 60) != Int(now.timeIntervalSince1970 / 60) {
@@ -21,7 +22,14 @@ final class IslandFloatingUsageClock {
 // Selection means inspecting a task, never inferred Codex window focus.
 @MainActor
 final class IslandBoardState: ObservableObject {
-    @Published private(set) var display: CodexMultitaskDisplay?
+    // Replacing the snapshot publishes board-wide changes. A quota-only update
+    // keeps the same board presentation and publishes through floatingUsage.
+    private final class DisplaySnapshot {
+        var value: CodexMultitaskDisplay
+        init(_ value: CodexMultitaskDisplay) { self.value = value }
+    }
+    @Published private var snapshot: DisplaySnapshot?
+    var display: CodexMultitaskDisplay? { snapshot?.value }
     @Published private(set) var detailID: Int?
     @Published var availableConversation: (source: IslandConversationTarget, target: IslandConversationTarget)?
     var selectedConversation: IslandConversationTarget? {
@@ -54,7 +62,7 @@ final class IslandBoardState: ObservableObject {
             guard value != (self.approvalDrafts[id] ?? .init()) else { return }
             self.approvalDrafts[id] = value
             if let task = self.tasks.first(where: { self.detailData(for: $0).confirmation?.id == id }) {
-                self.onClaimConfirmation?(task.id, id)
+                self.onClaimConfirmation?(self.detailData(for: task).confirmation?.sourceTaskID ?? task.id, id)
             }
         })
     }
@@ -70,7 +78,7 @@ final class IslandBoardState: ObservableObject {
     var onSelect: ((Int) -> Void)?
     var onArchive: ((Int) -> Void)?
     var onNextRequest: ((Int) -> Void)?
-    var onRefreshUsage: (() async -> Void)?
+    var onRefreshUsage: ((IslandAgentProvider) async -> Void)?
     private var resetPhaseObservation: AnyCancellable?
     @Published private(set) var resetConfirming = false
     var resetController: CodexResetController? {
@@ -100,10 +108,11 @@ final class IslandBoardState: ObservableObject {
     var onOpenSettings: (() -> Void)?
     @Published private(set) var isRefreshingUsage = false
     func refreshUsage() async {
-        guard !isRefreshingUsage, let onRefreshUsage, !showsUsage || usageProvider != nil else { return }
+        guard !isRefreshingUsage, display?.privacyMode != true, let onRefreshUsage,
+              !showsUsage || usageProvider != nil else { return }
         isRefreshingUsage = true
         defer { isRefreshingUsage = false }
-        await onRefreshUsage()
+        await onRefreshUsage(effectiveUsageProvider)
     }
     @Published private(set) var showsUsage = false
     @Published private(set) var usageHeight: CGFloat = 500
@@ -115,15 +124,23 @@ final class IslandBoardState: ObservableObject {
     var effectiveUsageProvider: IslandAgentProvider { usageProvider ?? .codex }
     private var availableUsageProviders: [IslandAgentProvider] {
         guard let display else { return [.codex] }
-        return display.usageOptions.providers(claude: display.claudeUsage, antigravity: display.antigravityUsage, external: display.agentQuotas)
+        return display.usageProviders
     }
     @Published private(set) var resetHeight: CGFloat = 434
     @Published private(set) var resetTransitionInFlight = false
     @Published private(set) var resetTransitionSerial: UInt64 = 0
     private var resetTransitionStartTimeout: DispatchWorkItem?
     var resetWidth: CGFloat { min(max(378, geometry.cameraWidth + 200), maximumExpandedWidth) }
-    private(set) var leadingQuota: IslandLeadingQuota?
-    let floatingUsageClock = IslandFloatingUsageClock()
+    let floatingUsage = IslandFloatingUsageState()
+    var leadingQuota: IslandLeadingQuota? {
+        guard let display else { return nil }
+        return display.visible ? floatingUsage.quota : makeLeadingQuota(display)
+    }
+
+    private func makeLeadingQuota(_ display: CodexMultitaskDisplay) -> IslandLeadingQuota? {
+        IslandLeadingQuota(display: display, copy: AppCopy(language: display.language ?? (display.english ? .english : .simplifiedChinese)))
+    }
+
     var showsFloatingUsage: Bool {
         display?.islandFloatingUsageEnabled == true && leadingQuota != nil
     }
@@ -266,7 +283,11 @@ final class IslandBoardState: ObservableObject {
     }
     var rowWidth: CGFloat { expandedWidth - IslandBoardLayout.listInset - (showsScrollRail ? IslandBoardLayout.scrollingListTrailingInset : IslandBoardLayout.listInset) }
     func rowHeight(_ task: CodexMultitaskRenderTask) -> CGFloat { measuredCardHeight(display?.sessionMetadata[task.id], width: rowWidth) }
-    var rowHeights: [Int: CGFloat] { Dictionary(uniqueKeysWithValues: visibleTasks.map { ($0.id, rowHeight($0)) }) }
+    var rowHeights: [Int: CGFloat] {
+        let width = rowWidth
+        let metadata = display?.sessionMetadata
+        return Dictionary(uniqueKeysWithValues: visibleTasks.map { ($0.id, measuredCardHeight(metadata?[$0.id], width: width)) })
+    }
     var listHeight: CGFloat {
         let rows = visibleTasks.isEmpty ? IslandBoardLayout.rowPitch : visibleTasks.reduce(0) { $0 + rowHeight($1) + IslandBoardLayout.rowSpacing }
         let detail = inlineDetail == nil ? 0 : detailHeight + IslandBoardLayout.rowSpacing
@@ -290,13 +311,8 @@ final class IslandBoardState: ObservableObject {
     }
     func approvalMetrics(request: IslandConfirmation) -> IslandApprovalMetrics {
         let width = expandedWidth - IslandBoardLayout.listInset * 2
-        let metrics = measuredApproval(request: request, width: width)
-        return metrics.showsRail ? measuredApproval(request: request,
-            width: expandedWidth - IslandBoardLayout.listInset - IslandBoardLayout.scrollingListTrailingInset) : metrics
-    }
-    private func measuredApproval(request: IslandConfirmation, width: CGFloat) -> IslandApprovalMetrics {
         let key = ApprovalMetricsKey(request: request, english: english, language: language, maximumViewportHeight: maximumApprovalViewportHeight, cardHeight: approval.flatMap { display?.sessionMetadata[$0.task.id] }?.taskGroupHeight(width: width) ?? IslandBoardLayout.rowHeight,
-            conversationURL: approval.flatMap { detailData(for: $0.task).conversationURL })
+            conversationURL: request.sourceTaskID == nil ? approval.flatMap { detailData(for: $0.task).conversationURL } : request.sourceConversationURL)
         if let cached = approvalMetricsCache[width], cached.0 == key { return cached.1 }
         let result = IslandApprovalMetrics(request: request, width: width, english: english,
             maximumViewportHeight: key.maximumViewportHeight, cardHeight: key.cardHeight, language: language, conversationURL: key.conversationURL)
@@ -488,28 +504,39 @@ final class IslandBoardState: ObservableObject {
         guard let period = leadingQuota?.summary else { return "—" }
         let percent = period.remaining.map { "\($0)%" }
         if let reset = period.resetsAt, includesReset || percent == nil {
-            let countdown = AppCopy(language: language).quotaCountdown(until: reset, now: Date())
+            let countdown = AppCopy(language: language).quotaCountdown(until: reset, now: floatingUsage.now)
             return percent.map { "\($0) · \(countdown)" } ?? countdown
         }
         return percent ?? "—"
     }
 
-    func update(_ incoming: CodexMultitaskDisplay, reduceMotion: Bool, now: Date = Date()) {
-        let value = incoming
-        if value.islandFloatingUsageEnabled && !value.privacyMode {
-            floatingUsageClock.advance(to: now)
-        }
+    func update(_ value: CodexMultitaskDisplay, reduceMotion: Bool, now: Date = Date(),
+                canReuseLayout: @autoclosure () -> Bool = false) {
+        if !value.privacyMode { floatingUsage.advance(to: now) }
         let previous = display
-        let hadAttention = attentionCount > 0
+        let displayChanged = previous != value
+        let reuse = self.reduceMotion == reduceMotion && canReuseLayout()
+        if !displayChanged && reuse { return }
+        let nextQuota = displayChanged ? (value.visible ? makeLeadingQuota(value) : nil) : floatingUsage.quota
+        // A capsule appearing or disappearing also changes the height available for the task list.
+        if reuse, let previous, (nextQuota == nil) == (floatingUsage.quota == nil),
+           value.hasSameBoardContent(as: previous, showsUsage: showsUsage) {
+            snapshot?.value = value
+            if nextQuota != floatingUsage.quota { floatingUsage.quota = nextQuota }
+            return
+        }
+        let priorTasks = previous?.state.tasks ?? []
+        let priorByID = Dictionary(priorTasks.lazy.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let hadAttention = priorTasks.contains(where: Self.needsAttention)
         let wasCompact = display?.state.compact == true
         let previousApprovalID = approval?.task.id
         let previousRequestIDs = (previous?.activeRequestIDs ?? []).union(
             previous?.taskDetails.values.compactMap { $0.confirmation?.id } ?? [])
         var automaticSelection: Int?
         // Repeated source/clock snapshots must not invalidate both hosting trees.
-        if display != value {
-            display = value
-            leadingQuota = IslandLeadingQuota(display: value, copy: AppCopy(language: language))
+        if displayChanged {
+            snapshot = DisplaySnapshot(value)
+            if floatingUsage.quota != nextQuota { floatingUsage.quota = nextQuota }
             if showsUsage {
                 let sources = availableUsageProviders
                 if usageProvider.map(sources.contains) != true {
@@ -529,7 +556,7 @@ final class IslandBoardState: ObservableObject {
         let newRequestIDs = requestIDs.subtracting(previousRequestIDs)
         let newAttention = tasks.contains { task in
             guard Self.needsAttention(task) else { return false }
-            guard let old = previous?.state.tasks.first(where: { $0.id == task.id }) else { return true }
+            guard let old = priorByID[task.id] else { return true }
             return !Self.needsAttention(old) || old.renderState.taskIdentity != task.renderState.taskIdentity
         }
         let drafts = approvalDrafts.filter { requestIDs.contains($0.key) }
@@ -589,7 +616,7 @@ final class IslandBoardState: ObservableObject {
         if let detailID, !visibleTasks.contains(where: { $0.id == detailID }) { self.detailID = nil }
         let newCompletion = previous?.visible == true && value.visible ? tasks.first { task in
             guard task.renderState.visualState == .completed,
-                  let old = previous?.state.tasks.first(where: { $0.id == task.id }) else { return false }
+                  let old = priorByID[task.id] else { return false }
             return old.renderState.visualState != .completed
                 || old.renderState.taskIdentity != task.renderState.taskIdentity
         } : nil

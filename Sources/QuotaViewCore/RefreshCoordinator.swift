@@ -36,6 +36,7 @@ public actor RefreshCoordinator {
     private var generation: UInt64 = 0
     private var enablementRevision: UInt64 = 0
     private var configurationRevision: UInt64 = 0
+    private let followsAccountChanges: Bool
     private var enabled: Bool
     private var demand: ProviderDemandPlan
     private var expectedAccountScope: String?
@@ -46,10 +47,12 @@ public actor RefreshCoordinator {
     public init(
         provider: any UsageProviderAdapter,
         enabled: Bool = true,
+        followsAccountChanges: Bool = false,
         demand: ProviderDemandPlan
     ) {
         self.provider = provider
         self.providerID = provider.descriptor.id
+        self.followsAccountChanges = followsAccountChanges
         self.enabled = enabled
         self.demand = demand
     }
@@ -60,7 +63,9 @@ public actor RefreshCoordinator {
 
     public func requestRefresh(
         reason: RefreshReason,
-        policy: RefreshReplacementPolicy
+        policy: RefreshReplacementPolicy,
+        onHistoryOnly: ProviderHistorySink? = nil,
+        onQuotaReady: (@MainActor @Sendable (ProviderFetchResult) -> Void)? = nil
     ) async -> RefreshCoordinatorResult {
         guard !isStopped else {
             return .stopped
@@ -99,7 +104,8 @@ public actor RefreshCoordinator {
             deadline: Date().addingTimeInterval(timeout),
             capabilities: context.requestedCapabilities,
             expectedAccountScope: context.expectedAccountScope,
-            correlationID: UUID().uuidString
+            correlationID: UUID().uuidString,
+            onHistoryOnly: onHistoryOnly, onQuotaReady: onQuotaReady
         )
         let provider = self.provider
         let task = Task.detached(priority: .utility) {
@@ -198,7 +204,8 @@ public actor RefreshCoordinator {
             }
 
             activeRefresh = nil
-            if result.snapshot.accountScope?.stability == .stable {
+            // Providers with optional identity may switch accounts or omit identity on the next read.
+            if !followsAccountChanges, result.snapshot.accountScope?.stability == .stable {
                 expectedAccountScope = result.snapshot.accountScope?
                     .pseudonymousID
             }

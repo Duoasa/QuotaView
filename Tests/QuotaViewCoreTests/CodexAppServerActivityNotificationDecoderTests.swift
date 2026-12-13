@@ -204,6 +204,150 @@ final class CodexAppServerActivityNotificationDecoderTests: XCTestCase {
         XCTAssertEqual(completion.event, .stop)
     }
 
+    func testFileNotificationDeliversCompletedLineBeforeNextScheduledPoll() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let sessions = root.appendingPathComponent("sessions")
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = sessions.appendingPathComponent("watched.jsonl")
+        try Data((#"{"type":"session_meta","payload":{"id":"fixture","source":"cli"}}"# + "\n").utf8).write(to: file)
+        let client = CodexLocalRolloutActivityClient(configuration: .init(isEnabled: true, codexHomeURL: root,
+            pollIntervalSeconds: 120, candidateRefreshSeconds: 120))
+        let ready = expectation(description: "Finished first directory scan")
+        let start = expectation(description: "Received appended turn without a periodic poll")
+        let sink = LocalRolloutSink()
+        await client.start(handler: { record, replay in
+            await sink.append(record: record, replay: replay)
+            if case .activity(let event) = record.update, event.event == .userPromptSubmit { start.fulfill() }
+        }, connectionStateHandler: { _ in }, healthHandler: { if $0 == .ready { ready.fulfill() } })
+        await fulfillment(of: [ready], timeout: 3)
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(#"{"type":"event_msg","payload":{"type":"task_started","#.utf8))
+        try await Task.sleep(for: .milliseconds(30))
+        let incomplete = await sink.snapshot()
+        XCTAssertTrue(incomplete.records.isEmpty)
+        try handle.write(contentsOf: Data((#""turn_id":"next"}}"# + "\n").utf8))
+        await fulfillment(of: [start], timeout: 3)
+        await client.stop()
+        let delivered = await sink.snapshot().records
+        XCTAssertEqual(delivered.count, 1)
+        XCTAssertEqual(delivered.first?.replay, false)
+    }
+
+    func testNewDateDirectoryAndPartialHeaderWakeDiscoveryBeforeScheduledPoll() async throws {
+        let manager = FileManager.default
+        let home = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: home) }
+        let client = CodexLocalRolloutActivityClient(configuration: .init(isEnabled: true, codexHomeURL: home,
+            pollIntervalSeconds: 120, candidateRefreshSeconds: 120))
+        let initial = expectation(description: "Started before the sessions tree exists")
+        let first = expectation(description: "First session in a new date directory")
+        let second = expectation(description: "Another session in the same directory")
+        let sink = LocalRolloutSink()
+        await client.start(handler: { record, replay in
+            await sink.append(record: record, replay: replay)
+            guard case .activity(let event) = record.update, event.event == .userPromptSubmit else { return }
+            switch record.threadIdentity?.threadID {
+            case "first": first.fulfill()
+            case "second": second.fulfill()
+            default: break
+            }
+        }, connectionStateHandler: { _ in }, healthHandler: { if $0 == .waitingForRecords { initial.fulfill() } })
+        await fulfillment(of: [initial], timeout: 3)
+        let utc = ISO8601DateFormatter()
+        let day = utc.string(from: Date()).prefix(10).replacingOccurrences(of: "-", with: "/")
+        let directory = home.appendingPathComponent("sessions/" + day, isDirectory: true)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("first.jsonl")
+        let prefix = #"{"type":"session_meta","payload":{"id":""#
+        try Data(prefix.utf8).write(to: file)
+        try await Task.sleep(for: .milliseconds(100))
+        let partial = await sink.snapshot()
+        XCTAssertTrue(partial.records.isEmpty)
+        func suffix(_ id: String) -> Data {
+            let headerEnd = id + "\",\"source\":\"cli\"}}\n"
+            let started = #"{"type":"event_msg","payload":{"type":"task_started","turn_id":"turn"}}"#
+            return Data((headerEnd + started + "\n").utf8)
+        }
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: suffix("first"))
+        try handle.close()
+        await fulfillment(of: [first], timeout: 3)
+        try (Data(prefix.utf8) + suffix("second")).write(to: directory.appendingPathComponent("second.jsonl"), options: .atomic)
+        await fulfillment(of: [second], timeout: 3)
+        await client.stop()
+        let records = await sink.snapshot().records
+        XCTAssertEqual(records.compactMap { $0.record.threadIdentity?.threadID }, ["first", "second"])
+    }
+
+    func testDirectoryRecheckDuringDeliveryDiscoversAnotherConversation() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let sessions = root.appendingPathComponent("sessions")
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func rollout(_ id: String) -> Data {
+            Data(("""
+            {"type":"session_meta","payload":{"id":"\(id)","source":"cli"}}
+            {"type":"event_msg","payload":{"type":"task_started","turn_id":"turn"}}
+            """ + "\n").utf8)
+        }
+        try rollout("first").write(to: sessions.appendingPathComponent("first.jsonl"))
+        let second = sessions.appendingPathComponent("second.jsonl")
+        let bytes = rollout("second")
+        let client = CodexLocalRolloutActivityClient(configuration: .init(isEnabled: true, codexHomeURL: root,
+            pollIntervalSeconds: 120, candidateRefreshSeconds: 120))
+        let secondStart = expectation(description: "Recheck runs after in-flight delivery ends")
+        await client.start(handler: { record, _ in
+            guard case .activity(let event) = record.update, event.event == .userPromptSubmit else { return }
+            if record.threadIdentity?.threadID == "first" {
+                do { try bytes.write(to: second) } catch { XCTFail("Fixture write failed"); return }
+                await client.recheck()
+            } else if record.threadIdentity?.threadID == "second" { secondStart.fulfill() }
+        }, connectionStateHandler: { _ in })
+        await fulfillment(of: [secondStart], timeout: 3)
+        await client.stop()
+    }
+
+    func testBootstrapWindowStartingExactlyOnNewlineRetainsFirstFullRecord() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let directory = root.appendingPathComponent("sessions/2026/10/01")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let limit = 1_048_576
+        var data = Data(#"{"type":"session_meta","payload":{"id":"edge-session","source":"cli"}}"#.utf8)
+        data.append(10)
+        let start = Data(#"{"type":"event_msg","payload":{"type":"task_started","turn_id":"edge-turn"}}"#.utf8)
+        data.append(start)
+        data.append(10)
+        data.append(Data(repeating: 32, count: limit - start.count - 2))
+        data.append(10)
+        try data.write(to: directory.appendingPathComponent("active.jsonl"))
+
+        let client = CodexLocalRolloutActivityClient(configuration: .init(isEnabled: true, codexHomeURL: root, startupTailBytes: limit))
+        let sink = LocalRolloutSink()
+        let finished = expectation(description: "initial poll completed")
+        finished.assertForOverFulfill = false
+        await client.start(handler: { record, replay in await sink.append(record: record, replay: replay) },
+                           connectionStateHandler: { _ in }, healthHandler: { health in
+            if health == .ready || health == .receiving { finished.fulfill() }
+        })
+        await fulfillment(of: [finished], timeout: 5)
+        await client.stop()
+        let snapshot = await sink.snapshot()
+        XCTAssertTrue(snapshot.records.contains { item in
+            if case .activity(let event) = item.record.update { return item.replay && event.event == .userPromptSubmit }
+            return false
+        })
+    }
+
+    func testSessionHashesMatchPersistedUTF8Identities() {
+        XCTAssertEqual(CodexActivityPrivacy.hashIdentifier("任务/é/🌙"), "60dc17bf781b066822b68b38c7d385de9a4f5e72b6578b1957b1f652d4cb6c60")
+    }
+
     func testNativePlanKeepsOnlyStatusCountsAndHashedIdentifiers()
         throws {
         let line = #"{"method":"turn/plan/updated","emittedAtMs":1788451200123,"params":{"threadId":"private-thread","turnId":"private-turn","explanation":"private explanation","plan":[{"step":"private first","status":"completed"},{"step":"private second","status":"inProgress"},{"step":"private third","status":"pending"},{"step":"private fourth","status":"pending"}]}}"#

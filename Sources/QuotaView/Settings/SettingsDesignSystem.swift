@@ -58,56 +58,74 @@ extension SettingsView {
     }
 }
 
-private struct NativeSettingsSidebarSurface: ViewModifier {
-    let fallbackCornerRadius: CGFloat
+private struct SettingsFrostedVisualEffect: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .sidebar
+    var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
 
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content
-                .glassEffect(
-                    Glass.regular,
-                    in: ConcentricRectangle()
-                )
-                .clipShape(ConcentricRectangle())
-        } else {
-            content
-                .background(
-                    .regularMaterial,
-                    in: RoundedRectangle(
-                        cornerRadius: fallbackCornerRadius,
-                        style: .continuous
-                    )
-                )
-                .overlay {
-                    RoundedRectangle(
-                        cornerRadius: fallbackCornerRadius,
-                        style: .continuous
-                    )
-                    .strokeBorder(
-                        Color(nsColor: .separatorColor),
-                        lineWidth: 0.75
-                    )
-                }
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: fallbackCornerRadius,
-                        style: .continuous
-                    )
-                )
-        }
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = blendingMode
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {
+        if view.material != material { view.material = material }
+        if view.blendingMode != blendingMode { view.blendingMode = blendingMode }
     }
 }
 
-private extension View {
-    func nativeSettingsSidebarSurface(
-        fallbackCornerRadius: CGFloat
-    ) -> some View {
-        modifier(
-            NativeSettingsSidebarSurface(
-                fallbackCornerRadius: fallbackCornerRadius
-            )
-        )
+struct SettingsWindowBackdrop: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        Group {
+            if reduceTransparency {
+                Rectangle().fill(SettingsPalette.group)
+            } else {
+                SettingsFrostedVisualEffect(material: .sidebar, blendingMode: .behindWindow)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+struct SettingsDestructiveButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let shape = RoundedRectangle(cornerRadius: SettingsWindowMetrics.quitButtonCornerRadius, style: .continuous)
+        let ink = scheme == .light ? Color(red: 0.58, green: 0.10, blue: 0.13) : Color(red: 1, green: 0.80, blue: 0.79)
+        let tintOpacity: Double = scheme == .light
+            ? (pressed ? 0.28 : hovered ? 0.21 : 0.14)
+            : (pressed ? 0.36 : hovered ? 0.28 : 0.18)
+        let tint = Color(nsColor: .systemRed).opacity(tintOpacity)
+        let label = configuration.label
+            .foregroundStyle(ink)
+            .contentShape(shape)
+
+        Group {
+            if #available(macOS 26, *), !reduceTransparency {
+                label.glassEffect(.regular.tint(tint).interactive(true), in: shape)
+            } else {
+                label.background {
+                    if reduceTransparency { shape.fill(SettingsPalette.group) }
+                    else { shape.fill(.regularMaterial) }
+                    shape.fill(tint)
+                }
+                .clipShape(shape)
+            }
+        }
+        .scaleEffect(reduceMotion ? 1 : (pressed ? 0.985 : (hovered ? 1.01 : 1)))
+        .onHover { hovered = $0 }
+        .onDisappear { hovered = false }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: pressed)
     }
 }
 
@@ -471,13 +489,11 @@ struct SettingsChoiceRow<Choices: View>: View {
 }
 
 enum SettingsPalette {
-    // sRGB surfaces sampled from the supplied macOS Settings reference.
-    static let canvas = adaptive(light: NSColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 1),
-                                 dark: NSColor(srgbRed: 34/255, green: 35/255, blue: 46/255, alpha: 1))
+    // Pure neutral light/dark grays without cool blue tinting.
+    static let canvas = adaptive(light: NSColor(srgbRed: 0.965, green: 0.965, blue: 0.965, alpha: 1),
+                                 dark: NSColor(srgbRed: 30/255, green: 30/255, blue: 30/255, alpha: 1))
     static let group = adaptive(light: .controlBackgroundColor,
-                                dark: NSColor(srgbRed: 41/255, green: 42/255, blue: 52/255, alpha: 1))
-    static let sidebarTint = adaptive(light: .clear,
-                                      dark: NSColor(srgbRed: 37/255, green: 39/255, blue: 60/255, alpha: 0.82))
+                                dark: NSColor(srgbRed: 42/255, green: 42/255, blue: 42/255, alpha: 1))
 
     private static func adaptive(light: NSColor, dark: NSColor) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in

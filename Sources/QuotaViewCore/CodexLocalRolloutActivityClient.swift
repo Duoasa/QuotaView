@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import os
 
 public enum CodexLocalRolloutDecodedUpdate: Equatable, Sendable {
     case activity(CodexActivityEvent)
@@ -16,7 +17,7 @@ public struct CodexLocalRolloutThreadMetadata: Equatable, Sendable {
     public let titleIsExplicitName: Bool
     public let model: String?
     public let reasoningEffort: String?
-    public let desktopThreadID: UUID?
+    public internal(set) var desktopThreadID: UUID?
     public let cumulativeTotalTokens: Int64?
     public init(title: String? = nil, titleIsExplicitName: Bool = false,
                 model: String? = nil, reasoningEffort: String? = nil,
@@ -120,16 +121,13 @@ public struct CodexLocalRolloutLineDecoder: Sendable {
         line: Data,
         now: Date = Date()
     ) -> CodexLocalRolloutDecodedRecord? {
-        guard !line.isEmpty,
-              line.count <= Self.maximumLineBytes,
-              let object = try? JSONSerialization.jsonObject(with: line),
-              let envelope = object as? [String: Any],
-              let payload = envelope["payload"] as? [String: Any],
-              let recordType = envelope["type"] as? String
-        else {
-            return nil
-        }
+        guard let envelope = CodexRolloutEnvelope(line) else { return nil }
+        return decode(envelope, now: now)
+    }
 
+    fileprivate mutating func decode(_ envelope: CodexRolloutEnvelope, now: Date = Date()) -> CodexLocalRolloutDecodedRecord? {
+        let payload = envelope.payload
+        let recordType = envelope.type
         if recordType == "session_meta" {
             guard Self.hashedIdentifier(payload["id"]) == sessionHash else { return nil }
             let kind = CodexActivitySessionKind.classify(metadata: payload)
@@ -161,21 +159,17 @@ public struct CodexLocalRolloutLineDecoder: Sendable {
             return nil
         }
 
-        let occurredAt = Self.eventDate(
-            from: envelope["timestamp"],
-            fallback: now
-        )
+        let occurredAt = envelope.timestamp ?? now
         let eventID = Self.eventID(
             sessionHash: sessionHash,
-            ordinal: envelope["ordinal"],
+            ordinal: envelope.ordinal,
             recordType: recordType,
             payloadType: payload["type"] as? String
         )
 
         // Only source timestamps can establish speed. Arrival time cannot replace
         // a missing timestamp when replaying a transcript.
-        let rateDate = Self.eventDate(from: envelope["timestamp"], fallback: .distantPast)
-        let validRateDate: Date? = rateDate == .distantPast ? nil : rateDate
+        let validRateDate = envelope.timestamp == .distantPast ? nil : envelope.timestamp
         if recordType == "event_msg", payload["type"] as? String == "task_started" {
             rateBoundary = validRateDate
             rateRequestStart = nil
@@ -473,20 +467,22 @@ public struct CodexLocalRolloutLineDecoder: Sendable {
         return "rollout:\(sessionHash):\(ordinal):\(recordType):\(payloadType ?? "-")"
     }
 
-    private static func eventDate(
-        from value: Any?,
-        fallback: Date
-    ) -> Date {
-        guard let string = value as? String else { return fallback }
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [
-            .withInternetDateTime,
-            .withFractionalSeconds
-        ]
-        if let date = fractional.date(from: string) {
-            return date
-        }
-        return ISO8601DateFormatter().date(from: string) ?? fallback
+}
+
+struct CodexRolloutEnvelope {
+    let line: Data
+    let type: String
+    let payload: [String: Any]
+    let ordinal: Any?
+    let timestamp: Date?
+
+    init?(_ line: Data) {
+        guard !line.isEmpty, line.count <= CodexLocalRolloutLineDecoder.maximumLineBytes,
+              let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+              let type = object["type"] as? String, let payload = object["payload"] as? [String: Any] else { return nil }
+        self.line = line; self.type = type; self.payload = payload
+        ordinal = object["ordinal"]
+        timestamp = LocalLogTimestamp.date(object["timestamp"])
     }
 }
 
@@ -577,30 +573,39 @@ public actor CodexLocalRolloutActivityClient {
     private typealias Candidate = CodexLocalRolloutDiscovery.Candidate
 
     private struct FileIdentity: Equatable, Sendable {
-        let device: UInt64
-        let inode: UInt64
+        let device: dev_t
+        let inode: ino_t
 
-        init?(attributes: [FileAttributeKey: Any]) {
-            guard let device = attributes[.systemNumber] as? NSNumber,
-                  let inode = attributes[.systemFileNumber] as? NSNumber else { return nil }
-            self.device = device.uint64Value
-            self.inode = inode.uint64Value
+        init(_ stamp: LocalLogFileStamp) {
+            device = stamp.device
+            inode = stamp.inode
+        }
+
+        init(_ info: stat) {
+            device = info.st_dev
+            inode = info.st_ino
         }
 
         init?(handle: FileHandle) {
             var info = stat()
             guard fstat(handle.fileDescriptor, &info) == 0 else { return nil }
-            device = UInt64(info.st_dev)
-            inode = UInt64(info.st_ino)
+            device = info.st_dev
+            inode = info.st_ino
         }
     }
 
+    private struct CheckedEOF: Sendable {
+        let candidate: Candidate
+        let stamp: LocalLogFileStamp
+        let activeTurn: String?
+    }
+
     private struct TailState: Sendable {
+        var checkedEOF: CheckedEOF?
         let fileIdentity: FileIdentity
         let sessionHash: String
         var offset: UInt64
-        var pending = Data()
-        var discardingOversizedLine = false
+        var lines: LocalLogLines
         var decoder: CodexLocalRolloutLineDecoder
         var subagentIdentity: CodexActivitySubagentIdentity?
         var threadMetadata: CodexLocalRolloutThreadMetadata?
@@ -621,6 +626,13 @@ public actor CodexLocalRolloutActivityClient {
     private var unsupportedMetadata = false
     private var discovery: CodexLocalRolloutDiscovery
     private var maintenanceTask: Task<Void, Never>?
+    private enum WatchKind { case tail, directory, partialHeader }
+    private var watches: [URL: (identity: FileIdentity, kind: WatchKind, source: DispatchSourceFileSystemObject)] = [:]
+    private var changedDirectories = Set<URL>()
+    private var changedFiles = Set<URL>()
+    private var fullPollPending = false
+    private var fileWakeTask: Task<Void, Never>?
+
     private var tailStates: [URL: TailState] = [:]
     private var candidates: [Candidate] = []
     private var lastCandidateRefresh = Date.distantPast
@@ -701,6 +713,13 @@ public actor CodexLocalRolloutActivityClient {
         lastCandidateRefresh = .distantPast
         maintenanceTask?.cancel()
         maintenanceTask = nil
+        fileWakeTask?.cancel()
+        fileWakeTask = nil
+        changedFiles.removeAll()
+        changedDirectories.removeAll()
+        fullPollPending = false
+        for watch in watches.values { watch.source.cancel() }
+        watches.removeAll()
         let callback = healthHandler
         updateHandler = nil
         publicContentHandler = nil
@@ -717,7 +736,9 @@ public actor CodexLocalRolloutActivityClient {
         candidates.removeAll()
         health = .disabled
         connectionState = .disabled
-        // Finish all mutation before the callback can reenter and start another run.
+        let stoppedGeneration = generation
+        await executionMetadataService.close()
+        guard generation == stoppedGeneration else { return }
         await callback?(.disabled)
     }
 
@@ -771,21 +792,141 @@ public actor CodexLocalRolloutActivityClient {
         }
     }
 
-    private func pollOnce(now: Date) async {
+    // Watch this day's directory and its ancestors before scanning. A new day, month or
+    // year can then create its entire subtree between any two maintenance polls.
+    private func watchDirectories(days: Set<URL>, generation run: UInt64) -> Set<URL> {
+        let root = discovery.sessionsURL
+        var targets: Set<URL> = [root]
+        for day in days {
+            let month = day.deletingLastPathComponent()
+            targets.formUnion([day, month, month.deletingLastPathComponent()])
+        }
+        let rootPath = discovery.resolvedSessionsPrefix()
+        if !fileManager.fileExists(atPath: root.path) { targets.insert(configuration.codexHomeURL) }
+        var observed = Set<URL>()
+        for url in targets {
+            var info = stat()
+            // The configured sessions root may itself be an alias. Keep the logical
+            // watch key for discovery and open the verified physical directory.
+            let target = url == root ? url.resolvingSymlinksInPath() : url
+            guard lstat(target.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { continue }
+            if url != configuration.codexHomeURL, url != root {
+                guard let rootPath, let path = CodexLocalRolloutDiscovery.resolvedDirectoryPath(url.path),
+                      path.hasPrefix(rootPath) else { continue }
+            }
+            watch(url, identity: FileIdentity(info), kind: .directory, generation: run, openAt: target)
+            observed.insert(url)
+        }
+        return observed
+    }
+
+    @discardableResult
+    private func watch(_ file: URL, identity: FileIdentity, kind: WatchKind = .tail, generation run: UInt64, openAt target: URL? = nil) -> Bool {
+        if let watch = watches[file], watch.identity == identity, watch.kind == kind { return false }
+        watches.removeValue(forKey: file)?.source.cancel()
+        let fd = Darwin.open((target ?? file).path, O_EVTONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        var info = stat()
+        let expectedType = kind == .directory ? S_IFDIR : S_IFREG
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == expectedType, FileIdentity(info) == identity else {
+            Darwin.close(fd)
+            return false
+        }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd,
+            eventMask: [.write, .extend, .rename, .delete, .revoke], queue: .global(qos: .utility))
+        let queued = OSAllocatedUnfairLock(initialState: false)
+        source.setEventHandler { [weak self] in
+            let shouldWake = queued.withLock { pending in
+                if pending { return false }
+                pending = true
+                return true
+            }
+            if shouldWake {
+                Task { await self?.fileChanged(file, identity: identity, generation: run, queued: queued) }
+            }
+        }
+        source.setCancelHandler { Darwin.close(fd) }
+        watches[file] = (identity, kind, source)
+        source.resume()
+        return true
+    }
+
+    private func fileChanged(_ file: URL, identity: FileIdentity, generation run: UInt64,
+                             queued: OSAllocatedUnfairLock<Bool>) async {
+        queued.withLock { $0 = false }
+        guard isStarted, generation == run, let watch = watches[file], watch.identity == identity else { return }
+        switch watch.kind {
+        case .tail:
+            changedFiles.insert(file)
+        case .directory, .partialHeader:
+            if file == configuration.codexHomeURL, !fileManager.fileExists(atPath: discovery.sessionsURL.path) { return }
+            changedDirectories.insert(watch.kind == .directory ? file : file.deletingLastPathComponent())
+            fullPollPending = true
+        }
+        if pollingGeneration == nil, fileWakeTask == nil { await flushFileChanges(generation: run) }
+    }
+
+    private func scheduleFileRefresh() {
+        guard isStarted, pollingGeneration == nil, fileWakeTask == nil, fullPollPending || !changedFiles.isEmpty else { return }
         let run = generation
-        guard isStarted, pollingGeneration != run else { return }
+        fileWakeTask = Task(priority: .utility) { [weak self] in await self?.flushFileChanges(generation: run) }
+    }
+
+    private func flushFileChanges(generation run: UInt64) async {
+        guard isStarted, generation == run else { return }
+        fileWakeTask = nil
+        guard pollingGeneration == nil, fullPollPending || !changedFiles.isEmpty else { return }
+        let files = changedFiles
+        changedFiles.removeAll(keepingCapacity: true)
+        await pollOnce(now: Date(), changed: fullPollPending ? nil : files)
+    }
+
+    private func pollOnce(now: Date, changed: Set<URL>? = nil) async {
+        let run = generation
+        guard isStarted else { return }
+        if pollingGeneration == run {
+            // A busy tail must not starve the periodic scan of other conversations.
+            if changed == nil { fullPollPending = true }
+            return
+        }
+        if changed == nil {
+            fullPollPending = false
+            changedFiles.removeAll(keepingCapacity: true)
+        }
         pollingGeneration = run
-        defer { if pollingGeneration == run { pollingGeneration = nil } }
-        if now.timeIntervalSince(lastCandidateRefresh)
-            >= configuration.candidateRefreshSeconds
-        {
-            candidates = discovery.recentCandidates()
-            readFailed = discovery.readFailed
-            unsupportedMetadata = discovery.unsupportedMetadata
-            lastCandidateRefresh = now
+        defer {
+            if pollingGeneration == run {
+                pollingGeneration = nil
+                scheduleFileRefresh()
+            }
+        }
+        let scheduled = now.timeIntervalSince(lastCandidateRefresh) >= configuration.candidateRefreshSeconds
+        if changed == nil, scheduled || !changedDirectories.isEmpty {
+            let directories = changedDirectories
+            changedDirectories.removeAll(keepingCapacity: true)
             let preferred = await preferredExecutions?() ?? []
             guard isStarted, generation == run, !Task.isCancelled else { return }
-            let result = await executionMetadataService.read(preferred: preferred, now: now)
+            let service = executionMetadataService
+            // The log database and rollout directories are independent sources. Join
+            // their reads before publishing any classification or replaying a tail.
+            async let metadata = service.read(preferred: preferred, now: now)
+            let days = discovery.recentDayDirectories(at: now)
+            let observed = watchDirectories(days: days, generation: run)
+            candidates = discovery.recentCandidates(changedDirectories: directories, days: days, scanHistory: scheduled,
+                observedFiles: Set(tailStates.keys))
+            for (file, stamp) in discovery.partialHeaders {
+                if watch(file, identity: FileIdentity(stamp), kind: .partialHeader, generation: run),
+                   LocalLogFileStamp(file) != stamp {
+                    // The writer completed the header between its read and watch registration.
+                    changedDirectories.insert(file.deletingLastPathComponent())
+                    fullPollPending = true
+                }
+            }
+            // A scan of one changed folder cannot establish recovery in other folders.
+            readFailed = discovery.readFailed || (!scheduled && readFailed)
+            unsupportedMetadata = discovery.unsupportedMetadata || (!scheduled && unsupportedMetadata)
+            if scheduled { lastCandidateRefresh = now }
+            let result = await metadata
             guard isStarted, generation == run, !Task.isCancelled else { return }
             let summary = MetadataReadSummary(status: result.status, preferredCount: preferred.count,
                 memoryCount: result.identities.count, resolvedCount: result.resolvedSessions.count,
@@ -816,6 +957,10 @@ public actor CodexLocalRolloutActivityClient {
             }
             let retained = Set(candidates.map(\.fileURL))
             tailStates = tailStates.filter { retained.contains($0.key) }
+            for path in watches.keys where !retained.contains(path) && !observed.contains(path) && discovery.partialHeaders[path] == nil {
+                watches.removeValue(forKey: path)?.source.cancel()
+                changedFiles.remove(path)
+            }
             for identity in reclassified {
                 guard isStarted, generation == run, !Task.isCancelled else { return }
                 await updateHandler?(.init(eventID: nil, update: .sessionMetadata, threadIdentity: identity), false)
@@ -827,7 +972,7 @@ public actor CodexLocalRolloutActivityClient {
         activeExecutionTurns = Dictionary(active.prefix(128).compactMap { identity in
             identity.turnHash.map { (identity.sessionHash, $0) }
         }, uniquingKeysWith: { first, _ in first })
-        for candidate in candidates {
+        for candidate in pendingCandidates(changed: changed) {
             guard isStarted, generation == run, !Task.isCancelled else { return }
             await consume(candidate: candidate, generation: run)
         }
@@ -840,41 +985,47 @@ public actor CodexLocalRolloutActivityClient {
         await publishConnectionState(next == .ready || next == .receiving ? .connected : .discovering)
     }
 
+    /// Skip an EOF only if the file, its classification/display metadata and its
+    /// active execution are all unchanged. Resolve the root for this synchronous
+    /// check only. Any candidate that needs work is revalidated before reading.
+    private func pendingCandidates(changed: Set<URL>?) -> [Candidate] {
+        if let changed { return candidates.filter { changed.contains($0.fileURL) } }
+        lazy var root = discovery.resolvedSessionsPrefix()
+        return candidates.filter { candidate in
+            guard let eof = tailStates[candidate.fileURL]?.checkedEOF,
+                  eof.activeTurn == activeExecutionTurns[candidate.sessionHash],
+                  eof.candidate == candidate else { return true }
+            return CodexLocalRolloutDiscovery.rolloutStamp(candidate.fileURL, rootPath: root) != eof.stamp
+        }
+    }
+
     private func consume(candidate: Candidate, generation run: UInt64) async {
-        let root = configuration.codexHomeURL.appendingPathComponent("sessions")
-        guard CodexLocalRolloutDiscovery.isAllowedRollout(candidate.fileURL, sessionsURL: root) else {
+        let root = discovery.sessionsURL
+        guard let stamp = CodexLocalRolloutDiscovery.rolloutStamp(candidate.fileURL, sessionsURL: root) else {
             tailStates.removeValue(forKey: candidate.fileURL)
+            watches.removeValue(forKey: candidate.fileURL)?.source.cancel()
             return
         }
-        if tailStates[candidate.fileURL] == nil {
+        guard var state = tailStates[candidate.fileURL] else {
             await bootstrap(candidate: candidate, generation: run)
             return
         }
+        state.checkedEOF = nil
 
-        guard var state = tailStates[candidate.fileURL],
-              let attributes = try? fileManager.attributesOfItem(
-                atPath: candidate.fileURL.path
-              ),
-              let size = (attributes[.size] as? NSNumber)?.uint64Value
-        else {
-            readFailed = true
-            return
-        }
-
-        if size < state.offset || FileIdentity(attributes: attributes) != state.fileIdentity
+        if stamp.size < state.offset || FileIdentity(stamp) != state.fileIdentity
             || state.sessionHash != candidate.sessionHash {
             tailStates.removeValue(forKey: candidate.fileURL)
             await bootstrap(candidate: candidate, generation: run)
             return
         }
-        guard let metadata = discovery.sessionMetadata(from: candidate.fileURL),
+        guard let metadata = discovery.sessionMetadata(from: candidate.fileURL, stamp: stamp),
               metadata.threadID == candidate.threadID, metadata.sessionHash == candidate.sessionHash,
               metadata.kind == candidate.metadataKind else {
             tailStates.removeValue(forKey: candidate.fileURL); lastCandidateRefresh = .distantPast
             return
         }
-        let recoveryTurn = [CodexActivitySessionKind.user, .subagent].contains(candidate.sessionKind)
-            ? activeExecutionTurns[candidate.sessionHash] : nil
+        let activeTurn = activeExecutionTurns[candidate.sessionHash]
+        let recoveryTurn = [CodexActivitySessionKind.user, .subagent].contains(candidate.sessionKind) ? activeTurn : nil
         if state.decoder.isMetadataRecoveredTurn, recoveryTurn == nil { state.recoveryAttemptedTurnHash = nil }
         state.decoder.restrictMetadataRecovery(to: recoveryTurn)
         if let recoveryTurn, state.decoder.activeTurnHash != recoveryTurn,
@@ -905,8 +1056,11 @@ public actor CodexLocalRolloutActivityClient {
             await publishSubagentTitle(state.subagentIdentity, turnHash: state.decoder.activeTurnHash, generation: run)
             guard isStarted, generation == run, !Task.isCancelled else { return }
         }
+        if stamp.size == state.offset {
+            state.checkedEOF = CheckedEOF(candidate: candidate, stamp: stamp, activeTurn: activeTurn)
+        }
         tailStates[candidate.fileURL] = state
-        guard size > state.offset else { return }
+        guard stamp.size > state.offset else { return }
         guard let handle = try? FileHandle(forReadingFrom: candidate.fileURL)
         else {
             readFailed = true
@@ -922,13 +1076,14 @@ public actor CodexLocalRolloutActivityClient {
             try handle.seek(toOffset: state.offset)
             let data = try handle.read(upToCount: 1_048_576) ?? Data()
             state.offset = try handle.offset()
-            state.pending.append(data)
+            if !data.isEmpty, state.offset < stamp.size { changedFiles.insert(candidate.fileURL) }
             var records: [(CodexLocalRolloutDecodedRecord?, CodexLocalPublicContent?)] = []
             var decoder = state.decoder
             let sessionHash = state.sessionHash
-            consumeCompleteLines(from: &state.pending, discarding: &state.discardingOversizedLine) { line in
-                let record = decoder.decode(line: line)
-                let content = publicContentHandler == nil ? nil : CodexLocalPublicContent.decode(line, sessionHash: sessionHash, activeTurnHash: decoder.activeTurnHash, asynchronousQuestionCallIDs: decoder.asynchronousQuestionCallIDs)
+            state.lines.consume(data) { line in
+                guard let envelope = CodexRolloutEnvelope(line) else { return }
+                let record = decoder.decode(envelope)
+                let content = publicContentHandler == nil ? nil : CodexLocalPublicContent.project(envelope, sessionHash: sessionHash, activeTurnHash: decoder.activeTurnHash, asynchronousQuestionCallIDs: decoder.asynchronousQuestionCallIDs)?.content
                 if record != nil || content != nil { records.append((record, content)) }
             }
             state.decoder = decoder
@@ -969,19 +1124,16 @@ public actor CodexLocalRolloutActivityClient {
                 lastCandidateRefresh = .distantPast
                 return
             }
+            watch(candidate.fileURL, identity: fileIdentity, generation: run)
             let size = try handle.seekToEnd()
             let start = size > UInt64(configuration.startupTailBytes)
                 ? size - UInt64(configuration.startupTailBytes)
                 : 0
-            try handle.seek(toOffset: start)
-            var data = try handle.read(upToCount: Int(size - start)) ?? Data()
+            try handle.seek(toOffset: start > 0 ? start - 1 : 0)
+            let beginsInRecord = start > 0 ? try handle.read(upToCount: 1)?.first != 0x0A : false
+            let data = try handle.read(upToCount: Int(size - start)) ?? Data()
             let actualOffset = try handle.offset()
-            var discarding = false
-            if start > 0 {
-                if let newline = data.firstIndex(of: 0x0A) {
-                    data.removeSubrange(data.startIndex...newline)
-                } else { data.removeAll(); discarding = true }
-            }
+            var lines = LocalLogLines(limit: CodexLocalRolloutLineDecoder.maximumLineBytes, discardingFirst: beginsInRecord)
 
             let recoveryTurn = [CodexActivitySessionKind.user, .subagent].contains(candidate.sessionKind)
                 ? activeExecutionTurns[candidate.sessionHash] : nil
@@ -996,19 +1148,18 @@ public actor CodexLocalRolloutActivityClient {
             var freshStart = false
             var publicReplay = CodexLocalPublicReplayBuffer()
             var latestPublicMetadata: CodexLocalPublicContent?
-            var pending = data
-            consumeCompleteLines(from: &pending, discarding: &discarding) { line in
-                let decoded = decoder.decode(line: line)
+            lines.consume(data) { line in
+                guard let envelope = CodexRolloutEnvelope(line) else { return }
+                let decoded = decoder.decode(envelope)
                 publicReplay.selectTurn(decoder.activeTurnHash)
-                if let content = publicContentHandler == nil ? nil : CodexLocalPublicContent.decode(line, sessionHash: candidate.sessionHash, activeTurnHash: decoder.activeTurnHash, asynchronousQuestionCallIDs: decoder.asynchronousQuestionCallIDs) {
-                    let fields = (try? JSONSerialization.jsonObject(with: content.data)) as? [String: Any]
-                    if fields?["type"] as? String == "metadata" {
+                if let projection = publicContentHandler == nil ? nil : CodexLocalPublicContent.project(envelope, sessionHash: candidate.sessionHash, activeTurnHash: decoder.activeTurnHash, asynchronousQuestionCallIDs: decoder.asynchronousQuestionCallIDs) {
+                    if projection.type == "metadata" {
                         // Model/effort must survive a busy turn's 200-output
                         // replay cap without retaining additional user content.
-                        latestPublicMetadata = content
+                        latestPublicMetadata = projection.content
                     } else {
-                        publicReplay.append(content, isAssistantMessage: fields?["type"] as? String == "message",
-                                            isAcceptedReply: fields?["type"] as? String == "questionReply")
+                        publicReplay.append(projection.content, isAssistantMessage: projection.type == "message",
+                                            isAcceptedReply: projection.type == "questionReply")
                     }
                 }
                 guard let record = decoded else { return }
@@ -1018,13 +1169,8 @@ public actor CodexLocalRolloutActivityClient {
                 }
                 if case .activity(let event) = record.update, event.event == .userPromptSubmit {
                     // Do not use the decoder's missing-timestamp fallback as live evidence.
-                    let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any]
-                    let rawDate = object?["timestamp"] as? String
-                    let formatter = ISO8601DateFormatter()
-                    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                    let timestamp = rawDate.flatMap { formatter.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
                     let now = Date()
-                    freshStart = timestamp.map { $0 >= startedAt && $0 >= now.addingTimeInterval(-5)
+                    freshStart = envelope.timestamp.map { $0 >= startedAt && $0 >= now.addingTimeInterval(-5)
                         && $0 <= now.addingTimeInterval(2) } ?? false
                 }
                 replay.record(record)
@@ -1032,8 +1178,7 @@ public actor CodexLocalRolloutActivityClient {
             let child = metadata.subagentIdentity?.withTitle(candidate.title)
             tailStates[candidate.fileURL] = TailState(
                 fileIdentity: fileIdentity, sessionHash: candidate.sessionHash,
-                offset: actualOffset, pending: pending,
-                discardingOversizedLine: discarding, decoder: decoder, subagentIdentity: child,
+                offset: actualOffset, lines: lines, decoder: decoder, subagentIdentity: child,
                 threadMetadata: candidate.threadMetadata, recoveryAttemptedTurnHash: recoveryTurn
             )
             if child != nil || candidate.threadMetadata != nil {
@@ -1110,25 +1255,6 @@ public actor CodexLocalRolloutActivityClient {
         guard isStarted, generation == run, let child, let turnHash, let title = child.title,
               let data = try? JSONSerialization.data(withJSONObject: ["type": "metadata", "title": title]) else { return }
         await publicContentHandler?(.init(sessionHash: child.sessionHash, turnHash: turnHash, data: data, occurredAt: Date()))
-    }
-
-    private func consumeCompleteLines(
-        from data: inout Data,
-        discarding: inout Bool,
-        body: (Data) -> Void
-    ) {
-        while let newline = data.firstIndex(of: 0x0A) {
-            let line = Data(data[..<newline])
-            data.removeSubrange(data.startIndex...newline)
-            if !discarding, line.count <= CodexLocalRolloutLineDecoder.maximumLineBytes {
-                body(line)
-            }
-            discarding = false
-        }
-        if data.count > CodexLocalRolloutLineDecoder.maximumLineBytes {
-            data.removeAll(keepingCapacity: true)
-            discarding = true
-        }
     }
 
     private func publishHealth(_ value: CodexLocalActivityHealth, force: Bool = false) async {

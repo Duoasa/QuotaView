@@ -50,6 +50,107 @@ final class CodexEphemeralMemorySmokeTests: XCTestCase {
         XCTAssertEqual(unbound.kind, .unknown)
     }
 
+    private func insertOlderMemoryStartBehindRecentLogs(_ root: URL) throws {
+        try insert(root, timestamp: now.addingTimeInterval(-120))
+        try sql(root, """
+            WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<160)
+            INSERT INTO logs(ts,ts_nanos,target,module_path,file,thread_id,feedback_log_body)
+            SELECT \(Int(now.timeIntervalSince1970)),i,'codex_core::session::handlers','codex_core::session::handlers',
+                   'core/src/session/handlers.rs','ordinary','ordinary event' FROM n
+            """)
+    }
+
+    @MainActor
+    func testVerifiedRolloutClassifiesOlderThreadOnItsFirstEventAndReleasesNextTurn() async throws {
+        let root = try directory(); defer { try? FileManager.default.removeItem(at: root) }
+        try insertOlderMemoryStartBehindRecentLogs(root)
+        let store = CodexActivityStore(titleClient: .init(executablePath: nil), sessionDirectory: root)
+        store.setMultitaskEnabled(true)
+        let session = CodexActivityPrivacy.hashIdentifier("memory")
+        func start(_ turn: String) async {
+            let event = CodexActivityEvent(event: .userPromptSubmit, sessionHash: session,
+                turnHash: CodexActivityPrivacy.hashIdentifier(turn), sessionKind: .user, source: .localRollout)
+            await store.receiveLocalRecord(.init(eventID: nil, update: .activity(event),
+                threadIdentity: .init(threadID: "memory", sessionHash: session, sessionKind: .user)), replay: false)
+        }
+        await start("turn")
+        XCTAssertEqual(store.backgroundMemorySnapshots.count, 1)
+        XCTAssertTrue(store.multitask.entries.isEmpty)
+        try insert(root, turn: "next", trigger: "user")
+        await start("next")
+        XCTAssertTrue(store.backgroundMemorySnapshots.isEmpty)
+        XCTAssertEqual(store.snapshot?.taskIdentity?.turnHash, CodexActivityPrivacy.hashIdentifier("next"))
+        await store.stop()
+    }
+
+    @MainActor
+    func testScopedSnapshotUsesExactExecutionTriggerOnItsFirstRead() async throws {
+        let root = try directory(); defer { try? FileManager.default.removeItem(at: root) }
+        try insertOlderMemoryStartBehindRecentLogs(root)
+        let store = CodexActivityStore(titleClient: .init(executablePath: nil), sessionDirectory: root)
+        store.setMultitaskEnabled(true)
+        func snapshot(_ turn: String) async throws {
+            let message: [String: Any] = ["method": "thread/snapshot", "params": [
+                "threadId": "memory", "status": ["type": "active"],
+                "currentTurn": ["id": turn, "status": "inProgress"]]]
+            let data = try JSONSerialization.data(withJSONObject: message)
+            await store.receiveScopedPublicMessage(data, connectionEpoch: 1, at: now)
+        }
+        try await snapshot("turn")
+        XCTAssertEqual(store.backgroundMemorySnapshots.count, 1)
+        XCTAssertTrue(store.multitask.entries.isEmpty)
+        try insert(root, turn: "next", trigger: "user")
+        try await snapshot("next")
+        XCTAssertTrue(store.backgroundMemorySnapshots.isEmpty)
+        XCTAssertEqual(store.snapshot?.taskIdentity?.turnHash, CodexActivityPrivacy.hashIdentifier("next"))
+        await store.stop()
+    }
+
+    func testExactLookupRejectsMismatchedIDsAndDistinguishesMissingStartFromUnreadableDatabase() async throws {
+        let root = try directory(); defer { try? FileManager.default.removeItem(at: root) }
+        try insert(root)
+        let service = CodexLocalExecutionMetadata.Service(codexHome: root)
+        let other = CodexActivityPrivacy.hashIdentifier("other")
+        let mismatch = await service.readThread("memory", sessionHash: other, now: now)
+        XCTAssertNil(mismatch)
+        let missing = await service.readThread("other", sessionHash: other, now: now)
+        XCTAssertEqual(missing?.resolvedSessions, [other])
+        XCTAssertEqual(missing?.identities, [])
+        try sql(root, "DROP TABLE logs")
+        let failed = await service.readThread("other", sessionHash: other, now: now)
+        XCTAssertNil(failed)
+    }
+
+    func testAlternatingNativeReadScopesShareEvidenceUntilForcedRefresh() async throws {
+        let root = try directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let classifier = CodexActivitySessionClassifier(codexHome: root)
+        let event = CodexActivityEvent(event: .preToolUse, sessionHash: hook().sessionHash,
+            turnHash: hook().turnHash, sessionKind: .user, source: .appServer)
+        _ = await classifier.classification(for: event, nativeThreadID: "memory")
+        _ = await classifier.classification(for: event)
+        try insert(root)
+        for id: String? in ["memory", nil, "memory", nil] {
+            let cached = await classifier.classification(for: event, nativeThreadID: id)
+            XCTAssertEqual(cached.kind, .user)
+        }
+        let refreshed = await classifier.classification(for: event, forceExecutionMetadataRead: true, nativeThreadID: "memory")
+        XCTAssertEqual(refreshed.kind, .memoryConsolidation)
+    }
+
+    func testHookAfterExactNativeReadChecksOtherThreadsForTheSameTurn() async throws {
+        let root = try directory(); defer { try? FileManager.default.removeItem(at: root) }
+        try insert(root); try insert(root, thread: "second")
+        let classifier = CodexActivitySessionClassifier(codexHome: root)
+        let event = CodexActivityEvent(event: .preToolUse, sessionHash: hook().sessionHash,
+            turnHash: hook().turnHash, sessionKind: .user, source: .appServer)
+        let native = await classifier.classification(for: event, nativeThreadID: "memory")
+        XCTAssertEqual(native.kind, .memoryConsolidation)
+        let alias = await classifier.classification(for: hook(), nativeThreadID: "memory")
+        XCTAssertEqual(alias.kind, .user)
+        XCTAssertNil(alias.executionTurnHash)
+    }
+
     func testHookHostAliasBindsOnlyTheExactNativeMemoryTurn() async throws {
         let root = try directory(); defer { try? FileManager.default.removeItem(at: root) }
         try insert(root)
@@ -327,6 +428,20 @@ final class CodexEphemeralMemorySmokeTests: XCTestCase {
             bytes: Array(record(prompt: "\\\" } } " + fake).utf8)), "turn")
     }
 
+    func testQuotedFieldBoundariesWithEscapedQuotesAndTrailingBackslashes() {
+        let marker = #"start: TurnStartOptions { turn_trigger: Some("memory_consolidation"),"#
+        for count in 0...8 {
+            let slashes = String(repeating: "\\", count: count)
+            let prompt = String(repeating: "长", count: 5_000) + slashes + "\"" + marker + slashes
+            XCTAssertEqual(CodexLocalExecutionMetadata.memoryTurnID(threadID: "memory",
+                bytes: Array(record(prompt: prompt).utf8)), "turn")
+            XCTAssertNil(CodexLocalExecutionMetadata.memoryTurnID(threadID: "memory",
+                bytes: Array(record(trigger: "user", prompt: prompt).utf8)))
+        }
+        let truncated = record().prefix { $0 != "\"" } + "\"unterminated\\\""
+        XCTAssertNil(CodexLocalExecutionMetadata.memoryTurnID(threadID: "memory", bytes: Array(truncated.utf8)))
+    }
+
     func testWrongThreadMalformedEnvelopeAndNestedFieldCannotProveMemory() {
         XCTAssertNil(CodexLocalExecutionMetadata.memoryTurnID(threadID: "other", bytes: Array(record().utf8)))
         XCTAssertNil(CodexLocalExecutionMetadata.memoryTurnID(threadID: "memory", bytes: Array(record().dropLast().utf8)))
@@ -424,6 +539,90 @@ final class CodexEphemeralMemorySmokeTests: XCTestCase {
         XCTAssertEqual(failed.status, .failed)
         XCTAssertTrue(failed.resolvedSessions.isEmpty)
         XCTAssertEqual(failed.failedSessions, [hook().sessionHash])
+    }
+
+    func testMetadataCacheHonorsWALCommitsRollbackAndCheckpoint() async throws {
+        let root = try directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        var writer: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(root.appendingPathComponent("logs_2.sqlite").path, &writer), SQLITE_OK)
+        defer { sqlite3_close(writer) }
+        XCTAssertEqual(sqlite3_exec(writer, "PRAGMA journal_mode=WAL", nil, nil, nil), SQLITE_OK)
+        try insert(root)
+        let service = CodexLocalExecutionMetadata.Service(codexHome: root)
+        let initial = await service.read(now: now)
+        XCTAssertEqual(initial.identities.map(\.threadID), ["memory"])
+        XCTAssertEqual(sqlite3_exec(writer, "BEGIN IMMEDIATE; DELETE FROM logs", nil, nil, nil), SQLITE_OK)
+        let uncommitted = await service.read(now: now)
+        XCTAssertEqual(uncommitted.identities, initial.identities)
+        XCTAssertEqual(sqlite3_exec(writer, "ROLLBACK", nil, nil, nil), SQLITE_OK)
+        let rolledBack = await service.read(now: now)
+        XCTAssertEqual(rolledBack.identities, initial.identities)
+        XCTAssertEqual(sqlite3_exec(writer, "DELETE FROM logs", nil, nil, nil), SQLITE_OK)
+        let deleted = await service.read(now: now)
+        XCTAssertTrue(deleted.identities.isEmpty)
+        XCTAssertEqual(deleted.status, .complete)
+        try insert(root, thread: "another")
+        let inserted = await service.read(now: now)
+        XCTAssertEqual(inserted.identities.map(\.threadID), ["another"])
+        XCTAssertEqual(sqlite3_wal_checkpoint_v2(writer, nil, SQLITE_CHECKPOINT_TRUNCATE, nil, nil), SQLITE_OK)
+        let checkpointed = await service.read(now: now)
+        XCTAssertEqual(checkpointed.identities, inserted.identities)
+        // An inactive observer must let the producer change modes and recreate its WAL.
+        XCTAssertEqual(sqlite3_exec(writer, "PRAGMA journal_mode=DELETE; PRAGMA journal_mode=WAL", nil, nil, nil), SQLITE_OK)
+        try insert(root, thread: "last")
+        let recreated = await service.read(now: now)
+        XCTAssertEqual(Set(recreated.identities.map(\.threadID)), ["another", "last"])
+    }
+
+    func testUnchangedDatabaseReflectsEachCallersPreferredSessions() async throws {
+        let root = try directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try insert(root, thread: "memory")
+        try insert(root, thread: "second")
+        let service = CodexLocalExecutionMetadata.Service(codexHome: root)
+        let missing = CodexLocalExecutionMetadata.Execution(sessionHash: hook(session: "absent").sessionHash, turnHash: nil)
+        let second = CodexLocalExecutionMetadata.Execution(sessionHash: hook(session: "second").sessionHash, turnHash: nil)
+        let partial = await service.read(preferred: [missing], now: now)
+        XCTAssertEqual(partial.status, .partial)
+        XCTAssertEqual(partial.failedSessions, [missing.sessionHash])
+        let preferred = await service.read(preferred: [second, second], now: now)
+        XCTAssertEqual(preferred.status, .complete)
+        XCTAssertTrue(preferred.failedSessions.isEmpty)
+        XCTAssertEqual(preferred.identities.map(\.threadID), ["second", "memory"])
+        XCTAssertEqual(preferred.resolvedSessions, partial.resolvedSessions)
+        let mixed = await service.read(preferred: [second, missing], now: now)
+        XCTAssertEqual(mixed.status, .partial)
+        XCTAssertEqual(mixed.failedSessions, [missing.sessionHash])
+    }
+
+    func testMetadataCacheRechecksTimeBoundariesAndReplacedDatabase() async throws {
+        let root = try directory(), other = try directory()
+        let fm = FileManager.default
+        defer { try? fm.removeItem(at: root); try? fm.removeItem(at: other) }
+        let time = Date(timeIntervalSince1970: 1_800_000_000)
+        try insert(root, thread: "expiring", timestamp: time.addingTimeInterval(-86_400))
+        try insert(root, thread: "future", timestamp: time.addingTimeInterval(12))
+        let service = CodexLocalExecutionMetadata.Service(codexHome: root)
+        func check(_ offset: Double, _ ids: [String]) async {
+            let result = await service.read(now: time.addingTimeInterval(offset))
+            XCTAssertEqual(result.status, .complete)
+            XCTAssertEqual(result.identities.map(\.threadID).sorted(), ids)
+        }
+        await check(0, ["expiring"])
+        await check(0.5, ["expiring"])
+        await check(1, [])
+        await check(9, [])
+        await check(10, ["future"])
+        await check(0, ["expiring"])
+        try insert(other, thread: "replacement", timestamp: time)
+        let file = root.appendingPathComponent("logs_2.sqlite")
+        XCTAssertEqual(rename(other.appendingPathComponent("logs_2.sqlite").path, file.path), 0)
+        await check(0, ["replacement"])
+        try fm.removeItem(at: file)
+        let missing = await service.read(now: time)
+        XCTAssertEqual(missing.status, .failed)
+        XCTAssertTrue(missing.identities.isEmpty)
     }
 
     func testWrongEmitterAndOutOfWindowRecordsDoNotClassify() throws {

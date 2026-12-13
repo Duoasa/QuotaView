@@ -86,7 +86,7 @@ final class ResetDustRenderingTests: XCTestCase {
                     hidesTicket: false, onReset: {}, utilities: IslandUtilityActions(state: board),
                     onHeightChange: { _ in }, claudeUsage: .init(presentation: snapshot,
                         fiveHour: nil, sevenDay: nil, quotaState: .available, planName: nil,
-                        extraUsageEnabled: nil, extraUsagePercent: nil), provider: .constant(provider))
+                        extraUsageEnabled: nil, extraUsagePercent: nil), provider: provider)
                 XCTAssertEqual(usage.resetCardIsEmpty, count == 0)
                 XCTAssertEqual(usage.displayedResetCredits, count)
             }

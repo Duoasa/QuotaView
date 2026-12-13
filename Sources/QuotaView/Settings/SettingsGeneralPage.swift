@@ -115,7 +115,7 @@ extension SettingsView {
                     .padding(3)
                     .overlay {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2)
+                            .strokeBorder(selected ? Color.primary.opacity(0.72) : .clear, lineWidth: 1.5)
                     }
                 Text(appearance.title(copy)).font(.system(size: 11, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? .primary : .secondary)
