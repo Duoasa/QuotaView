@@ -2,9 +2,9 @@
 
 <h1 align="center">QuotaView</h1>
 
-<p align="center"><strong>Dynamic Island for AI agents</strong><br>See which task needs your input, which just finished, and how much quota you have left without switching windows.</p>
+<p align="center"><strong>A Mac Dynamic Island for 17 AI coding agents</strong><br>See which Claude Code session needs a decision, when Codex reset credits expire and where to resume a task. QuotaView is a native app by Duoasa for macOS 14+. Available actions depend on the client and edition.</p>
 
-<p align="center"><a href="https://quotaview.app/en/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_nav">Website</a> · <a href="#highlights">Open-source features</a> · <strong><a href="https://quotaview.app/en/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_official">QuotaView 1.0 Official Edition ↗</a></strong> · <a href="#supported-agents">Agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows</a></p>
+<p align="center"><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_nav">Website</a> · <a href="#highlights">Open-source features</a> · <strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_official">QuotaView 1.0 Official Edition ↗</a></strong> · <a href="#supported-agents">Agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows</a></p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
@@ -13,15 +13,17 @@
 <p align="center">
   <a href="docs/media/readme/1.0/en/form-notch-en.png"><img src="docs/media/readme/1.0/en/form-notch-en.png" width="48%" alt="Tasks from multiple agents in QuotaView 1.0 Official Edition"></a>
   <a href="docs/media/readme/1.0/en/usage-overview-en.png"><img src="docs/media/readme/1.0/en/usage-overview-en.png" width="48%" alt="Usage across agents in QuotaView 1.0 Pro"></a>
-  <br><sub><a href="https://quotaview.app/en/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_preview">QuotaView 1.0 Official Edition</a> · Task list and Pro usage overview · <a href="#in-action">More screenshots</a></sub>
+  <br><sub><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_preview">QuotaView 1.0 Official Edition</a> · Task list and Pro usage overview · <a href="#in-action">More screenshots</a></sub>
 </p>
 
 <p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a> · <a href="https://quotaview.app/download/macos/official">Download QuotaView 1.0</a></strong> · <a href="#editions">Compare editions ↓</a></p>
 
+<p align="center"><a href="https://quotaview.app/claude-code-monitor/">Claude Code quotas and approvals</a> · <a href="https://quotaview.app/codex-monitor/">Codex reset credits</a> · <a href="https://quotaview.app/mac-ai-agent-monitors/">Compare Mac monitoring tools</a></p>
+
 <a name="editions"></a>
 <h2>Choose your Mac edition</h2>
 
-<p>Both editions are free to use. The full source for the open-source edition stays on GitHub. The official edition is developed separately and includes a free mode and Pro.</p>
+<p>Open Source 0.9.9 Build 6 keeps up to 4 top-level cards and its existing widgets. The separate, closed-source 1.0 app includes a 48-hour Pro trial. Afterward, Free Mode shows up to 2 cards. A one-time Pro purchase unlocks the full task list and cross-agent usage overview.</p>
 
 <table>
 <tr>
@@ -30,7 +32,7 @@
 <p><strong>0.9.9 Build 6 · Free and open source</strong></p>
 <p>Build the app yourself or keep using the features you already have.</p>
 <ul>
-<li>Connect 17 agents and view up to <strong>4 task cards</strong>.</li>
+<li>Connect 17 agents and view up to <strong>4 top-level task cards</strong>.</li>
 <li>Handle supported approvals and questions in the Island or jump back to a session.</li>
 <li>Check usage by agent and keep quota visible with desktop widgets.</li>
 </ul>
@@ -45,16 +47,18 @@
 <li><strong>Pro</strong> adds the full task list, a combined usage overview, approvals and replies in the Island, and links back to conversations.</li>
 <li>Try Pro for 48 hours from first launch. No card required.</li>
 </ul>
-<p>New features and integrations will come exclusively to this edition. The initial 1.0 release does not include desktop widgets.</p>
+<p>New features and integrations come to the official edition. New desktop widgets are planned for its next update.</p>
 </td>
 </tr>
 <tr>
 <td align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a></strong> · <a href="#build">Build from source</a></td>
-<td align="center"><strong><a href="https://quotaview.app/download/macos/official">Download 1.0</a></strong> · <a href="https://quotaview.app/en/pricing?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_plans">Compare Free and Pro ↗</a></td>
+<td align="center"><strong><a href="https://quotaview.app/download/macos/official">Download 1.0</a></strong> · <a href="https://quotaview.app/pricing?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_plans">Compare Free and Pro ↗</a></td>
 </tr>
 </table>
 
 <p><sub>The two editions update separately. You can keep using the open-source edition without switching or paying. After the 1.0 trial, use free mode or buy Pro once. Pro includes a year of in-app updates, with optional manual renewal.</sub></p>
+
+<p><sub>QuotaView is a Mac app by Duoasa. It is unrelated to the Google Cloud Service Usage API enum of the same name.</sub></p>
 
 <a name="highlights"></a>
 <h2>Open-source highlights</h2>
@@ -202,7 +206,7 @@
 </tr>
 </table>
 
-<p align="center"><strong><a href="https://quotaview.app/en/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_gallery">Explore QuotaView 1.0 on the website ↗</a></strong></p>
+<p align="center"><strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_gallery">Explore QuotaView 1.0 on the website ↗</a></strong></p>
 
 <a name="installation"></a>
 <h2>Installation and updates</h2>
