@@ -2,9 +2,9 @@
 
 <h1 align="center">QuotaView</h1>
 
-<p align="center"><strong>多 Agent 状态与用量灵动岛</strong><br>不用来回切换窗口，就能看到哪个任务在等你确认、哪个刚完成、额度还剩多少。</p>
+<p align="center"><strong>在 Mac 灵动岛里查看 17 个 AI 编程 Agent 的任务与用量</strong><br>哪个 Claude Code 会话在等你确认？Codex 重置卡什么时候到期？点开灵动岛就能查看。QuotaView 由 Duoasa 开发，支持 macOS 14+，可用操作依接入和版本而定。</p>
 
-<p align="center"><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_nav">官网</a> · <a href="#highlights">开源版功能</a> · <strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_official">QuotaView 1.0 正式版 ↗</a></strong> · <a href="#supported-agents">支持的 Agent</a> · <a href="#installation">安装</a> · <a href="#windows">Windows</a></p>
+<p align="center"><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_nav">官网</a> · <a href="#highlights">开源版功能</a> · <strong><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_official">QuotaView 1.0 正式版 ↗</a></strong> · <a href="#supported-agents">支持的 Agent</a> · <a href="#installation">安装</a> · <a href="#windows">Windows</a></p>
 
 <p align="center"><strong>简体中文</strong> · <a href="README.md">English</a></p>
 
@@ -13,15 +13,17 @@
 <p align="center">
   <a href="docs/media/readme/1.0/zh-CN/form-notch-zh-hans.png"><img src="docs/media/readme/1.0/zh-CN/form-notch-zh-hans.png" width="48%" alt="QuotaView 1.0 正式版展开后显示多个 Agent 的任务"></a>
   <a href="docs/media/readme/1.0/zh-CN/usage-overview-zh-hans.png"><img src="docs/media/readme/1.0/zh-CN/usage-overview-zh-hans.png" width="48%" alt="QuotaView 1.0 Pro 跨 Agent 用量总览"></a>
-  <br><sub><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_preview">QuotaView 1.0 正式版</a> · 任务列表与 Pro 跨 Agent 用量总览 · <a href="#in-action">更多截图</a></sub>
+  <br><sub><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_preview">QuotaView 1.0 正式版</a> · 任务列表与 Pro 跨 Agent 用量总览 · <a href="#in-action">更多截图</a></sub>
 </p>
 
 <p align="center"><strong><a href="https://quotaview.app/download/macos">下载开源稳定版</a>　·　<a href="https://quotaview.app/download/macos/official">下载 1.0 正式版</a></strong>　·　<a href="#editions">对比两个版本 ↓</a></p>
 
+<p align="center"><a href="https://quotaview.app/zh-hans/claude-code-monitor/">Claude Code 额度与审批</a> · <a href="https://quotaview.app/zh-hans/codex-monitor/">Codex 重置卡</a> · <a href="https://quotaview.app/zh-hans/mac-ai-agent-monitors/">Mac 监控工具对比</a></p>
+
 <a name="editions"></a>
 <h2>选择适合你的 Mac 版本</h2>
 
-<p>两个版本都可以免费使用。本仓库继续公开开源版的完整源码。正式版独立开发，提供免费模式和 Pro。</p>
+<p>开源版 0.9.9 Build 6 保留最多 4 张顶层任务卡和已有桌面小组件。正式版 1.0 独立开发、闭源发布，首次启动可试用 Pro 48 小时。试用后，免费模式最多显示 2 张任务卡。买断 Pro 可查看完整任务列表和跨 Agent 用量总览。</p>
 
 <table>
 <tr>
@@ -30,7 +32,7 @@
 <p><strong>0.9.9 Build 6 · 免费开源</strong></p>
 <p>适合希望自己构建应用，或继续使用现有功能的用户。</p>
 <ul>
-<li>可接入 17 个 Agent，最多显示 <strong>4 张任务卡</strong>。</li>
+<li>可接入 17 个 Agent，最多显示 <strong>4 张顶层任务卡</strong>。</li>
 <li>在灵动岛处理支持的审批与问答，或跳回原会话。</li>
 <li>按 Agent 查看额度和用量，支持桌面小组件。</li>
 </ul>
@@ -45,16 +47,18 @@
 <li><strong>Pro</strong> 提供完整任务列表、跨 Agent 用量总览、岛内审批与问答、会话跳转。</li>
 <li>首次打开即开始 48 小时 Pro 试用，无需绑卡。</li>
 </ul>
-<p>新功能和新 Agent 将仅在正式版推出。1.0 首发版暂未提供桌面小组件。</p>
+<p>新功能和新 Agent 仅在正式版推出，正式版将随下一次更新推出全新桌面小组件。</p>
 </td>
 </tr>
 <tr>
 <td align="center"><strong><a href="https://quotaview.app/download/macos">下载开源稳定版</a></strong> · <a href="#build">从源码构建</a></td>
-<td align="center"><strong><a href="https://quotaview.app/download/macos/official">下载正式版</a></strong> · <a href="https://quotaview.app/pricing?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_plans">查看 Free 与 Pro 权益 ↗</a></td>
+<td align="center"><strong><a href="https://quotaview.app/download/macos/official">下载正式版</a></strong> · <a href="https://quotaview.app/zh-hans/pricing?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_plans">查看 Free 与 Pro 权益 ↗</a></td>
 </tr>
 </table>
 
 <p><sub>两个版本独立更新。留在开源版无需购买或迁移。正式版试用结束后可继续使用免费模式，或买断 Pro。首年包含 App 内更新，之后可按需续购更新。</sub></p>
+
+<p><sub>QuotaView 是 Duoasa 开发的 Mac 应用，与 Google Cloud Service Usage API 中的同名枚举无关。</sub></p>
 
 <a name="highlights"></a>
 <h2>开源版功能亮点</h2>
@@ -202,7 +206,7 @@
 </tr>
 </table>
 
-<p align="center"><strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_gallery">前往官网了解 QuotaView 1.0 ↗</a></strong></p>
+<p align="center"><strong><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_gallery">前往官网了解 QuotaView 1.0 ↗</a></strong></p>
 
 <a name="installation"></a>
 <h2>安装与更新</h2>
