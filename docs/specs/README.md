@@ -1,8 +1,8 @@
 # QuotaView SDD 注册表
 
-## macOS 开源 0.9.9 Build 6（发布准备）
+## macOS 开源 0.9.9 Build 6（已发布，进入维护模式）
 
-[发布范围](release-0.9.9.md#build-6)包含开源版 GitHub Release 与对应的 Sparkle 更新源。
+[Build 6](release-0.9.9.md#build-6) 已发布到 GitHub Latest 与开源版 Sparkle 更新源。[发布证据与回滚](../../VERSION_HISTORY.md#macos-099-build-6)
 
 [维护模式与正式版公告](brand-announcement.md#099-build-6-公告)于本次更新首次启动时展示，可通过官网了解正式版，选择下载正式版或继续使用开源版。Build 6 源码保留在公开仓库，后续仅修复问题。[中文 README](../../README.zh-CN.md#editions) 和 [English README](../../README.md#editions) 并列介绍两个版本。
 
