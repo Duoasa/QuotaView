@@ -18,7 +18,7 @@
 
 <p align="center"><strong><a href="https://quotaview.app/download/macos">下载开源稳定版</a>　·　<a href="https://quotaview.app/download/macos/official">下载 Mac 正式版</a></strong>　·　<a href="#editions">版本对比 ↓</a></p>
 
-<p align="center"><a href="https://quotaview.app/zh-hans/claude-code-monitor/">Claude Code 额度与审批</a> · <a href="https://quotaview.app/zh-hans/codex-monitor/">Codex 重置卡</a> · <a href="https://quotaview.app/zh-hans/ccusage-alternative/">QuotaView vs ccusage</a> · <a href="https://quotaview.app/zh-hans/mac-dynamic-island-ai-agents/">Mac 灵动岛指南</a> · <a href="https://quotaview.app/zh-hans/mac-ai-agent-monitors/">Mac 监控方案对比</a></p>
+<p align="center"><a href="https://quotaview.app/zh-hans/claude-code-usage-limit/">Claude Code 5h 与每周额度</a> · <a href="https://quotaview.app/zh-hans/codex-monitor/">Codex 重置卡</a> · <a href="https://quotaview.app/zh-hans/vibe-island-alternative/">QuotaView vs Vibe Island / CodexBar</a> · <a href="https://quotaview.app/zh-hans/ccusage-alternative/">QuotaView vs ccusage</a> · <a href="https://quotaview.app/zh-hans/ai-agent-desktop-widgets/">Mac 桌面小组件</a> · <a href="https://quotaview.app/zh-hans/mac-dynamic-island-ai-agents/">Mac 灵动岛</a></p>
 
 <a name="editions"></a>
 <h2>Mac 版本对比</h2>
