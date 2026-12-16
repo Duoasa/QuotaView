@@ -6,7 +6,7 @@
 
 [维护模式与正式版公告](brand-announcement.md#099-build-6-公告)于本次更新首次启动时展示，可通过官网了解正式版，选择下载正式版或继续使用开源版。Build 6 源码保留在公开仓库，后续仅修复问题。[中文 README](../../README.zh-CN.md#editions) 和 [English README](../../README.md#editions) 并列介绍两个版本。
 
-[Agent 接入](agent-integrations.md#开源版-099-build-6)覆盖 17 个入口。[用量胶囊](island-floating-usage.md#开源版-099-build-6)沿用首个额度来源，[任务卡片](task-card-settings.md#开源版-099-build-6)保留四卡上限。[开发交接](../../HANDOFF.md#工作区与版本定位)
+[Agent 接入](agent-integrations.md#开源版-099-build-6)支持单独启用或停用各个 Agent。[用量胶囊](island-floating-usage.md#开源版-099-build-6)沿用首个额度来源，[任务卡片](task-card-settings.md#开源版-099-build-6)保留四卡上限。[开发交接](../../HANDOFF.md#工作区与版本定位)
 
 ## macOS 正式版 1.0.0 Build 184
 
