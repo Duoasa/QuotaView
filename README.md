@@ -18,7 +18,7 @@
 
 <p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a> · <a href="https://quotaview.app/download/macos/official">Download the official Mac app</a></strong> · <a href="#editions">Compare editions ↓</a></p>
 
-<p align="center"><a href="https://quotaview.app/claude-code-monitor/">Claude Code quotas and approvals</a> · <a href="https://quotaview.app/codex-monitor/">Codex reset credits</a> · <a href="https://quotaview.app/ccusage-alternative/">QuotaView vs ccusage</a> · <a href="https://quotaview.app/mac-dynamic-island-ai-agents/">Mac Dynamic Island guide</a> · <a href="https://quotaview.app/mac-ai-agent-monitors/">Compare Mac monitors</a></p>
+<p align="center"><a href="https://quotaview.app/claude-code-usage-limit/">Claude Code 5h &amp; weekly limits</a> · <a href="https://quotaview.app/codex-monitor/">Codex reset credits</a> · <a href="https://quotaview.app/vibe-island-alternative/">QuotaView vs Vibe Island &amp; CodexBar</a> · <a href="https://quotaview.app/ccusage-alternative/">QuotaView vs ccusage</a> · <a href="https://quotaview.app/ai-agent-desktop-widgets/">Mac desktop widgets</a> · <a href="https://quotaview.app/mac-dynamic-island-ai-agents/">Mac Dynamic Island</a></p>
 
 <a name="editions"></a>
 <h2>Compare Mac editions</h2>
