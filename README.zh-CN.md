@@ -2,7 +2,7 @@
 
 <h1 align="center">QuotaView</h1>
 
-<p align="center"><strong>在 Mac 灵动岛里查看 AI 编程 Agent 的任务与用量</strong><br>哪个 Claude Code 会话在等你确认？Codex 重置卡什么时候到期？点开灵动岛就能查看。QuotaView 由 Duoasa 开发，支持 macOS 14+，可用操作依接入和版本而定。</p>
+<p align="center"><strong>在 Mac 灵动岛里管理 AI 编程任务</strong><br>QuotaView 支持主流 AI 编程 Agent。无需切换窗口，就能查看任务进度、处理审批请求、查询剩余额度。由 Duoasa 开发，支持 macOS 14+，可用操作依接入和版本而定。</p>
 
 <p align="center"><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_nav">官网</a> · <a href="#highlights">开源版功能</a> · <strong><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_official">QuotaView 1.0 正式版 ↗</a></strong> · <a href="#supported-agents">支持的 Agent</a> · <a href="#installation">安装</a> · <a href="#windows">Windows</a></p>
 
@@ -80,7 +80,7 @@
 <p><strong>✋ 审批与问题，就地处理</strong></p>
 <ul>
 <li>在确认之前查看命令、工作目录、原因和权限范围。</li>
-<li>直接在灵动岛允许或拒绝 Codex、Claude Code、DeepSeek Harness 和 Antigravity 等客户端发来的兼容请求。</li>
+<li>在灵动岛直接允许或拒绝来自兼容客户端的请求。</li>
 <li>支持的 Codex 问题与 Claude Code 单选问题可在岛内回复。</li>
 <li>不支持的请求或表单提示回到原客户端处理，保留原生确认流程。</li>
 </ul>
@@ -90,7 +90,7 @@
 <td width="50%" valign="top">
 <p><strong>📊 额度、Token 与成本</strong></p>
 <ul>
-<li>切换 Codex 与 Claude Code，查看可用的 5 小时、每周额度及重置时间。</li>
+<li>按 Agent 查看剩余额度和重置时间，包括客户端提供的 5 小时额度和每周额度。</li>
 <li>按 Agent 查看近 30 天的 Token 用量、预估费用和活动热图。</li>
 <li>Codex 显示账户可提供的套餐与 Credits。Claude 官方额度可按需开启采集。</li>
 <li>用悬浮胶囊或小号或中号桌面小组件随时查看用量。</li>

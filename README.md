@@ -2,7 +2,7 @@
 
 <h1 align="center">QuotaView</h1>
 
-<p align="center"><strong>A Dynamic Island for AI coding agents on Mac</strong><br>See which Claude Code session needs a decision, when Codex reset credits expire and where to resume a task. QuotaView is a native app by Duoasa for macOS 14+. Available actions depend on the client and edition.</p>
+<p align="center"><strong>A Dynamic Island for AI coding agents on Mac</strong><br>Track progress, handle approvals, and check remaining quotas across leading coding agents without switching windows. QuotaView is a native app by Duoasa for macOS 14+. Available actions depend on the client and edition.</p>
 
 <p align="center"><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_nav">Website</a> · <a href="#highlights">Open-source features</a> · <strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_official">QuotaView 1.0 Official Edition ↗</a></strong> · <a href="#supported-agents">Agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows</a></p>
 
@@ -80,7 +80,7 @@
 <p><strong>✋ Approvals and answers in place</strong></p>
 <ul>
 <li>Review commands, working directories, reasons, and permission scopes before deciding.</li>
-<li>Approve or deny requests from compatible clients such as Codex, Claude Code, DeepSeek Harness, and Antigravity.</li>
+<li>Approve or deny requests from supported clients right in the Island.</li>
 <li>Answer supported Codex questions and Claude Code single-choice questions in place.</li>
 <li>Unsupported requests and forms return to the original client for confirmation.</li>
 </ul>
@@ -90,7 +90,7 @@
 <td width="50%" valign="top">
 <p><strong>📊 Quota, tokens, and cost</strong></p>
 <ul>
-<li>Switch between Codex and Claude Code to see available five-hour and weekly limits and reset times.</li>
+<li>Check each agent’s remaining quota and reset times, including five-hour and weekly limits when available.</li>
 <li>Explore 30 days of token usage and estimated costs per agent, along with activity heatmaps.</li>
 <li>Check your Codex plan and credits. Enable Claude quota tracking when you need it.</li>
 <li>Keep usage visible with a floating capsule and Small / Medium desktop widgets.</li>
