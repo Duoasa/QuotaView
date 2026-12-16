@@ -8,9 +8,9 @@
 
 [Agent 接入](agent-integrations.md#开源版-099-build-6)支持单独启用或停用各个 Agent。[用量胶囊](island-floating-usage.md#开源版-099-build-6)沿用首个额度来源，[任务卡片](task-card-settings.md#开源版-099-build-6)保留四卡上限。[开发交接](../../HANDOFF.md#工作区与版本定位)
 
-## macOS 正式版 1.0.0 Build 184
+## macOS 正式版 1.0.1 Build 19
 
-[官网](https://quotaview.app/)提供正式版试用和邀请。正式版与开源版使用独立的[更新渠道](../workflow/RELEASE.md)。[版本与回滚](../../VERSION_HISTORY.md#当前最新版本)
+[1.0.1 Build 19](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.1-build.19) 支持多 Agent 桌面小组件，Pro 用户可在灵动岛同时显示 3–6 个任务。详见[官网版本对比](https://quotaview.app/zh-hans/compare/)。正式版与开源版使用独立的[更新渠道](../workflow/RELEASE.md)。[版本与回滚](../../VERSION_HISTORY.md#当前最新版本)
 
 ## macOS 开源 0.9.9 Build 5 随包公告
 
