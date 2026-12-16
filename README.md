@@ -4,7 +4,7 @@
 
 <p align="center"><strong>A Dynamic Island for AI coding agents on Mac</strong><br>Track tasks and remaining quotas for Codex, Claude Code, Antigravity, and other agents at the top of your screen. Review requests in place and jump back to the right conversation. Built by Duoasa for macOS 14+. Available actions depend on the client and edition.</p>
 
-<p align="center"><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_nav">Website</a> · <a href="#highlights">Open-source features</a> · <strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_official">Official Mac app ↗</a></strong> · <a href="#supported-agents">Agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows</a></p>
+<p align="center"><a href="https://quotaview.app/"><strong>QuotaView Official Website</strong></a> · <a href="#highlights">Open-source features</a> · <strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_official">Official Mac app ↗</a></strong> · <a href="#supported-agents">Agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows</a></p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
@@ -18,7 +18,7 @@
 
 <p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a> · <a href="https://quotaview.app/download/macos/official">Download the official Mac app</a></strong> · <a href="#editions">Compare editions ↓</a></p>
 
-<p align="center"><a href="https://quotaview.app/claude-code-monitor/">Claude Code quotas and approvals</a> · <a href="https://quotaview.app/codex-monitor/">Codex reset credits</a> · <a href="https://quotaview.app/mac-ai-agent-monitors/">Compare Mac monitoring tools</a></p>
+<p align="center"><a href="https://quotaview.app/claude-code-monitor/">Claude Code quotas and approvals</a> · <a href="https://quotaview.app/codex-monitor/">Codex reset credits</a> · <a href="https://quotaview.app/ccusage-alternative/">QuotaView vs ccusage</a> · <a href="https://quotaview.app/mac-dynamic-island-ai-agents/">Mac Dynamic Island guide</a> · <a href="https://quotaview.app/mac-ai-agent-monitors/">Compare Mac monitors</a></p>
 
 <a name="editions"></a>
 <h2>Compare Mac editions</h2>
