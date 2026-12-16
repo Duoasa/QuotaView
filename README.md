@@ -2,9 +2,9 @@
 
 <h1 align="center">QuotaView</h1>
 
-<p align="center"><strong>A Dynamic Island for AI coding agents on Mac</strong><br>Track progress, handle approvals, and check remaining quotas across leading coding agents without switching windows. QuotaView is a native app by Duoasa for macOS 14+. Available actions depend on the client and edition.</p>
+<p align="center"><strong>A Dynamic Island for AI coding agents on Mac</strong><br>Track tasks and remaining quotas for Codex, Claude Code, Antigravity, and other agents at the top of your screen. Review requests in place and jump back to the right conversation. Built by Duoasa for macOS 14+. Available actions depend on the client and edition.</p>
 
-<p align="center"><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_nav">Website</a> · <a href="#highlights">Open-source features</a> · <strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_official">QuotaView 1.0 Official Edition ↗</a></strong> · <a href="#supported-agents">Agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows</a></p>
+<p align="center"><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_nav">Website</a> · <a href="#highlights">Open-source features</a> · <strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_official">Official Mac app ↗</a></strong> · <a href="#supported-agents">Agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows</a></p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
@@ -13,50 +13,41 @@
 <p align="center">
   <a href="docs/media/readme/1.0/en/form-notch-en.png"><img src="docs/media/readme/1.0/en/form-notch-en.png" width="48%" alt="Tasks from multiple agents in QuotaView 1.0 Official Edition"></a>
   <a href="docs/media/readme/1.0/en/usage-overview-en.png"><img src="docs/media/readme/1.0/en/usage-overview-en.png" width="48%" alt="Usage across agents in QuotaView 1.0 Pro"></a>
-  <br><sub><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_preview">QuotaView 1.0 Official Edition</a> · Task list and Pro usage overview · <a href="#in-action">More screenshots</a></sub>
+  <br><sub><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_preview">Official Mac app · 1.0 screenshots</a> · Task list and Pro usage overview · <a href="#in-action">More screenshots</a></sub>
 </p>
 
-<p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a> · <a href="https://quotaview.app/download/macos/official">Download QuotaView 1.0</a></strong> · <a href="#editions">Compare editions ↓</a></p>
+<p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a> · <a href="https://quotaview.app/download/macos/official">Download the official Mac app</a></strong> · <a href="#editions">Compare editions ↓</a></p>
 
 <p align="center"><a href="https://quotaview.app/claude-code-monitor/">Claude Code quotas and approvals</a> · <a href="https://quotaview.app/codex-monitor/">Codex reset credits</a> · <a href="https://quotaview.app/mac-ai-agent-monitors/">Compare Mac monitoring tools</a></p>
 
 <a name="editions"></a>
-<h2>Choose your Mac edition</h2>
+<h2>Compare Mac editions</h2>
 
-<p>Open Source 0.9.9 Build 6 keeps up to 4 top-level cards and its existing widgets. The separate, closed-source 1.0 app includes a 48-hour Pro trial. Afterward, Free Mode shows up to 2 cards. A one-time Pro purchase unlocks the full task list and cross-agent usage overview.</p>
+This repository contains the open-source app. The [official Mac app 1.0.1 Build 19](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.1-build.19) is closed source. Its 48-hour Pro trial starts on first launch, with no credit card required. Afterward, keep using Free Mode or buy Pro once.
 
-<table>
-<tr>
-<td width="50%" valign="top">
-<h3>QuotaView Open Source</h3>
-<p><strong>0.9.9 Build 6 · Free and open source</strong></p>
-<p>Build the app yourself or keep using the features you already have.</p>
-<ul>
-<li>Connect multiple agents and view up to <strong>4 top-level task cards</strong>.</li>
-<li>Handle supported approvals and questions in the Island or jump back to a session.</li>
-<li>Check usage by agent and keep quota visible with desktop widgets.</li>
-</ul>
-<p>Build 6 is the last feature update. All current features stay free. Future updates will only fix bugs.</p>
-</td>
-<td width="50%" valign="top">
-<h3>QuotaView 1.0 Official Edition</h3>
-<p><strong>Closed source · Free mode or a one-time Pro purchase</strong></p>
-<p>Follow several projects at once and see usage across agents in one place.</p>
-<ul>
-<li><strong>Free mode</strong> shows <strong>2 task cards</strong>, task details, and usage by agent.</li>
-<li><strong>Pro</strong> adds the full task list, a combined usage overview, approvals and replies in the Island, and links back to conversations.</li>
-<li>Try Pro for 48 hours from first launch. No card required.</li>
-</ul>
-<p>New features and integrations come to the official edition. New desktop widgets are planned for its next update.</p>
-</td>
-</tr>
-<tr>
-<td align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a></strong> · <a href="#build">Build from source</a></td>
-<td align="center"><strong><a href="https://quotaview.app/download/macos/official">Download 1.0</a></strong> · <a href="https://quotaview.app/pricing?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_plans">Compare Free and Pro ↗</a></td>
-</tr>
-</table>
+| Features & licensing | Open Source 0.9.9 Build 6 | Official 1.0.1 Pro | Official 1.0.1 Free Mode |
+| --- | :---: | :---: | :---: |
+| Price | Free | One-time | Free |
+| Top-level task card limit | 4 | Full list · 3–6 at a time | 2 |
+| Supported agents | 17 | 17 | 17 |
+| Task details | ✓ | ✓ | ✓ |
+| Per-agent usage, costs and heatmaps | ✓ | ✓ | ✓ |
+| Cross-agent usage overview | ✗ | ✓ | ✗ |
+| In-island approvals and replies | ✓ | ✓ | ✗ |
+| Jump to the original conversation | ✓ | ✓ | ✗ |
+| View Codex reset credits | ✓ | ✓ | ✓ |
+| Use reset credits in the app | ✓ | ✓ | ✗ |
+| Task effects | Legacy 3 | All 3 + future effects | Quantum Noise |
+| Desktop widgets | Codex only | Three sizes · Arrange multiple agents | ✗ |
+| New features and agents | ✗ | ✓ | Varies by feature |
+| Bug fixes | ✓ | ✓ | ✓ |
+| Public source code | ✓ | ✗ | ✗ |
+| In-app update channel | Open Source | Official | Official |
+| macOS | [Download](https://quotaview.app/download/macos) | [Buy Pro](https://quotaview.app/pricing?utm_source=github&utm_medium=readme&utm_campaign=macos&utm_content=en_plans) | [Download](https://quotaview.app/download/macos/official) |
 
-<p><sub>The two editions update separately. You can keep using the open-source edition without switching or paying. After the 1.0 trial, use free mode or buy Pro once. Pro includes a year of in-app updates, with optional manual renewal.</sub></p>
+A perpetual license for one Mac costs US$19.90 and includes 365 days of in-app updates. Renewing updates is optional. Approvals, conversation shortcuts, and quota data depend on the client.
+
+[Compare editions online](https://quotaview.app/compare/) · [Desktop widgets](https://quotaview.app/#widgets) · [Build from source](#build)
 
 <p><sub>QuotaView is a Mac app by Duoasa. It is unrelated to the Google Cloud Service Usage API enum of the same name.</sub></p>
 
@@ -93,7 +84,7 @@
 <li>Check each agent’s remaining quota and reset times, including five-hour and weekly limits when available.</li>
 <li>Explore 30 days of token usage and estimated costs per agent, along with activity heatmaps.</li>
 <li>Check your Codex plan and credits. Enable Claude quota tracking when you need it.</li>
-<li>Keep usage visible with a floating capsule and Small / Medium desktop widgets.</li>
+<li>Check your first quota source in the floating capsule or add a small or medium Codex widget to your desktop.</li>
 </ul>
 </td>
 <td width="50%" valign="top">
@@ -194,9 +185,9 @@
 </details>
 
 <a name="in-action"></a>
-<h2>QuotaView 1.0 in action</h2>
+<h2>Official Mac app in action</h2>
 
-<p>These screenshots show the <strong>1.0 Official Edition</strong>. After the trial, approvals in the Island, jumping to conversations, and using reset credits require Pro in 1.0. The open-source edition keeps its existing support for these actions.</p>
+<p>These screenshots show the <strong>1.0 release</strong>. In the official app, in-place approvals, conversation shortcuts, and using Codex reset credits require a Pro trial or license. The open-source edition keeps its existing support for these actions.</p>
 
 <table>
 <tr>
@@ -206,20 +197,21 @@
 </tr>
 </table>
 
-<p align="center"><strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_gallery">Explore QuotaView 1.0 on the website ↗</a></strong></p>
+<p align="center"><strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_gallery">Explore the official Mac app ↗</a></strong></p>
 
 <a name="installation"></a>
 <h2>Installation and updates</h2>
 
-<p>Both editions support Apple silicon and Intel Macs running macOS 14 or later. Each download link points to the latest published build of that edition. See <a href="VERSION_HISTORY.md">version history</a> for the current releases.</p>
+<p>Both editions support Apple silicon and Intel Macs running macOS 14 or later. Each link downloads the latest release of that edition. See the <a href="VERSION_HISTORY.md#当前最新版本">version history</a> or the <a href="https://quotaview.app/guide/">installation and compatibility guide</a>.</p>
 
 <ol>
 <li>Download the <a href="https://quotaview.app/download/macos">stable open-source edition</a>, unzip it, and open <code>QuotaView.app</code>. For the <a href="https://quotaview.app/download/macos/official">official edition</a>, unzip the download, open the DMG, and drag the app to Applications.</li>
 <li>Open Settings → Agent integration and enable the agents installed on your Mac. QuotaView can discover local Codex tasks automatically.</li>
 <li>After installing hooks or plugins, start a new session or restart the client when prompted.</li>
+<li>To add a widget, right-click the desktop, choose Edit Widgets, and search for QuotaView. During the Pro trial or after purchase, choose and arrange agents for each size in Settings → Widgets to see quotas and your DeepSeek balance.</li>
 </ol>
 
-<p>Automatic update checks are on by default. You can turn them off in Settings. Downloads and installation require confirmation. The open-source edition will never switch to the official edition automatically.</p>
+<p>The editions update separately. You can turn off automatic update checks in Settings. To switch from the open-source app to the official app, download and install it manually.</p>
 
 <details>
 <summary><strong>What’s new in Open Source 0.9.9 Build 6</strong></summary>
@@ -249,7 +241,7 @@
 <a name="privacy"></a>
 <h2>Privacy and local processing</h2>
 
-<p>Task information is processed locally. QuotaView does not send task content to a QuotaView service or collect login credentials. Integration setup backs up client configuration and manages only its own entries. Live quota queries and resets use the relevant provider service.</p>
+<p>QuotaView processes tasks on your Mac. Conversations, approval details, and agent credentials stay on your Mac. QuotaView backs up client configurations and manages only its own entries. Quota queries and resets go directly to the relevant provider. The official app uses online services for purchases, license activation, and email recovery. <a href="https://quotaview.app/privacy">Privacy policy</a></p>
 
 <p>Codex resets retain only a local operation record for safe retries. Please omit credentials and raw session logs from bug reports.</p>
 
