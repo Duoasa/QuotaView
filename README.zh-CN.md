@@ -4,7 +4,7 @@
 
 <p align="center"><strong>在 Mac 灵动岛里管理 AI 编程任务</strong><br>在屏幕顶部查看 Codex、Claude Code、Antigravity 等 Agent 的任务进度和剩余额度，处理审批请求，一键回到对应的会话。QuotaView 由 Duoasa 开发，支持 macOS 14 及以上版本。可用操作取决于客户端和版本。</p>
 
-<p align="center"><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_nav">官网</a> · <a href="#highlights">开源版功能</a> · <strong><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_official">Mac 正式版 ↗</a></strong> · <a href="#supported-agents">支持的 Agent</a> · <a href="#installation">安装</a> · <a href="#windows">Windows</a></p>
+<p align="center"><a href="https://quotaview.app/zh-hans/"><strong>QuotaView 官网</strong></a> · <a href="#highlights">开源版功能</a> · <strong><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_official">Mac 正式版 ↗</a></strong> · <a href="#supported-agents">支持的 Agent</a> · <a href="#installation">安装</a> · <a href="#windows">Windows</a></p>
 
 <p align="center"><strong>简体中文</strong> · <a href="README.md">English</a></p>
 
@@ -18,7 +18,7 @@
 
 <p align="center"><strong><a href="https://quotaview.app/download/macos">下载开源稳定版</a>　·　<a href="https://quotaview.app/download/macos/official">下载 Mac 正式版</a></strong>　·　<a href="#editions">版本对比 ↓</a></p>
 
-<p align="center"><a href="https://quotaview.app/zh-hans/claude-code-monitor/">Claude Code 额度与审批</a> · <a href="https://quotaview.app/zh-hans/codex-monitor/">Codex 重置卡</a> · <a href="https://quotaview.app/zh-hans/mac-ai-agent-monitors/">Mac 监控工具对比</a></p>
+<p align="center"><a href="https://quotaview.app/zh-hans/claude-code-monitor/">Claude Code 额度与审批</a> · <a href="https://quotaview.app/zh-hans/codex-monitor/">Codex 重置卡</a> · <a href="https://quotaview.app/zh-hans/ccusage-alternative/">QuotaView vs ccusage</a> · <a href="https://quotaview.app/zh-hans/mac-dynamic-island-ai-agents/">Mac 灵动岛指南</a> · <a href="https://quotaview.app/zh-hans/mac-ai-agent-monitors/">Mac 监控方案对比</a></p>
 
 <a name="editions"></a>
 <h2>Mac 版本对比</h2>
