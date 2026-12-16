@@ -2,7 +2,7 @@
 
 <h1 align="center">QuotaView</h1>
 
-<p align="center"><strong>在 Mac 灵动岛里查看 17 个 AI 编程 Agent 的任务与用量</strong><br>哪个 Claude Code 会话在等你确认？Codex 重置卡什么时候到期？点开灵动岛就能查看。QuotaView 由 Duoasa 开发，支持 macOS 14+，可用操作依接入和版本而定。</p>
+<p align="center"><strong>在 Mac 灵动岛里查看 AI 编程 Agent 的任务与用量</strong><br>哪个 Claude Code 会话在等你确认？Codex 重置卡什么时候到期？点开灵动岛就能查看。QuotaView 由 Duoasa 开发，支持 macOS 14+，可用操作依接入和版本而定。</p>
 
 <p align="center"><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_nav">官网</a> · <a href="#highlights">开源版功能</a> · <strong><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_official">QuotaView 1.0 正式版 ↗</a></strong> · <a href="#supported-agents">支持的 Agent</a> · <a href="#installation">安装</a> · <a href="#windows">Windows</a></p>
 
@@ -32,7 +32,7 @@
 <p><strong>0.9.9 Build 6 · 免费开源</strong></p>
 <p>适合希望自己构建应用，或继续使用现有功能的用户。</p>
 <ul>
-<li>可接入 17 个 Agent，最多显示 <strong>4 张顶层任务卡</strong>。</li>
+<li>可接入多个 Agent，最多显示 <strong>4 张顶层任务卡</strong>。</li>
 <li>在灵动岛处理支持的审批与问答，或跳回原会话。</li>
 <li>按 Agent 查看额度和用量，支持桌面小组件。</li>
 </ul>
@@ -119,7 +119,7 @@
 <td width="50%" valign="top">
 <p><strong>⚡ 本地处理，按需工作</strong></p>
 <ul>
-<li>统一管理 17 个 Agent，各自启用、停用并查看连接状态。</li>
+<li>可单独启用或停用每个 Agent，并查看其连接状态。</li>
 <li>通过本地接口、会话记录、Hook 或插件接入，在本机处理任务信息。</li>
 <li>减少后台重复读取，Claude 转录后台解析，特效渲染器按需加载。</li>
 <li>可按需关闭未使用的接入，下载和安装更新由你确认。</li>
@@ -224,7 +224,7 @@
 <details>
 <summary><strong>开源版 0.9.9 Build 6 更新内容</strong></summary>
 <ul>
-<li>新增 Orca、T3 Code、WorkBuddy、ZCode、Pi 和 Qoder，共 17 个接入入口。</li>
+<li>新增对 Orca、T3 Code、WorkBuddy、ZCode、Pi 和 Qoder 的支持。</li>
 <li>按 Agent 查看近 30 天的 Token 用量和预估费用，只刷新当前选中的 Agent。</li>
 <li>Orca 或 T3 Code 调用 Codex 时，同一轮任务只显示一张卡片。审批和回答仍发回原会话。</li>
 <li>切换 Codex 账号或工作区后，旧请求的结果不会覆盖当前用量。</li>

@@ -2,7 +2,7 @@
 
 <h1 align="center">QuotaView</h1>
 
-<p align="center"><strong>A Mac Dynamic Island for 17 AI coding agents</strong><br>See which Claude Code session needs a decision, when Codex reset credits expire and where to resume a task. QuotaView is a native app by Duoasa for macOS 14+. Available actions depend on the client and edition.</p>
+<p align="center"><strong>A Dynamic Island for AI coding agents on Mac</strong><br>See which Claude Code session needs a decision, when Codex reset credits expire and where to resume a task. QuotaView is a native app by Duoasa for macOS 14+. Available actions depend on the client and edition.</p>
 
 <p align="center"><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_nav">Website</a> · <a href="#highlights">Open-source features</a> · <strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_official">QuotaView 1.0 Official Edition ↗</a></strong> · <a href="#supported-agents">Agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows</a></p>
 
@@ -32,7 +32,7 @@
 <p><strong>0.9.9 Build 6 · Free and open source</strong></p>
 <p>Build the app yourself or keep using the features you already have.</p>
 <ul>
-<li>Connect 17 agents and view up to <strong>4 top-level task cards</strong>.</li>
+<li>Connect multiple agents and view up to <strong>4 top-level task cards</strong>.</li>
 <li>Handle supported approvals and questions in the Island or jump back to a session.</li>
 <li>Check usage by agent and keep quota visible with desktop widgets.</li>
 </ul>
@@ -119,7 +119,7 @@
 <td width="50%" valign="top">
 <p><strong>⚡ Local processing, work on demand</strong></p>
 <ul>
-<li>Manage 17 agent integrations with independent switches and connection status.</li>
+<li>Turn each agent integration on or off and check its connection status.</li>
 <li>Read task status on your Mac via local APIs, session records, hooks, or plugins.</li>
 <li>Reduce repeated reads, parse Claude transcripts in the background, and load effect renderers on demand.</li>
 <li>Turn off unused integrations and decide when to download and install updates.</li>
@@ -133,7 +133,7 @@
 <a name="supported-agents"></a>
 <h2>Supported agents</h2>
 
-<p>Choose from 17 integrations in Settings → Agent integration. Devin Desktop and Devin CLI have separate switches.</p>
+<p>Choose which agents to enable in Settings → Agent integration. Devin Desktop and Devin CLI have separate switches.</p>
 
 <table class="agents">
 <tr>
@@ -224,7 +224,7 @@
 <details>
 <summary><strong>What’s new in Open Source 0.9.9 Build 6</strong></summary>
 <ul>
-<li>Orca, T3 Code, WorkBuddy, ZCode, Pi, and Qoder bring the total to 17 integrations.</li>
+<li>Added support for Orca, T3 Code, WorkBuddy, ZCode, Pi, and Qoder.</li>
 <li>View 30 days of token counts and estimated costs per agent. Refresh updates only the selected agent.</li>
 <li>Orca and T3 Code tasks that match the same Codex turn share one card. Approvals and answers still go back to the original session.</li>
 <li>After you switch Codex accounts or workspaces, late responses no longer overwrite current usage.</li>
