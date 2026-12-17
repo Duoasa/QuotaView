@@ -18,7 +18,7 @@
 
 <p align="center"><strong><a href="https://quotaview.app/download/macos">下载开源稳定版</a>　·　<a href="https://quotaview.app/download/macos/official">下载 Mac 正式版</a></strong>　·　<a href="#editions">版本对比 ↓</a></p>
 
-<p align="center"><a href="https://quotaview.app/zh-hans/claude-code-usage-limit/">Claude Code 5h 与每周额度</a> · <a href="https://quotaview.app/zh-hans/codex-monitor/">Codex 重置卡</a> · <a href="https://quotaview.app/zh-hans/vibe-island-alternative/">QuotaView vs Vibe Island / CodexBar</a> · <a href="https://quotaview.app/zh-hans/ccusage-alternative/">QuotaView vs ccusage</a> · <a href="https://quotaview.app/zh-hans/ai-agent-desktop-widgets/">Mac 桌面小组件</a> · <a href="https://quotaview.app/zh-hans/mac-dynamic-island-ai-agents/">Mac 灵动岛</a></p>
+<p align="center"><a href="https://quotaview.app/zh-hans/ai-coding-limits/">AI 编程额度与重置卡计算器</a> · <a href="https://quotaview.app/zh-hans/claude-code-usage-limit/">Claude Code 5h 与每周额度</a> · <a href="https://quotaview.app/zh-hans/codex-rate-limit/">Codex 重置卡</a> · <a href="https://quotaview.app/zh-hans/codexbar-alternative/">QuotaView vs CodexBar</a> · <a href="https://quotaview.app/zh-hans/notchnook-alternative/">vs NotchNook</a> · <a href="https://quotaview.app/zh-hans/vibe-island-alternative/">vs Vibe Island</a> · <a href="https://quotaview.app/zh-hans/ccusage-alternative/">vs ccusage</a> · <a href="https://quotaview.app/zh-hans/ai-agent-desktop-widgets/">Mac 桌面小组件</a> · <a href="https://quotaview.app/zh-hans/changelog/">更新日志</a></p>
 
 <a name="editions"></a>
 <h2>Mac 版本对比</h2>
@@ -203,6 +203,16 @@
 <h2>安装与更新</h2>
 
 <p>两个版本均支持 macOS 14 及以上版本，兼容 Apple 芯片和 Intel Mac。下载链接始终指向各自最新的已发布版本。详见<a href="VERSION_HISTORY.md#当前最新版本">版本历史</a>和<a href="https://quotaview.app/zh-hans/guide/">安装与兼容指南</a>。</p>
+
+<p><strong>通过 Homebrew 安装</strong>（<a href="https://github.com/Duoasa/homebrew-tap"><code>Duoasa/homebrew-tap</code></a>）：</p>
+
+```bash
+# Mac 正式版（1.0.1 Build 19，含 48 小时 Pro 试用与免费模式）
+brew install --cask duoasa/tap/quotaview
+
+# 开源稳定版（0.9.9 Build 6，GPL-3.0-only）
+brew install --cask duoasa/tap/quotaview-oss
+```
 
 <ol>
 <li>选择<a href="https://quotaview.app/download/macos">开源稳定版</a>，解压后打开 <code>QuotaView.app</code>。也可以<a href="https://quotaview.app/download/macos/official">下载正式版</a>，解压后打开 DMG，将 App 拖入「应用程序」。</li>
