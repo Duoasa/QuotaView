@@ -18,7 +18,7 @@
 
 <p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a> · <a href="https://quotaview.app/download/macos/official">Download the official Mac app</a></strong> · <a href="#editions">Compare editions ↓</a></p>
 
-<p align="center"><a href="https://quotaview.app/claude-code-usage-limit/">Claude Code 5h &amp; weekly limits</a> · <a href="https://quotaview.app/codex-monitor/">Codex reset credits</a> · <a href="https://quotaview.app/vibe-island-alternative/">QuotaView vs Vibe Island &amp; CodexBar</a> · <a href="https://quotaview.app/ccusage-alternative/">QuotaView vs ccusage</a> · <a href="https://quotaview.app/ai-agent-desktop-widgets/">Mac desktop widgets</a> · <a href="https://quotaview.app/mac-dynamic-island-ai-agents/">Mac Dynamic Island</a></p>
+<p align="center"><a href="https://quotaview.app/ai-coding-limits/">AI Coding Limits &amp; Reset Calculator</a> · <a href="https://quotaview.app/claude-code-usage-limit/">Claude Code 5h &amp; weekly limits</a> · <a href="https://quotaview.app/codex-rate-limit/">Codex reset credits</a> · <a href="https://quotaview.app/codexbar-alternative/">QuotaView vs CodexBar</a> · <a href="https://quotaview.app/notchnook-alternative/">vs NotchNook</a> · <a href="https://quotaview.app/vibe-island-alternative/">vs Vibe Island</a> · <a href="https://quotaview.app/ccusage-alternative/">vs ccusage</a> · <a href="https://quotaview.app/ai-agent-desktop-widgets/">Mac desktop widgets</a> · <a href="https://quotaview.app/changelog/">Changelog</a></p>
 
 <a name="editions"></a>
 <h2>Compare Mac editions</h2>
@@ -203,6 +203,16 @@ A perpetual license for one Mac costs US$19.90 and includes 365 days of in-app u
 <h2>Installation and updates</h2>
 
 <p>Both editions support Apple silicon and Intel Macs running macOS 14 or later. Each link downloads the latest release of that edition. See the <a href="VERSION_HISTORY.md#当前最新版本">version history</a> or the <a href="https://quotaview.app/guide/">installation and compatibility guide</a>.</p>
+
+<p><strong>Install via Homebrew</strong> (<a href="https://github.com/Duoasa/homebrew-tap"><code>Duoasa/homebrew-tap</code></a>):</p>
+
+```bash
+# Official Mac edition (1.0.1 Build 19, 48-hour Pro trial + Free Mode)
+brew install --cask duoasa/tap/quotaview
+
+# Open-source edition (0.9.9 Build 6, GPL-3.0-only)
+brew install --cask duoasa/tap/quotaview-oss
+```
 
 <ol>
 <li>Download the <a href="https://quotaview.app/download/macos">stable open-source edition</a>, unzip it, and open <code>QuotaView.app</code>. For the <a href="https://quotaview.app/download/macos/official">official edition</a>, unzip the download, open the DMG, and drag the app to Applications.</li>
