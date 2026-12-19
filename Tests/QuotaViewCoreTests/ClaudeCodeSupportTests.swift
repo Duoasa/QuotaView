@@ -1,5 +1,7 @@
+import CryptoKit
 import Darwin
 import Foundation
+import SQLite3
 import XCTest
 @testable import QuotaView
 @testable import QuotaViewCore
@@ -169,7 +171,7 @@ final class ClaudeCodeSupportTests: XCTestCase {
             XCTAssertTrue(summary.complete)
             XCTAssertEqual(summary.lifetimeTokens, 1200)
             XCTAssertEqual(summary.days.count, 1)
-            XCTAssertEqual(try XCTUnwrap(summary.days.first?.estimatedCost), 0.0072, accuracy: 1e-10)
+            XCTAssertEqual(try XCTUnwrap(summary.days.first?.estimatedCost), 0.0024, accuracy: 1e-10)
         }
     }
 
@@ -193,7 +195,7 @@ final class ClaudeCodeSupportTests: XCTestCase {
         XCTAssertEqual(summary.lifetimeTokens, 1_000_005)
         XCTAssertTrue(summary.complete)
         XCTAssertEqual(summary.days.count, 2)
-        XCTAssertEqual(summary.days.first?.estimatedCost ?? -1, 6, accuracy: 0.0001)
+        XCTAssertEqual(summary.days.first?.estimatedCost ?? -1, 2, accuracy: 0.0001)
         XCTAssertNil(summary.days.last?.estimatedCost)
         for day in summary.days { XCTAssertEqual(utc.startOfDay(for: day.date), day.date) }
 
@@ -202,6 +204,34 @@ final class ClaudeCodeSupportTests: XCTestCase {
         try handle.close()
         let incremental = await scanner.scan()
         XCTAssertEqual(incremental.lifetimeTokens, 1_000_015)
+    }
+
+    func testDailyCostPricesCacheTokensAtTheirOwnRatesAndCorrectsTheArchive() async throws {
+        let project = temporary.appendingPathComponent("projects/demo", isDirectory: true)
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let usage: [String: Any] = ["input_tokens": 1_000_000, "output_tokens": 1_000_000, "cache_read_input_tokens": 8_000_000,
+                                    "cache_creation_input_tokens": 2_000_000,
+                                    "cache_creation": ["ephemeral_5m_input_tokens": 1_000_000, "ephemeral_1h_input_tokens": 1_000_000]]
+        try (line(["type": "assistant", "requestId": "r1", "timestamp": "2026-10-01T10:00:00Z",
+                   "message": ["id": "m1", "model": "claude-sonnet-5", "usage": usage]]) + Data([10]))
+            .write(to: project.appendingPathComponent("a.jsonl"))
+        let plain = await ClaudeCodeUsageScanner(projectsURL: temporary.appendingPathComponent("projects")).scan()
+        let expected = 2 + 10 + 2.5 + 4 + 8 * 0.2
+        XCTAssertEqual(plain.lifetimeTokens, 12_000_000)
+        XCTAssertEqual(try XCTUnwrap(plain.days.first?.estimatedCost), expected, accuracy: 1e-9)
+
+        let day = Int64(plain.days[0].date.timeIntervalSince1970)
+        let key = Data(SHA256.hash(data: Data("m1:r1".utf8))).base64EncodedString()
+        // A row saved by the earlier estimate priced all 12M tokens at the input/output mean.
+        let archive = temporary.appendingPathComponent("archive.sqlite")
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(archive.path, &db), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(db, "CREATE TABLE usage(id TEXT PRIMARY KEY,day INTEGER,tokens INTEGER,cost REAL) WITHOUT ROWID;"
+            + "INSERT INTO usage VALUES('\(key)',\(day),12000000,72.0)", nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+        let archived = await ClaudeCodeUsageScanner(projectsURL: temporary.appendingPathComponent("projects"), archiveURL: archive).scan()
+        XCTAssertEqual(archived.lifetimeTokens, 12_000_000)
+        XCTAssertEqual(try XCTUnwrap(archived.days.first?.estimatedCost), expected, accuracy: 1e-9)
     }
 
     func testIncrementalUsageTracksCopiesRewritesAndRemoval() async throws {

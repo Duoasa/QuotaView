@@ -183,7 +183,8 @@ public actor ClaudeCodeUsageScanner {
             var sum = 0.0
             for model in usageByModel.keys.sorted() {
                 guard let usage = usageByModel[model], usage.total != 0 else { continue }
-                guard let cost = TokenHistoryPricing.estimate(usage.total ?? 0, model: model) else { return nil }
+                // Cache reads dominate Claude Code traffic and are billed far below input or output.
+                guard let cost = ClaudeCodePricing.cost(model: model, usage: usage) else { return nil }
                 sum += cost
             }
             return sum
@@ -283,7 +284,7 @@ public actor ClaudeCodeUsageScanner {
                     for (key, entry) in fresh {
                         if let count = entry.usage.total,
                            archive.insert(key: key, date: labels.day(for: entry.date), tokens: count,
-                                          cost: TokenHistoryPricing.estimate(count, model: entry.model)) {
+                                          cost: ClaudeCodePricing.cost(model: entry.model, usage: entry.usage)) {
                             savedNewEntries = true
                         }
                     }
@@ -334,7 +335,7 @@ public actor ClaudeCodeUsageScanner {
             let schema = "CREATE TABLE IF NOT EXISTS usage(id TEXT PRIMARY KEY,day INTEGER,tokens INTEGER,cost REAL) WITHOUT ROWID; BEGIN"
             var insert: OpaquePointer?
             guard sqlite3_exec(connection,schema,nil,nil,nil) == SQLITE_OK,
-                  sqlite3_prepare_v2(connection,"INSERT INTO usage VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET tokens=excluded.tokens,cost=excluded.cost WHERE excluded.tokens>usage.tokens",-1,&insert,nil) == SQLITE_OK,
+                  sqlite3_prepare_v2(connection,"INSERT INTO usage VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET tokens=excluded.tokens,cost=excluded.cost WHERE excluded.tokens>usage.tokens OR (excluded.tokens=usage.tokens AND excluded.cost IS NOT NULL AND usage.cost IS NOT excluded.cost)",-1,&insert,nil) == SQLITE_OK,
                   let insert else { sqlite3_close(connection); return nil }
             db = connection; statement = insert
         }
