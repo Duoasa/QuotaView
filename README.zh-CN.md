@@ -23,18 +23,20 @@
 <a name="editions"></a>
 <h2>Mac 版本对比</h2>
 
-本仓库提供开源版源码。[正式版 1.0.1 Build 19](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.1-build.19) 闭源发布，首次打开可免费试用 Pro 48 小时，无需绑卡。试用结束后可继续使用免费模式，或买断 Pro。
+本仓库提供开源版源码。[正式版 1.0.2 Build 38](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.2-build.38) 闭源发布，首次打开可免费试用 Pro 48 小时，无需绑卡。试用结束后可继续使用免费模式，或买断 Pro。
 
-| 功能与授权 | 开源版 0.9.9 Build 6 | 正式版 1.0.1 Pro | 正式版 1.0.1 免费模式 |
+| 功能与授权 | 开源版 0.9.9 Build 6 | 正式版 1.0.2 Pro | 正式版 1.0.2 免费模式 |
 | --- | :---: | :---: | :---: |
 | 价格 | 免费 | 一次买断 | 免费 |
 | 顶层任务卡上限 | 4 | 完整任务列表 · 同时显示 3–6 个 | 2 |
 | 接入 Agent 数量 | 17 | 17 | 17 |
 | 任务详情 | ✓ | ✓ | ✓ |
 | 单 Agent 用量、成本与热图 | ✓ | ✓ | ✓ |
+| 任务卡缓存命中率 | ✗ | ✓ | ✓ |
 | 跨 Agent 用量总览 | ✗ | ✓ | ✗ |
 | 岛内审批与问答 | ✓ | ✓ | ✗ |
 | 一键前往原对话 | ✓ | ✓ | ✗ |
+| 重置雷达 | ✗ | 持续使用 | 体验 1 次 |
 | 查看 Codex 重置卡 | ✓ | ✓ | ✓ |
 | 在 App 内使用重置卡 | ✓ | ✓ | ✗ |
 | 任务特效 | 旧版 3 种 | 全部 3 种 + 后续新增 | 量子噪点 |
@@ -46,6 +48,11 @@
 | macOS | [下载](https://quotaview.app/download/macos) | [购买 Pro](https://quotaview.app/zh-hans/pricing?utm_source=github&utm_medium=readme&utm_campaign=macos&utm_content=zh_plans) | [下载](https://quotaview.app/download/macos/official) |
 
 单台 Mac 买断 US$19.90，含 365 天 App 内更新。到期后可按需续购更新，Pro 授权永久有效。审批、跳转和额度查询取决于客户端。
+
+**Mac 正式版 1.0.2 更新亮点**
+
+- [重置雷达](https://quotaview.app/zh-hans/ai-coding-limits/#reset-radar) 在灵动岛显示 Codex、Claude Code 和 Antigravity 的重置公告。免费模式可完整跟踪一次重置，从收到公告到确认到账，不限时。
+- 当 Agent 提供缓存明细时，任务卡会显示**缓存命中率**，可在设置中关闭。估算费用时，命中缓存的 Token 不再重复按普通输入计费。
 
 [官网版本对比](https://quotaview.app/zh-hans/compare/) · [桌面小组件](https://quotaview.app/zh-hans/#widgets) · [从源码构建](#build)
 
@@ -202,15 +209,15 @@
 <a name="installation"></a>
 <h2>安装与更新</h2>
 
-<p>两个版本均支持 macOS 14 及以上版本，兼容 Apple 芯片和 Intel Mac。下载链接始终指向各自最新的已发布版本。详见<a href="VERSION_HISTORY.md#当前最新版本">版本历史</a>和<a href="https://quotaview.app/zh-hans/guide/">安装与兼容指南</a>。</p>
+<p>两个版本均支持 macOS 14 及以上版本，兼容 Apple 芯片和 Intel Mac。上方直链始终提供各自的最新版，Homebrew 可能稍晚更新。详见<a href="VERSION_HISTORY.md#当前最新版本">版本历史</a>和<a href="https://quotaview.app/zh-hans/guide/">安装与兼容指南</a>。</p>
 
 <p><strong>通过 Homebrew 安装</strong>（<a href="https://github.com/Duoasa/homebrew-tap"><code>Duoasa/homebrew-tap</code></a>）：</p>
 
 ```bash
-# Mac 正式版（1.0.1 Build 19，含 48 小时 Pro 试用与免费模式）
+# Mac 正式版（含 48 小时 Pro 试用与免费模式）
 brew install --cask duoasa/tap/quotaview
 
-# 开源稳定版（0.9.9 Build 6，GPL-3.0-only）
+# 开源稳定版（GPL-3.0-only）
 brew install --cask duoasa/tap/quotaview-oss
 ```
 
@@ -251,7 +258,7 @@ brew install --cask duoasa/tap/quotaview-oss
 <a name="privacy"></a>
 <h2>隐私与本地处理</h2>
 
-<p>QuotaView 在 Mac 本机处理任务。对话、审批内容和 Agent 账号凭据留在本机。启用接入时会备份客户端配置，仅管理 QuotaView 自身条目。额度查询和重置直接连接对应服务商。正式版的购买、授权激活和邮箱找回使用在线服务。<a href="https://quotaview.app/zh-hans/privacy">隐私政策</a></p>
+<p>QuotaView 在 Mac 本机处理任务。对话、审批内容和 Agent 账号凭据留在本机。启用接入时会备份客户端配置，仅管理 QuotaView 自身条目。额度查询和重置直接连接对应服务商。正式版的购买、授权激活和邮箱找回使用在线服务。开启重置雷达后，正式版会在线获取公开公告，并在本机核对额度是否到账。<a href="https://quotaview.app/zh-hans/privacy">隐私政策</a></p>
 
 <p>Codex 重置仅保存用于安全重试的本地操作记录。反馈问题时，请勿附带凭据或原始会话日志。</p>
 
