@@ -6,7 +6,7 @@
 
 | 平台 | 稳定版 | 回滚入口 |
 |---|---|---|
-| macOS 正式版 | [1.0.1 Build 19](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.1-build.19)，内部 498，2026-12-16 发布（北京时间） | [1.0.0 Build 184](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.0-build.184) |
+| macOS 正式版 | [1.0.2 Build 38](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.2-build.38)，内部 536，2026-12-21 发布（北京时间） | [1.0.1 Build 19](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.1-build.19) |
 | macOS 开源版 | [0.9.9 Build 6](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.6)，内部 302，2026-12-13 发布（北京时间） | [0.9.9 Build 5](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.5)，内部 297 |
 | Windows | [0.8.3-win.13](https://github.com/Duoasa/QuotaView/releases/tag/v0.8.3-win.13)，使用独立签名 appcast | [Windows 首个正式版与回滚记录](docs/archive/2026-11-26/VERSION_HISTORY.md#windows-083-win首个正式版--windows-回滚基线) |
 

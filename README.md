@@ -23,18 +23,20 @@
 <a name="editions"></a>
 <h2>Compare Mac editions</h2>
 
-This repository contains the open-source app. The [official Mac app 1.0.1 Build 19](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.1-build.19) is closed source. Its 48-hour Pro trial starts on first launch, with no credit card required. Afterward, keep using Free Mode or buy Pro once.
+This repository contains the open-source app. The [official Mac app 1.0.2 Build 38](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.2-build.38) is closed source. Its 48-hour Pro trial starts on first launch, with no credit card required. Afterward, keep using Free Mode or buy Pro once.
 
-| Features & licensing | Open Source 0.9.9 Build 6 | Official 1.0.1 Pro | Official 1.0.1 Free Mode |
+| Features & licensing | Open Source 0.9.9 Build 6 | Official 1.0.2 Pro | Official 1.0.2 Free Mode |
 | --- | :---: | :---: | :---: |
 | Price | Free | One-time | Free |
 | Top-level task card limit | 4 | Full list · 3–6 at a time | 2 |
 | Supported agents | 17 | 17 | 17 |
 | Task details | ✓ | ✓ | ✓ |
 | Per-agent usage, costs and heatmaps | ✓ | ✓ | ✓ |
+| Cache hit rate on task cards | ✗ | ✓ | ✓ |
 | Cross-agent usage overview | ✗ | ✓ | ✗ |
 | In-island approvals and replies | ✓ | ✓ | ✗ |
 | Jump to the original conversation | ✓ | ✓ | ✗ |
+| Reset Radar | ✗ | Ongoing | One event |
 | View Codex reset credits | ✓ | ✓ | ✓ |
 | Use reset credits in the app | ✓ | ✓ | ✗ |
 | Task effects | Legacy 3 | All 3 + future effects | Quantum Noise |
@@ -46,6 +48,11 @@ This repository contains the open-source app. The [official Mac app 1.0.1 Build 
 | macOS | [Download](https://quotaview.app/download/macos) | [Buy Pro](https://quotaview.app/pricing?utm_source=github&utm_medium=readme&utm_campaign=macos&utm_content=en_plans) | [Download](https://quotaview.app/download/macos/official) |
 
 A perpetual license for one Mac costs US$19.90 and includes 365 days of in-app updates. Renewing updates is optional. Approvals, conversation shortcuts, and quota data depend on the client.
+
+**New in the official Mac app 1.0.2**
+
+- [Reset Radar](https://quotaview.app/ai-coding-limits/#reset-radar) brings reset announcements for Codex, Claude Code, and Antigravity to the Island. Free Mode lets you follow one event from announcement to confirmation, however long it takes.
+- Task cards show the **cache hit rate** when the agent reports cache usage. You can hide it in Settings. Cost estimates no longer count cache hits a second time as regular input.
 
 [Compare editions online](https://quotaview.app/compare/) · [Desktop widgets](https://quotaview.app/#widgets) · [Build from source](#build)
 
@@ -202,15 +209,15 @@ A perpetual license for one Mac costs US$19.90 and includes 365 days of in-app u
 <a name="installation"></a>
 <h2>Installation and updates</h2>
 
-<p>Both editions support Apple silicon and Intel Macs running macOS 14 or later. Each link downloads the latest release of that edition. See the <a href="VERSION_HISTORY.md#当前最新版本">version history</a> or the <a href="https://quotaview.app/guide/">installation and compatibility guide</a>.</p>
+<p>Both editions support Apple silicon and Intel Macs running macOS 14 or later. The direct downloads above always point to the latest releases. Homebrew may list an earlier version. See the <a href="VERSION_HISTORY.md#当前最新版本">version history</a> or the <a href="https://quotaview.app/guide/">installation and compatibility guide</a>.</p>
 
 <p><strong>Install via Homebrew</strong> (<a href="https://github.com/Duoasa/homebrew-tap"><code>Duoasa/homebrew-tap</code></a>):</p>
 
 ```bash
-# Official Mac edition (1.0.1 Build 19, 48-hour Pro trial + Free Mode)
+# Official Mac edition (48-hour Pro trial + Free Mode)
 brew install --cask duoasa/tap/quotaview
 
-# Open-source edition (0.9.9 Build 6, GPL-3.0-only)
+# Open-source edition (GPL-3.0-only)
 brew install --cask duoasa/tap/quotaview-oss
 ```
 
@@ -251,7 +258,7 @@ brew install --cask duoasa/tap/quotaview-oss
 <a name="privacy"></a>
 <h2>Privacy and local processing</h2>
 
-<p>QuotaView processes tasks on your Mac. Conversations, approval details, and agent credentials stay on your Mac. QuotaView backs up client configurations and manages only its own entries. Quota queries and resets go directly to the relevant provider. The official app uses online services for purchases, license activation, and email recovery. <a href="https://quotaview.app/privacy">Privacy policy</a></p>
+<p>QuotaView processes tasks on your Mac. Conversations, approval details, and agent credentials stay on your Mac. QuotaView backs up client configurations and manages only its own entries. Quota queries and resets go directly to the relevant provider. The official app uses online services for purchases, license activation, and email recovery. When enabled, Reset Radar fetches public announcements and checks your quota locally to confirm a reset. <a href="https://quotaview.app/privacy">Privacy policy</a></p>
 
 <p>Codex resets retain only a local operation record for safe retries. Please omit credentials and raw session logs from bug reports.</p>
 

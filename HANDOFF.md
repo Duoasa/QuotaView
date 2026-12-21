@@ -6,7 +6,7 @@
 
 | 对象 | 当前状态 |
 |---|---|
-| macOS 正式版 | [1.0.1 Build 19](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.1-build.19) 已发布至[官网](https://quotaview.app/)和正式版自动更新源。Pro 试用和买断用户可使用多 Agent 桌面小组件。[购买状态](https://quotaview.app/pricing) · [版本与回滚](VERSION_HISTORY.md#当前最新版本) |
+| macOS 正式版 | [1.0.2 Build 38](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.2-build.38) 已发布至[官网](https://quotaview.app/)和正式版自动更新源。Pro 试用和买断用户可使用多 Agent 桌面小组件。[购买状态](https://quotaview.app/pricing) · [版本与回滚](VERSION_HISTORY.md#当前最新版本) |
 | macOS 开源稳定版 | [0.9.9 Build 6](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.6)（内部 302）已发布至 GitHub Latest 和开源 Sparkle 更新源。回滚至 `v0.9.9-build.5`（`0652e51`）。[发布证据](VERSION_HISTORY.md#macos-099-build-6) |
 | macOS 开源开发版 | 0.9.9 Build 6（内部 302），[PR #186](https://github.com/Duoasa/QuotaView/pull/186) 已合入公开 main。后续只修复问题 |
 | 开源开发运行包 | `~/Library/Developer/QuotaView/oss-shared-099b6/DevelopmentRuntime/QuotaView.app`，开发身份 `com.quotaview.development073` |
