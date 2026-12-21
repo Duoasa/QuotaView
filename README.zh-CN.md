@@ -18,7 +18,7 @@
 
 <p align="center"><strong><a href="https://quotaview.app/download/macos">下载开源稳定版</a>　·　<a href="https://quotaview.app/download/macos/official">下载 Mac 正式版</a></strong>　·　<a href="#editions">版本对比 ↓</a></p>
 
-<p align="center"><a href="https://quotaview.app/zh-hans/ai-coding-limits/">AI 编程额度与重置卡计算器</a> · <a href="https://quotaview.app/zh-hans/claude-code-usage-limit/">Claude Code 5h 与每周额度</a> · <a href="https://quotaview.app/zh-hans/codex-rate-limit/">Codex 重置卡</a> · <a href="https://quotaview.app/zh-hans/codexbar-alternative/">QuotaView vs CodexBar</a> · <a href="https://quotaview.app/zh-hans/notchnook-alternative/">vs NotchNook</a> · <a href="https://quotaview.app/zh-hans/vibe-island-alternative/">vs Vibe Island</a> · <a href="https://quotaview.app/zh-hans/ccusage-alternative/">vs ccusage</a> · <a href="https://quotaview.app/zh-hans/ai-agent-desktop-widgets/">Mac 桌面小组件</a> · <a href="https://quotaview.app/zh-hans/changelog/">更新日志</a></p>
+<p align="center"><a href="https://quotaview.app/zh-hans/reset-radar/">重置雷达</a> · <a href="https://quotaview.app/zh-hans/ai-coding-limits/">AI 编程额度与重置卡计算器</a> · <a href="https://quotaview.app/zh-hans/claude-code-usage-limit/">Claude Code 5h 与每周额度</a> · <a href="https://quotaview.app/zh-hans/codex-rate-limit/">Codex 重置卡</a> · <a href="https://quotaview.app/zh-hans/codexbar-alternative/">QuotaView vs CodexBar</a> · <a href="https://quotaview.app/zh-hans/notchnook-alternative/">vs NotchNook</a> · <a href="https://quotaview.app/zh-hans/vibe-island-alternative/">vs Vibe Island</a> · <a href="https://quotaview.app/zh-hans/ccusage-alternative/">vs ccusage</a> · <a href="https://quotaview.app/zh-hans/ai-agent-desktop-widgets/">Mac 桌面小组件</a> · <a href="https://quotaview.app/zh-hans/changelog/">更新日志</a></p>
 
 <a name="editions"></a>
 <h2>Mac 版本对比</h2>
@@ -51,7 +51,7 @@
 
 **Mac 正式版 1.0.2 更新亮点**
 
-- [重置雷达](https://quotaview.app/zh-hans/ai-coding-limits/#reset-radar) 在灵动岛显示 Codex、Claude Code 和 Antigravity 的重置公告。免费模式可完整跟踪一次重置，从收到公告到确认到账，不限时。
+- [重置雷达](https://quotaview.app/zh-hans/reset-radar/) 在灵动岛显示 Codex、Claude Code 和 Antigravity 的重置公告。免费模式可完整跟踪一次重置，从收到公告到确认到账，不限时。
 - 当 Agent 提供缓存明细时，任务卡会显示**缓存命中率**，可在设置中关闭。估算费用时，命中缓存的 Token 不再重复按普通输入计费。
 
 [官网版本对比](https://quotaview.app/zh-hans/compare/) · [桌面小组件](https://quotaview.app/zh-hans/#widgets) · [从源码构建](#build)
