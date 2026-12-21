@@ -18,7 +18,7 @@
 
 <p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a> · <a href="https://quotaview.app/download/macos/official">Download the official Mac app</a></strong> · <a href="#editions">Compare editions ↓</a></p>
 
-<p align="center"><a href="https://quotaview.app/ai-coding-limits/">AI Coding Limits &amp; Reset Calculator</a> · <a href="https://quotaview.app/claude-code-usage-limit/">Claude Code 5h &amp; weekly limits</a> · <a href="https://quotaview.app/codex-rate-limit/">Codex reset credits</a> · <a href="https://quotaview.app/codexbar-alternative/">QuotaView vs CodexBar</a> · <a href="https://quotaview.app/notchnook-alternative/">vs NotchNook</a> · <a href="https://quotaview.app/vibe-island-alternative/">vs Vibe Island</a> · <a href="https://quotaview.app/ccusage-alternative/">vs ccusage</a> · <a href="https://quotaview.app/ai-agent-desktop-widgets/">Mac desktop widgets</a> · <a href="https://quotaview.app/changelog/">Changelog</a></p>
+<p align="center"><a href="https://quotaview.app/reset-radar/">Reset Radar</a> · <a href="https://quotaview.app/ai-coding-limits/">AI Coding Limits &amp; Reset Calculator</a> · <a href="https://quotaview.app/claude-code-usage-limit/">Claude Code 5h &amp; weekly limits</a> · <a href="https://quotaview.app/codex-rate-limit/">Codex reset credits</a> · <a href="https://quotaview.app/codexbar-alternative/">QuotaView vs CodexBar</a> · <a href="https://quotaview.app/notchnook-alternative/">vs NotchNook</a> · <a href="https://quotaview.app/vibe-island-alternative/">vs Vibe Island</a> · <a href="https://quotaview.app/ccusage-alternative/">vs ccusage</a> · <a href="https://quotaview.app/ai-agent-desktop-widgets/">Mac desktop widgets</a> · <a href="https://quotaview.app/changelog/">Changelog</a></p>
 
 <a name="editions"></a>
 <h2>Compare Mac editions</h2>
@@ -51,7 +51,7 @@ A perpetual license for one Mac costs US$19.90 and includes 365 days of in-app u
 
 **New in the official Mac app 1.0.2**
 
-- [Reset Radar](https://quotaview.app/ai-coding-limits/#reset-radar) brings reset announcements for Codex, Claude Code, and Antigravity to the Island. Free Mode lets you follow one event from announcement to confirmation, however long it takes.
+- [Reset Radar](https://quotaview.app/reset-radar/) brings reset announcements for Codex, Claude Code, and Antigravity to the Island. Free Mode lets you follow one event from announcement to confirmation, however long it takes.
 - Task cards show the **cache hit rate** when the agent reports cache usage. You can hide it in Settings. Cost estimates no longer count cache hits a second time as regular input.
 
 [Compare editions online](https://quotaview.app/compare/) · [Desktop widgets](https://quotaview.app/#widgets) · [Build from source](#build)
