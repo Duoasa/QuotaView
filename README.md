@@ -23,9 +23,15 @@
 <a name="editions"></a>
 <h2>Compare Mac editions</h2>
 
-This repository contains the open-source app. The [official Mac app 1.0.2 Build 38](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.2-build.38) is closed source. Its 48-hour Pro trial starts on first launch, with no credit card required. Afterward, keep using Free Mode or buy Pro once.
+This repository contains the open-source app. The [official Mac app 1.0.3 Build 4](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.3-build.4) is closed source. Its 48-hour Pro trial starts on first launch, with no credit card required. Afterward, keep using Free Mode or buy Pro once.
 
-| Features & licensing | Open Source 0.9.9 Build 6 | Official 1.0.2 Pro | Official 1.0.2 Free Mode |
+> 🎄 **[Holiday offer · Free Pro for everyone](https://quotaview.app/holiday/)**
+>
+> From **Dec 23, 2026 at 08:00 to Jan 2, 2027 at 00:00 PST**, open the official Mac app while online to unlock all Pro features, even if your trial has ended. No card required. No automatic charges.
+>
+> During the event, you automatically get **30% off licenses and update renewals** at checkout. A perpetual license costs **$13.9** for 1 Mac, **$20.9** for 2, or **$27.9** for 3. One more year of updates costs **$6.9**. Prices are in USD before tax.
+
+| Features & licensing | Open Source 0.9.9 Build 6 | Official 1.0.3 Pro | Official 1.0.3 Free Mode |
 | --- | :---: | :---: | :---: |
 | Price | Free | One-time | Free |
 | Top-level task card limit | 4 | Full list · 3–6 at a time | 2 |
@@ -47,9 +53,15 @@ This repository contains the open-source app. The [official Mac app 1.0.2 Build 
 | In-app update channel | Open Source | Official | Official |
 | macOS | [Download](https://quotaview.app/download/macos) | [Buy Pro](https://quotaview.app/pricing?utm_source=github&utm_medium=readme&utm_campaign=macos&utm_content=en_plans) | [Download](https://quotaview.app/download/macos/official) |
 
-A perpetual license for one Mac costs US$19.90 and includes 365 days of in-app updates. Renewing updates is optional. Approvals, conversation shortcuts, and quota data depend on the client.
+A perpetual license for one Mac normally costs US$19.90 and includes 365 days of in-app updates. Renewing updates is optional. Approvals, conversation shortcuts, and quota data depend on the client.
 
-**New in the official Mac app 1.0.2**
+**New in the official Mac app 1.0.3**
+
+- With Pro, jump from task details to the original conversation in **OpenCode Desktop** or **WorkBuddy**.
+- The **Open conversation** button works again in Antigravity task details.
+- The Island shows task status when you start or resume a conversation in **OpenCode 2.x**.
+
+**Reset Radar and cache hit rates**
 
 - [Reset Radar](https://quotaview.app/reset-radar/) brings reset announcements for Codex, Claude Code, and Antigravity to the Island. Free Mode lets you follow one event from announcement to confirmation, however long it takes.
 - Task cards show the **cache hit rate** when the agent reports cache usage. You can hide it in Settings. Cost estimates no longer count cache hits a second time as regular input.
