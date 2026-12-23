@@ -23,9 +23,15 @@
 <a name="editions"></a>
 <h2>Mac 版本对比</h2>
 
-本仓库提供开源版源码。[正式版 1.0.2 Build 38](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.2-build.38) 闭源发布，首次打开可免费试用 Pro 48 小时，无需绑卡。试用结束后可继续使用免费模式，或买断 Pro。
+本仓库提供开源版源码。[正式版 1.0.3 Build 4](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.3-build.4) 闭源发布，首次打开可免费试用 Pro 48 小时，无需绑卡。试用结束后可继续使用免费模式，或买断 Pro。
 
-| 功能与授权 | 开源版 0.9.9 Build 6 | 正式版 1.0.2 Pro | 正式版 1.0.2 免费模式 |
+> 🎄 **[圣诞跨年活动 · Pro 全员限免](https://quotaview.app/zh-hans/holiday/)**
+>
+> 北京时间 **2026 年 12 月 24 日 00:00 至 2027 年 1 月 2 日 16:00**，联网打开 Mac 正式版即可免费使用全部 Pro 功能，试用已过期也能参加。无需绑卡，到期不扣费。
+>
+> 活动期间，**买断和续购均享 7 折**，结账时自动减免。买断 1 台 Mac **$13.9**、2 台 **$20.9**、3 台 **$27.9**，续购一年更新 **$6.9**（美元，税前）。
+
+| 功能与授权 | 开源版 0.9.9 Build 6 | 正式版 1.0.3 Pro | 正式版 1.0.3 免费模式 |
 | --- | :---: | :---: | :---: |
 | 价格 | 免费 | 一次买断 | 免费 |
 | 顶层任务卡上限 | 4 | 完整任务列表 · 同时显示 3–6 个 | 2 |
@@ -47,9 +53,15 @@
 | 应用内更新渠道 | 开源版 | 正式版 | 正式版 |
 | macOS | [下载](https://quotaview.app/download/macos) | [购买 Pro](https://quotaview.app/zh-hans/pricing?utm_source=github&utm_medium=readme&utm_campaign=macos&utm_content=zh_plans) | [下载](https://quotaview.app/download/macos/official) |
 
-单台 Mac 买断 US$19.90，含 365 天 App 内更新。到期后可按需续购更新，Pro 授权永久有效。审批、跳转和额度查询取决于客户端。
+单台 Mac 买断原价 US$19.90，含 365 天 App 内更新。到期后可按需续购更新，Pro 授权永久有效。审批、跳转和额度查询取决于客户端。
 
-**Mac 正式版 1.0.2 更新亮点**
+**Mac 正式版 1.0.3 更新亮点**
+
+- Pro 用户现在可以从任务详情直接回到 **OpenCode 桌面版** 或 **WorkBuddy** 中的原对话。
+- 修复了 Antigravity 任务详情中「前往对话」按钮失效的问题。
+- 在 **OpenCode 2.x** 中新建对话或继续已有对话时，都能在灵动岛查看任务状态。
+
+**重置雷达与缓存命中率**
 
 - [重置雷达](https://quotaview.app/zh-hans/reset-radar/) 在灵动岛显示 Codex、Claude Code 和 Antigravity 的重置公告。免费模式可完整跟踪一次重置，从收到公告到确认到账，不限时。
 - 当 Agent 提供缓存明细时，任务卡会显示**缓存命中率**，可在设置中关闭。估算费用时，命中缓存的 Token 不再重复按普通输入计费。
