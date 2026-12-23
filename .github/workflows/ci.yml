@@ -7,6 +7,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+
 permissions:
   contents: read
 
@@ -17,7 +20,7 @@ concurrency:
 jobs:
   test:
     name: Swift tests
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 15
 
     steps:
@@ -58,7 +61,7 @@ jobs:
 
   macos-build:
     name: macOS app and embedded products
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
