@@ -243,13 +243,13 @@ enum IslandConversationSidebar {
                 if role == "AXWebArea" {
                     guard parentPage == nil, let origin = row[1] as? URL,
                           dsh ? (origin.scheme == "dsh-app" && origin.host == "app")
-                              : (origin.scheme == "https" && origin.host == "127.0.0.1") else { continue }
+                              : isAntigravityPage(origin) else { continue }
                     page = origin
                 }
                 if let page {
                     let link = row[1] as? URL
                     let matches = dsh ? row[2] as? String == "quotaview-session-" + id
-                        : role == "AXLink" && link?.port == page.port && matchesAntigravity(link, session: id)
+                        : role == "AXLink" && matchesAntigravity(link, session: id, on: page)
                     if matches {
                         var actions: CFArray?
                         guard AXUIElementCopyActionNames(element, &actions) == .success,
@@ -268,9 +268,18 @@ enum IslandConversationSidebar {
         return false
     }
 
-    static func matchesAntigravity(_ url: URL?, session: String) -> Bool {
-        guard let url, url.scheme == "https", url.host == "127.0.0.1", url.port != nil, url.user == nil, url.password == nil,
-              let id = UUID(uuidString: session) else { return false }
+    // Antigravity 2.42 switched its local desktop page from HTTPS to HTTP.
+    private static func isAntigravityPage(_ url: URL) -> Bool {
+        guard let port = url.port, (1...65535).contains(port) else { return false }
+        return (url.scheme == "http" || url.scheme == "https") && url.host == "127.0.0.1"
+            && url.user == nil && url.password == nil
+    }
+
+    static func matchesAntigravity(_ url: URL?, session: String, on page: URL? = nil) -> Bool {
+        guard let url, isAntigravityPage(url), let id = UUID(uuidString: session) else { return false }
+        if let page {
+            guard isAntigravityPage(page), url.scheme == page.scheme, url.port == page.port else { return false }
+        }
         return url.path.lowercased() == "/c/" + id.uuidString.lowercased()
     }
 }

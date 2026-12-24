@@ -44,9 +44,11 @@ struct AnnouncementContent {
         }
     }
 
-    /// Only the bundled edition notice can offer a download. Remote items are text-only.
+    static let websiteURL = URL(string: "https://quotaview.app/")!
+
+    /// Only the bundled edition notice can offer a download.
     struct EditionChoice {
-        let website = URL(string: "https://quotaview.app/")!
+        let website = AnnouncementContent.websiteURL
         let download = URL(string: "https://quotaview.app/download/macos/official")!
         let learnMore: String
         let stay: String
@@ -59,11 +61,38 @@ struct AnnouncementContent {
         }
     }
 
+    // Only bundled release notes supply a contribution. Remote text never selects a PR.
+    struct PullRequest {
+        let number: Int
+        let author: String
+
+        var label: String { "PR #\(number) · @\(author)" }
+        var url: URL { URL(string: "https://github.com/Duoasa/QuotaView/pull/\(number)")! }
+    }
+
     struct Item: Identifiable {
         let id: String
         let title: String
         let body: String
         var editionChoice: EditionChoice? = nil
+        var pullRequest: PullRequest? = nil
+
+        // The feed stays plain text. Only a standalone official domain can link
+        // to the built-in homepage. Never interpret Markdown or server-supplied URLs.
+        var displayBody: AttributedString {
+            var text = AttributedString(body)
+            if let pullRequest {
+                var credit = AttributedString(pullRequest.label)
+                credit.link = pullRequest.url
+                return text + AttributedString(" ") + credit
+            }
+            guard editionChoice == nil, body.contains("quotaview.app"),
+                  let match = body.range(of: #"(?<!\S)quotaview\.app(?=$|\s|[，。、,!?！？]|\.(?:\s|$)|에서(?:\s|$))"#,
+                                        options: .regularExpression),
+                  let range = Range(match, in: text) else { return text }
+            text[range].link = AnnouncementContent.websiteURL
+            return text
+        }
     }
 
     struct Section: Identifiable {
@@ -81,38 +110,42 @@ struct AnnouncementContent {
         sections.lazy.flatMap(\.items).compactMap(\.editionChoice).first
     }
 
-    static func current(copy: AppCopy, bundle: Bundle = .main) -> Self {
+    // Older clients receive the same event through the website feed. Keep one
+    // receipt across an upgrade and include the event in the release window.
+    static let holidayID = "oss-holiday-pro-2026"
+    // 2026-12-24 00:00 to 2027-01-02 16:00 (UTC+8), end exclusive.
+    private static let holidayWindow = Date(timeIntervalSince1970: 1_798_041_600)..<Date(timeIntervalSince1970: 1_798_876_800)
+
+    static func current(copy: AppCopy, bundle: Bundle = .main, now: Date = Date(),
+                        seen: Set<String> = []) -> Self {
         let version = (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).map { version in
             let build = bundle.object(forInfoDictionaryKey: "QuotaViewDisplayBuildNumber").map { " Build \($0)" } ?? ""
             return VersionTransition(previous: nil, current: version + build)
         }
-        return Self(title: copy.text("更新与公告", "Updates & announcements"), version: version, sections: [
-            Section(id: "announcements", category: .announcement, items: [
-                Item(id: "open-source-maintenance", title: copy.text("开源版进入维护模式", "The open-source edition is entering maintenance mode"),
-                     body: copy.text(
-                        "Build 6 是开源版最后一次功能更新。源码继续在 GitHub 公开，后续仅修复问题。现有功能仍可免费使用，最多显示 4 张任务卡。",
-                        "Build 6 is the last feature update for the open-source edition. The source stays on GitHub and future updates will only fix bugs. All current features remain free, including up to 4 task cards."
-                     )),
-                Item(id: "official-edition-1-0", title: copy.text("QuotaView 1.0 正式版已上线", "QuotaView 1.0 is now available"),
-                     body: copy.text(
-                        "新功能和新 Agent 仅在正式版推出。Pro 可查看完整任务列表和跨 Agent 用量总览。48 小时试用结束后，可选择免费模式（2 张任务卡）或买断 Pro。",
-                        "New features and agent integrations are coming exclusively to the official edition. Pro shows your full task list and usage across agents. After the 48-hour trial, use free mode with 2 task cards or buy Pro with a one-time payment."
-                     ),
-                     editionChoice: EditionChoice(copy: copy))
-            ]),
-            Section(id: "build6-features", category: .feature, items: [
-                Item(id: "six-new-agents", title: copy.text("新增 6 个 Agent", "Six new agents"),
-                     body: copy.text("现在支持 17 个 Agent。可在「设置 → Agent 接入」中按需开启 Orca、T3 Code、WorkBuddy、ZCode、Pi 和 Qoder。", "QuotaView now supports 17 agents. Enable Orca, T3 Code, WorkBuddy, ZCode, Pi or Qoder in Settings → Agent integration.")),
-                Item(id: "agent-usage-history", title: copy.text("按 Agent 查看用量", "Usage by agent"),
-                     body: copy.text("在用量页切换 Agent，查看最近 30 天的 Token 用量和预估费用。刷新时只更新当前 Agent。", "Switch agents in Usage to see token counts and estimated costs for the past 30 days. Refresh updates only the selected agent."))
-            ]),
-            Section(id: "build6-improvements", category: .improvement, items: [
-                Item(id: "shared-codex-turn", title: copy.text("合并重复任务", "One card per task"),
-                     body: copy.text("Orca 或 T3 Code 调用 Codex 时，匹配到同一轮对话的任务只显示一张卡片。审批和回答仍会发回原会话。", "When Orca or T3 Code runs Codex, tasks matched to the same turn share one card. Approvals and answers go back to the original conversation.")),
-                Item(id: "codex-workspace-switch", title: copy.text("切换 Codex 账号或工作区", "Switching Codex accounts or workspaces"),
-                     body: copy.text("切换后，即使之前的请求稍晚返回，也不会覆盖当前账号的额度和用量记录。", "After you switch, late responses from the previous account or workspace no longer overwrite your current quota or usage history."))
-            ])
+        let choice = EditionChoice(copy: copy)
+        let notice: Item
+        let showHoliday = holidayWindow.contains(now) && !seen.contains(holidayID)
+        if showHoliday {
+            notice = Item(id: holidayID, title: copy.text("🎄 圣诞跨年，正式版 Pro 限时免费使用", "🎄 Use Pro free for the holidays"),
+                          body: copy.text("至北京时间 1 月 2 日 16:00。\n下载正式版并联网打开，即可使用全部 Pro 功能，包括多 Agent 桌面小组件和重置雷达。试用已过期也能参加，无需绑卡，到期不扣费。\n节日促销 7 折。开源版现有功能继续免费。", "Ends Jan 2 at 00:00 PST.\nDownload the official Mac app and open it online to use all Pro features, including multi-agent widgets and Reset Radar. Expired trials are welcome. No card or automatic charge.\nSave 30% during the holiday sale. Existing open-source features stay free."),
+                          editionChoice: choice)
+        } else {
+            notice = Item(id: "edition-info", title: copy.text("开源版与正式版", "Open source and official editions"),
+                          body: copy.text("开源版现有功能继续免费。多 Agent 桌面小组件和重置雷达可在正式版中体验。", "Existing open-source features stay free. Try multi-agent desktop widgets and Reset Radar in the official Mac app."),
+                          editionChoice: choice)
+        }
+        let announcement = Section(id: "announcements", category: .announcement, items: [notice])
+        let fixes = Section(id: "build7-fixes", category: .fix, items: [
+            Item(id: "antigravity-conversation", title: copy.text("Antigravity 会话跳转", "Antigravity conversation links"),
+                 body: copy.text("修复了新版 Antigravity 无法从灵动岛跳回原会话的问题。", "You can open the original conversation from the Island again in recent versions of Antigravity.")),
+            Item(id: "island-keyboard-focus", title: copy.text("键盘焦点", "Keyboard focus"),
+                 body: copy.text("开启键盘导航时，收起灵动岛后不再残留额度按钮的蓝色焦点框。", "With keyboard navigation on, the blue focus ring around the quota button now disappears when the Island collapses.")),
+            Item(id: "claude-cache-cost", title: copy.text("Claude Code 费用估算", "Claude Code cost estimates"),
+                 body: copy.text("分别按缓存读取和写入的单价估算，修复了每日费用偏高的问题。", "Daily estimates now account for separate cache read and write rates to avoid overstating costs."),
+                 pullRequest: PullRequest(number: 191, author: "code2rich"))
         ])
+        return Self(title: copy.text("更新与公告", "Updates & announcements"), version: version,
+                    sections: showHoliday ? [announcement, fixes] : [fixes, announcement])
     }
 }
 
@@ -121,8 +154,8 @@ struct BrandAnnouncementCampaign {
     let id: String
     let releaseBuilds: Set<String>
 
-    static let updateBuild = "302"
-    static let current = Self(id: "brand-refresh-2026", releaseBuilds: ["102", "149", "158", "189", "238", "281", "296", "297", updateBuild])
+    static let updateBuild = "303"
+    static let current = Self(id: "brand-refresh-2026", releaseBuilds: ["102", "149", "158", "189", "238", "281", "296", "297", "302", updateBuild])
     var storageKey: String { "announcement.\(id).acknowledgedBuilds" }
 
     enum LaunchMode { case disabled, preview, bundledOnly, bundledAndRemote }
@@ -193,7 +226,11 @@ final class BrandAnnouncementController: NSObject, NSWindowDelegate {
         }
         let campaign = BrandAnnouncementCampaign.current
         if campaign.shouldPresent(build: build, acknowledged: Set(defaults.stringArray(forKey: campaign.storageKey) ?? [])) {
-            present(copy: copy(), announcement: .current(copy: copy(), bundle: bundle), preview: false) {
+            let readIDs = Set(defaults.stringArray(forKey: receiptKey) ?? [])
+            let content = AnnouncementContent.current(copy: copy(), bundle: bundle, seen: readIDs)
+            let includesHoliday = content.sections.contains { $0.items.contains { $0.id == AnnouncementContent.holidayID } }
+            present(copy: copy(), announcement: content, preview: false) { [weak self] in
+                if includesHoliday { self?.acknowledgeMessage(AnnouncementContent.holidayID) }
                 let seen = Set(defaults.stringArray(forKey: campaign.storageKey) ?? [])
                 defaults.set(campaign.acknowledging(build: build, in: seen).sorted(), forKey: campaign.storageKey)
             }
@@ -240,11 +277,14 @@ final class BrandAnnouncementController: NSObject, NSWindowDelegate {
         let content = AnnouncementContent(title: copy.text("公告", "Announcements"), version: nil,
             sections: [.init(id: "remote", category: .announcement, items: [item])])
         present(copy: copy, announcement: content, preview: false) { [weak self] in
-            guard let self else { return }
-            var ids = Set(defaults.stringArray(forKey: receiptKey) ?? [])
-            ids.insert(message.id)
-            defaults.set(ids.sorted(), forKey: receiptKey)
+            self?.acknowledgeMessage(message.id)
         }
+    }
+
+    private func acknowledgeMessage(_ id: String) {
+        var ids = Set(defaults.stringArray(forKey: receiptKey) ?? [])
+        ids.insert(id)
+        defaults.set(ids.sorted(), forKey: receiptKey)
     }
 
     func showPreview(copy: AppCopy) {
@@ -475,7 +515,7 @@ private struct AnnouncementSectionView: View {
                             Text("•").foregroundStyle(.secondary).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 6) {
                                 (Text(item.title + copy.text("：", ": ")).fontWeight(.semibold)
-                                 + Text(item.body).foregroundColor(.secondary))
+                                 + Text(item.displayBody).foregroundColor(.secondary))
                                     .font(.system(size: 12)).lineSpacing(2)
                                     .fixedSize(horizontal: false, vertical: true)
                                 if let choice = item.editionChoice {

@@ -271,7 +271,7 @@ final class IslandThreadMetadataRecoverySmokeTests: XCTestCase {
         XCTAssertFalse(expired)
     }
 
-    func testCursorLocalComposerIndexAndAntigravityExactLink() throws {
+    func testCursorLocalComposerIndex() throws {
         let dbURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let id = UUID(), text = id.uuidString.lowercased()
         XCTAssertFalse(IslandConversationTarget.cursorHasComposer(id, database: dbURL))
@@ -282,10 +282,39 @@ final class IslandThreadMetadataRecoverySmokeTests: XCTestCase {
         XCTAssertEqual(sqlite3_exec(db, "CREATE TABLE cursorDiskKV (key TEXT PRIMARY KEY); INSERT INTO cursorDiskKV VALUES ('composerData:" + text + "')", nil, nil, nil), SQLITE_OK)
         XCTAssertTrue(IslandConversationTarget.cursorHasComposer(id, database: dbURL))
         XCTAssertFalse(IslandConversationTarget.cursorHasComposer(UUID(), database: dbURL))
-        let local = "https://127.0.0.1:43210"
-        XCTAssertTrue(IslandConversationSidebar.matchesAntigravity(URL(string: local + "/c/" + text), session: text))
-        for address in [local + "/c/" + UUID().uuidString, local + "/other/" + text, "https://example.org/c/" + text] {
-            XCTAssertFalse(IslandConversationSidebar.matchesAntigravity(URL(string: address), session: text))
+    }
+
+    func testAntigravitySidebarRequiresSameLoopbackOriginAndExactSession() throws {
+        let session = UUID().uuidString.lowercased()
+        for scheme in ["http", "https"] {
+            let origin = scheme + "://127.0.0.1:43210"
+            let page = try XCTUnwrap(URL(string: origin + "/c/" + UUID().uuidString))
+            let link = try XCTUnwrap(URL(string: origin + "/c/" + session))
+            XCTAssertTrue(IslandConversationSidebar.matchesAntigravity(link, session: session, on: page))
+            XCTAssertTrue(IslandConversationSidebar.matchesAntigravity(link, session: session))
+            XCTAssertFalse(IslandConversationSidebar.matchesAntigravity(link, session: UUID().uuidString, on: page))
+            XCTAssertFalse(IslandConversationSidebar.matchesAntigravity(nil, session: session, on: page))
+            for path in ["/other/" + session, "/c/" + session + "/extra"] {
+                XCTAssertFalse(IslandConversationSidebar.matchesAntigravity(URL(string: origin + path), session: session, on: page))
+            }
+            let otherScheme = scheme == "http" ? "https" : "http"
+            for other in [otherScheme + "://127.0.0.1:43210", scheme + "://127.0.0.1:43211",
+                          scheme + "://user@127.0.0.1:43210", scheme + "://example.org:43210"] {
+                let otherLink = try XCTUnwrap(URL(string: other + "/c/" + session))
+                XCTAssertFalse(IslandConversationSidebar.matchesAntigravity(otherLink, session: session, on: page), other)
+                XCTAssertFalse(IslandConversationSidebar.matchesAntigravity(link, session: session, on: otherLink), other)
+            }
+        }
+    }
+
+    func testAntigravityRejectsUntrustedPagesEvenWithMatchingLinks() throws {
+        let session = UUID().uuidString.lowercased()
+        for origin in ["http://example.org:43210", "https://user@127.0.0.1:43210", "http://127.0.0.1",
+                       "https://127.0.0.1:0", "http://127.0.0.1:65536", "ftp://127.0.0.1:43210"] {
+            let page = try XCTUnwrap(URL(string: origin + "/"))
+            let link = try XCTUnwrap(URL(string: origin + "/c/" + session))
+            XCTAssertFalse(IslandConversationSidebar.matchesAntigravity(link, session: session), origin)
+            XCTAssertFalse(IslandConversationSidebar.matchesAntigravity(link, session: session, on: page), origin)
         }
     }
 

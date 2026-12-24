@@ -10,6 +10,8 @@
 
 <p align="center"><img src="https://img.shields.io/badge/macOS-14%2B-111111" alt="macOS 14+"> <a href="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml"><img src="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/Open_Source-GPL--3.0--only-blue.svg" alt="Open source · GPL-3.0-only"></a></p>
 
+<p align="center"><a href="https://trendshift.io/repositories/336817#achievements"><img src="https://trendshift.io/api/badge/trendshift/repositories/336817/daily?language=Swift" width="250" height="55" alt="QuotaView 获 Trendshift Swift 日榜第 5 名"></a></p>
+
 <p align="center">
   <a href="docs/media/readme/1.0/zh-CN/form-notch-zh-hans.png"><img src="docs/media/readme/1.0/zh-CN/form-notch-zh-hans.png" width="48%" alt="QuotaView 1.0 正式版展开后显示多个 Agent 的任务"></a>
   <a href="docs/media/readme/1.0/zh-CN/usage-overview-zh-hans.png"><img src="docs/media/readme/1.0/zh-CN/usage-overview-zh-hans.png" width="48%" alt="QuotaView 1.0 Pro 跨 Agent 用量总览"></a>

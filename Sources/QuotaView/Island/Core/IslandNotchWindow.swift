@@ -653,8 +653,18 @@ final class IslandNotchSurface: NSView {
         animation.timingFunction = IslandSurfaceMotion.timingFunction
         layer.add(animation, forKey: key)
     }
+    fileprivate func isInInactiveContent(_ view: NSView) -> Bool {
+        view.isDescendant(of: state.compact ? expandedHost : compactHost)
+    }
+
     private func setContent(_ host: NSView, visible: Bool, animated: Bool) {
-        guard let layer = host.layer else { return }
+        // A non-key panel still remembers its responder while Settings is open.
+        if !visible, let window, let focused = window.firstResponder as? NSView,
+           focused.isDescendant(of: host) {
+            window.makeFirstResponder(nil)
+        }
+        guard let layer = host.layer else { host.isHidden = !visible; return }
+        if visible || !animated { host.isHidden = !visible }
         let previous = layer.presentation()?.opacity ?? layer.opacity
         let oldTransform = layer.presentation()?.transform ?? layer.transform
         CATransaction.begin(); CATransaction.setDisableActions(true)
@@ -662,7 +672,20 @@ final class IslandNotchSurface: NSView {
         layer.transform = visible ? CATransform3DIdentity : CATransform3DMakeTranslation(0, 5, 0)
         CATransaction.commit()
         if animated {
+            // Remove faded controls from keyboard navigation. A rapid reopen
+            // may already have replaced or reversed this animation.
+            CATransaction.begin()
+            if !visible {
+                CATransaction.setCompletionBlock { [weak host] in
+                    MainActor.assumeIsolated {
+                        guard let host, let layer = host.layer, layer.opacity == 0,
+                              layer.animation(forKey: "opacity") == nil else { return }
+                        host.isHidden = true
+                    }
+                }
+            }
             animate(layer: layer, key: "opacity", from: previous, to: layer.opacity, duration: IslandSurfaceMotion.contentDuration)
+            CATransaction.commit()
             animate(layer: layer, key: "transform", from: NSValue(caTransform3D: oldTransform),
                     to: NSValue(caTransform3D: layer.transform), duration: IslandSurfaceMotion.duration)
         }
@@ -698,12 +721,26 @@ final class IslandNotchSurface: NSView {
     }
 }
 
-private final class IslandNotchPanel: NSPanel {
+final class IslandNotchPanel: NSPanel {
     override var canBecomeKey: Bool { true }
+
+    @discardableResult
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        // Reject delayed focus requests even during the outgoing layer's fade.
+        if let view = responder as? NSView, let surface = contentView as? IslandNotchSurface,
+           surface.isInInactiveContent(view) { return false }
+        return super.makeFirstResponder(responder)
+    }
+
+    func prepareToOpenSettings(via event: NSEvent.EventType) {
+        // Preserve keyboard navigation and text editing when leaving a pinned island.
+        guard event == .leftMouseUp || event == .leftMouseDown, !(firstResponder is NSTextView) else { return }
+        makeFirstResponder(nil)
+    }
 
     // AppKit compatibility hooks, NOT public SDK API; approved 2026-10-11.
     // Keep only this island's material active, including its first hover open.
-    // Actual key status, first responder and event routing remain untouched.
+    // These appearance hooks do not change key status, focus or event routing.
     // These constant appearance queries are safe off the main thread too.
     @objc(hasKeyAppearance)
     private nonisolated func islandKeyAppearance() -> Bool { true }

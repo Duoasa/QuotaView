@@ -2,6 +2,12 @@
 
 Spec ID：`QV-PRODUCT-AGENT-INTEGRATIONS-001` · `Accepted / Verifying` · 2026-10-09。
 
+## 开源版 0.9.9 Build 7
+
+Antigravity 新旧桌面版分别使用 HTTP 和 HTTPS 加载本机页面。仅在官方应用的顶层页面中匹配 `127.0.0.1` 的有效显式端口，侧栏链接须与页面同协议、同端口，且路径对应目标会话的 `/c/<UUID>`。拒绝带用户信息的地址。辅助功能授权及桌面来源要求保持不变。
+
+[PR #191 · @code2rich](https://github.com/Duoasa/QuotaView/pull/191) 修正 Claude Code 每日费用估算。输入、输出、缓存读取和不同有效期的缓存写入分开计价。再次扫描到原始记录时可修正旧归档的估价。已删除原始记录的历史费用无法据此重算。
+
 ## 开源版 0.9.9 Build 6
 
 本地开发版沿用原有「Agent 接入」页，与 1.0.0 Build 184 对齐 17 个入口。已保存的排序、开关和原有标识继续有效。DeepSeek Harness、Kimi Code CLI 和 Grok Build 沿用原标识，Grok Build 兼容 Cursor 的已有接入与额度凭据。
