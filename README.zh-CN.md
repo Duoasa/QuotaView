@@ -20,8 +20,6 @@
 
 <p align="center"><strong><a href="https://quotaview.app/download/macos">下载开源稳定版</a>　·　<a href="https://quotaview.app/download/macos/official">下载 Mac 正式版</a></strong>　·　<a href="#editions">版本对比 ↓</a></p>
 
-<p align="center"><a href="https://quotaview.app/zh-hans/reset-radar/">实时重置雷达</a> · <a href="https://quotaview.app/zh-hans/holiday/">🎄 圣诞跨年 Pro 限免</a> · <a href="https://quotaview.app/zh-hans/prompt-cache-calculator/">缓存命中率成本计算器</a> · <a href="https://quotaview.app/zh-hans/ai-coding-plan-calculator/">订阅 vs API 回本计算器</a> · <a href="https://quotaview.app/zh-hans/ai-coding-limits/">AI 编程额度与重置卡计算器</a> · <a href="https://quotaview.app/zh-hans/claude-code-usage-limit/">Claude Code 5h 与每周额度</a> · <a href="https://quotaview.app/zh-hans/codex-rate-limit/">Codex 重置卡</a> · <a href="https://quotaview.app/zh-hans/codexbar-alternative/">QuotaView vs CodexBar</a> · <a href="https://quotaview.app/zh-hans/notchnook-alternative/">vs NotchNook</a> · <a href="https://quotaview.app/zh-hans/vibe-island-alternative/">vs Vibe Island</a> · <a href="https://quotaview.app/zh-hans/ccusage-alternative/">vs ccusage</a> · <a href="https://quotaview.app/zh-hans/ai-agent-desktop-widgets/">Mac 桌面小组件</a> · <a href="https://quotaview.app/zh-hans/changelog/">更新日志</a></p>
-
 <a name="editions"></a>
 <h2>Mac 版本对比</h2>
 
@@ -33,7 +31,7 @@
 >
 > 活动期间，**买断和续购均享 7 折**，结账时自动减免。买断 1 台 Mac **$13.9**、2 台 **$20.9**、3 台 **$27.9**，续购一年更新 **$6.9**（美元，税前）。
 
-| 功能与授权 | 开源版 0.9.9 Build 6 | 正式版 1.0.3 Pro | 正式版 1.0.3 免费模式 |
+| 功能与授权 | 开源版 0.9.9 Build 7 | 正式版 1.0.3 Pro | 正式版 1.0.3 免费模式 |
 | --- | :---: | :---: | :---: |
 | 价格 | 免费 | 一次买断 | 免费 |
 | 顶层任务卡上限 | 4 | 完整任务列表 · 同时显示 3–6 个 | 2 |
@@ -75,7 +73,7 @@
 <a name="highlights"></a>
 <h2>开源版功能亮点</h2>
 
-<p>以下介绍 macOS 开源版 0.9.9 Build 6。<a href="#windows">Windows 版</a>有独立的功能范围和下载入口。</p>
+<p>以下介绍 macOS 开源版 0.9.9 Build 7。<a href="#windows">Windows 版</a>有独立的功能范围和下载入口。</p>
 
 <table class="highlights">
 <tr>
@@ -245,12 +243,11 @@ brew install --cask duoasa/tap/quotaview-oss
 <p>两个版本独立更新，可在设置中关闭自动检查。从开源版切换到正式版时，请手动下载并安装正式版。</p>
 
 <details>
-<summary><strong>开源版 0.9.9 Build 6 更新内容</strong></summary>
+<summary><strong>开源版 0.9.9 Build 7 更新内容</strong></summary>
 <ul>
-<li>新增对 Orca、T3 Code、WorkBuddy、ZCode、Pi 和 Qoder 的支持。</li>
-<li>按 Agent 查看近 30 天的 Token 用量和预估费用，只刷新当前选中的 Agent。</li>
-<li>Orca 或 T3 Code 调用 Codex 时，同一轮任务只显示一张卡片。审批和回答仍发回原会话。</li>
-<li>切换 Codex 账号或工作区后，旧请求的结果不会覆盖当前用量。</li>
+<li>从灵动岛打开新版 Antigravity 时，可以再次回到原会话。</li>
+<li>开启 macOS 键盘导航时，收起灵动岛后不再残留额度按钮的蓝色焦点框。</li>
+<li>Claude Code 每日费用估算分别按缓存读取和写入的单价计算，修复了费用偏高的问题。 <a href="https://github.com/Duoasa/QuotaView/pull/191">PR #191 · @code2rich</a></li>
 </ul>
 <p><a href="https://github.com/Duoasa/QuotaView/releases">全部发行版本</a> · <a href="VERSION_HISTORY.md">版本历史</a></p>
 </details>
@@ -304,3 +301,7 @@ swift run QuotaView</code></pre>
 <p>版权所有 © 2026 Duoasa。本仓库中的 QuotaView 开源版源码采用 <a href="LICENSE">GNU 通用公共许可证第 3 版（仅限此版本，GPL-3.0-only）</a>。单独标明许可或署名的组件和素材沿用各自的条款。</p>
 
 <p>此前按 MIT 发布的版本（包括 <a href="https://github.com/Duoasa/QuotaView/blob/v0.9.9-build.1/LICENSE">macOS 0.9.9 Build 1</a>）继续适用<a href="LICENSES/MIT.txt">原 MIT 许可证</a>。</p>
+
+<hr>
+
+<p align="center"><a href="https://quotaview.app/zh-hans/reset-radar/">实时重置雷达</a> · <a href="https://quotaview.app/zh-hans/holiday/">🎄 圣诞跨年 Pro 限免</a> · <a href="https://quotaview.app/zh-hans/prompt-cache-calculator/">缓存命中率成本计算器</a> · <a href="https://quotaview.app/zh-hans/ai-coding-plan-calculator/">订阅 vs API 回本计算器</a> · <a href="https://quotaview.app/zh-hans/ai-coding-limits/">AI 编程额度与重置卡计算器</a> · <a href="https://quotaview.app/zh-hans/claude-code-usage-limit/">Claude Code 5h 与每周额度</a> · <a href="https://quotaview.app/zh-hans/codex-rate-limit/">Codex 重置卡</a> · <a href="https://quotaview.app/zh-hans/codexbar-alternative/">QuotaView vs CodexBar</a> · <a href="https://quotaview.app/zh-hans/notchnook-alternative/">vs NotchNook</a> · <a href="https://quotaview.app/zh-hans/vibe-island-alternative/">vs Vibe Island</a> · <a href="https://quotaview.app/zh-hans/ccusage-alternative/">vs ccusage</a> · <a href="https://quotaview.app/zh-hans/ai-agent-desktop-widgets/">Mac 桌面小组件</a> · <a href="https://quotaview.app/zh-hans/changelog/">更新日志</a></p>

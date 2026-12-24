@@ -20,8 +20,6 @@
 
 <p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a> · <a href="https://quotaview.app/download/macos/official">Download the official Mac app</a></strong> · <a href="#editions">Compare editions ↓</a></p>
 
-<p align="center"><a href="https://quotaview.app/reset-radar/">Live Reset Radar</a> · <a href="https://quotaview.app/holiday/">🎄 Holiday Free Pro</a> · <a href="https://quotaview.app/prompt-cache-calculator/">Prompt Cache Cost Calculator</a> · <a href="https://quotaview.app/ai-coding-plan-calculator/">Plan vs API Calculator</a> · <a href="https://quotaview.app/ai-coding-limits/">AI Coding Limits &amp; Reset Calculator</a> · <a href="https://quotaview.app/claude-code-usage-limit/">Claude Code 5h &amp; weekly limits</a> · <a href="https://quotaview.app/codex-rate-limit/">Codex reset credits</a> · <a href="https://quotaview.app/codexbar-alternative/">QuotaView vs CodexBar</a> · <a href="https://quotaview.app/notchnook-alternative/">vs NotchNook</a> · <a href="https://quotaview.app/vibe-island-alternative/">vs Vibe Island</a> · <a href="https://quotaview.app/ccusage-alternative/">vs ccusage</a> · <a href="https://quotaview.app/ai-agent-desktop-widgets/">Mac desktop widgets</a> · <a href="https://quotaview.app/changelog/">Changelog</a></p>
-
 <a name="editions"></a>
 <h2>Compare Mac editions</h2>
 
@@ -33,7 +31,7 @@ This repository contains the open-source app. The [official Mac app 1.0.3 Build 
 >
 > During the event, you automatically get **30% off licenses and update renewals** at checkout. A perpetual license costs **$13.9** for 1 Mac, **$20.9** for 2, or **$27.9** for 3. One more year of updates costs **$6.9**. Prices are in USD before tax.
 
-| Features & licensing | Open Source 0.9.9 Build 6 | Official 1.0.3 Pro | Official 1.0.3 Free Mode |
+| Features & licensing | Open Source 0.9.9 Build 7 | Official 1.0.3 Pro | Official 1.0.3 Free Mode |
 | --- | :---: | :---: | :---: |
 | Price | Free | One-time | Free |
 | Top-level task card limit | 4 | Full list · 3–6 at a time | 2 |
@@ -75,7 +73,7 @@ A perpetual license for one Mac normally costs US$19.90 and includes 365 days of
 <a name="highlights"></a>
 <h2>Open-source highlights</h2>
 
-<p>These features apply to macOS 0.9.9 Build 6. See <a href="#windows">Windows</a> for its features and download.</p>
+<p>These features apply to macOS 0.9.9 Build 7. See <a href="#windows">Windows</a> for its features and download.</p>
 
 <table class="highlights">
 <tr>
@@ -245,12 +243,11 @@ brew install --cask duoasa/tap/quotaview-oss
 <p>The editions update separately. You can turn off automatic update checks in Settings. To switch from the open-source app to the official app, download and install it manually.</p>
 
 <details>
-<summary><strong>What’s new in Open Source 0.9.9 Build 6</strong></summary>
+<summary><strong>What’s new in Open Source 0.9.9 Build 7</strong></summary>
 <ul>
-<li>Added support for Orca, T3 Code, WorkBuddy, ZCode, Pi, and Qoder.</li>
-<li>View 30 days of token counts and estimated costs per agent. Refresh updates only the selected agent.</li>
-<li>Orca and T3 Code tasks that match the same Codex turn share one card. Approvals and answers still go back to the original session.</li>
-<li>After you switch Codex accounts or workspaces, late responses no longer overwrite current usage.</li>
+<li>Open the original conversation from the Island again in recent versions of Antigravity.</li>
+<li>When macOS Keyboard Navigation is on, the blue focus ring around the quota button now disappears when the Island collapses.</li>
+<li>Claude Code daily cost estimates now use separate rates for cache reads and writes. <a href="https://github.com/Duoasa/QuotaView/pull/191">PR #191 · @code2rich</a></li>
 </ul>
 <p><a href="https://github.com/Duoasa/QuotaView/releases">All releases</a> · <a href="VERSION_HISTORY.md">Version history</a></p>
 </details>
@@ -304,3 +301,7 @@ swift run QuotaView</code></pre>
 <p>Copyright © 2026 Duoasa. The open-source edition in this repository is licensed under the <a href="LICENSE">GNU General Public License, version 3 only (GPL-3.0-only)</a>. Components and assets with separate license or attribution notices retain their own terms.</p>
 
 <p>Previously published MIT versions, including <a href="https://github.com/Duoasa/QuotaView/blob/v0.9.9-build.1/LICENSE">macOS 0.9.9 Build 1</a>, retain their <a href="LICENSES/MIT.txt">original MIT license</a>.</p>
+
+<hr>
+
+<p align="center"><a href="https://quotaview.app/reset-radar/">Live Reset Radar</a> · <a href="https://quotaview.app/holiday/">🎄 Holiday Free Pro</a> · <a href="https://quotaview.app/prompt-cache-calculator/">Prompt Cache Cost Calculator</a> · <a href="https://quotaview.app/ai-coding-plan-calculator/">Plan vs API Calculator</a> · <a href="https://quotaview.app/ai-coding-limits/">AI Coding Limits &amp; Reset Calculator</a> · <a href="https://quotaview.app/claude-code-usage-limit/">Claude Code 5h &amp; weekly limits</a> · <a href="https://quotaview.app/codex-rate-limit/">Codex reset credits</a> · <a href="https://quotaview.app/codexbar-alternative/">QuotaView vs CodexBar</a> · <a href="https://quotaview.app/notchnook-alternative/">vs NotchNook</a> · <a href="https://quotaview.app/vibe-island-alternative/">vs Vibe Island</a> · <a href="https://quotaview.app/ccusage-alternative/">vs ccusage</a> · <a href="https://quotaview.app/ai-agent-desktop-widgets/">Mac desktop widgets</a> · <a href="https://quotaview.app/changelog/">Changelog</a></p>

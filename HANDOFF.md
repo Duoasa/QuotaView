@@ -7,8 +7,8 @@
 | 对象 | 当前状态 |
 |---|---|
 | macOS 正式版 | [1.0.2 Build 38](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.2-build.38) 已发布至[官网](https://quotaview.app/)和正式版自动更新源。Pro 试用和买断用户可使用多 Agent 桌面小组件。[购买状态](https://quotaview.app/pricing) · [版本与回滚](VERSION_HISTORY.md#当前最新版本) |
-| macOS 开源稳定版 | [0.9.9 Build 6](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.6)（内部 302）已发布至 GitHub Latest 和开源 Sparkle 更新源。回滚至 `v0.9.9-build.5`（`0652e51`）。[发布证据](VERSION_HISTORY.md#macos-099-build-6) |
-| macOS 开源开发版 | 0.9.9 Build 7（内部 303），分支 `codex/oss-099b7-maintenance`，基于公开 main 的 `9805314`。已获准合并、发布 GitHub Latest 并加入开源版 Sparkle，尚未发布 |
+| macOS 开源稳定版 | [0.9.9 Build 7](https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.7)（内部 303）已发布至 GitHub Latest 和开源 Sparkle 更新源。回滚至 `v0.9.9-build.6`（`4eab2c1`）。[发布证据](VERSION_HISTORY.md#macos-099-build-7) |
+| macOS 开源开发版 | 0.9.9 Build 7 已合入 main（`b18e873`），开源版继续维护，仅修复问题 |
 | 开源开发运行包 | `~/Library/Developer/QuotaView/oss-099b7/DevelopmentRuntime/QuotaView.app`，开发身份 `com.quotaview.development073` |
 | Build 4 工作区 | `codex/0.9.9-build.4`，基于公开 `main` 的 `09d7dd8`，本次发布使用独立工作区 |
 | Build 4 开发运行包 | `~/Library/Developer/QuotaView/0.9.9-Build4/DevelopmentRuntime/QuotaView.app`，开发身份 `com.quotaview.development073` |
@@ -19,11 +19,11 @@
 | Widget 试点保存点 | 本地分支 `spike/swift6-build35`，提交 `f841624`。Build 41 已恢复兼容夹具、验证 Swift 6 包模块及 App/Widget 的原生编译归属 |
 | 工作进度 | Build 13 的前台单题已实测一次确认送达。审批与问答使用本机 560 pt 展开宽度，外观待用户验收。DSH 接单协议已完成对照复测 |
 
-## macOS 开源 0.9.9 Build 7 / 维护更新
+## macOS 开源 0.9.9 Build 7 / 已发布
 
 2026-12-24 修复 [Antigravity 原会话跳转](docs/specs/agent-integrations.md#开源版-099-build-7)和[收起灵动岛时的键盘焦点残留](docs/design/QUOTAVIEW_UI_RULES.md#灵动岛键盘焦点099-build-7)。基线包含 [PR #191 · @code2rich](https://github.com/Duoasa/QuotaView/pull/191) 的 Claude Code 缓存费用修正。[更新与公告](docs/specs/brand-announcement.md#099-build-7-公告)在三项修复前展示未读的限时活动，费用修正附原 PR 链接和署名。Build 7 随包提供公告，不依赖官网轮询。
 
-30 项定向测试通过，其中 12 项覆盖公告。已核对六语文案与链接、活动时间边界、跨版本已读记录、App 与 Widget 开发签名、版本和运行包加载路径。实际跳转、键盘操作和公告视觉待用户验收。公开稳定版仍为 Build 6。
+30 项定向测试通过，其中 12 项覆盖公告。已核对六语文案与链接、活动时间边界、跨版本已读记录、App 与 Widget 开发签名、版本和运行包加载路径。实际跳转、键盘操作和公告视觉待用户验收。[完整发布记录](VERSION_HISTORY.md#macos-099-build-7)。
 
 需要同时查看公告和额度时，使用正常开发环境，仅传 `--preview-brand-announcement`。该参数不写入公告已读记录。隔离网络及账号的测试环境无法用于验证实时额度。
 

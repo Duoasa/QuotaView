@@ -2,7 +2,7 @@
 
 ## Build 7
 
-已获准将 macOS 开源版 0.9.9 Build 7（内部 303）合入 main、发布至 GitHub Latest 并加入开源版 Sparkle 更新序列。预定标签 `v0.9.9-build.7`，资产 `QuotaView-v0.9.9-build.7.zip`。待完成 CI、签名、公证、发布与线上验证。回滚基线为 [Build 6](../../VERSION_HISTORY.md#macos-099-build-6)。[随包公告](brand-announcement.md#099-build-7-公告)包含限时活动与三项问题修复。
+macOS 开源版 0.9.9 Build 7（内部 303）已合入 main，发布至 GitHub Latest 并加入开源 Sparkle 更新序列。Build 6 查询可以升级至本版，Build 7 查询已是最新版。回滚基线为 [Build 6](../../VERSION_HISTORY.md#macos-099-build-6)。[随包公告](brand-announcement.md#099-build-7-公告)在更新后首次启动时展示三项问题修复，活动期间优先显示未读的节日活动。[发布记录](../../VERSION_HISTORY.md#macos-099-build-7)
 
 ## Build 6
 
