@@ -1,8 +1,8 @@
 # QuotaView SDD 注册表
 
-## macOS 开源 0.9.9 Build 7（准备发布）
+## macOS 开源 0.9.9 Build 7（已发布）
 
-[开源版接入修复](agent-integrations.md#开源版-099-build-7)涵盖 Antigravity 跳转和 Claude Code 费用估算。[键盘焦点](../design/QUOTAVIEW_UI_RULES.md#灵动岛键盘焦点099-build-7)随可见内容切换。[更新与公告](brand-announcement.md#099-build-7-公告)记录官网链接、PR 署名及旧版活动回执。[发布范围](release-0.9.9.md#build-7)已确认，当前状态见[交接](../../HANDOFF.md#工作区与版本定位)。
+[开源版接入修复](agent-integrations.md#开源版-099-build-7)涵盖 Antigravity 跳转和 Claude Code 费用估算。[键盘焦点](../design/QUOTAVIEW_UI_RULES.md#灵动岛键盘焦点099-build-7)随可见内容切换。[更新与公告](brand-announcement.md#099-build-7-公告)记录官网链接、PR 署名及旧版活动回执。[Build 7](release-0.9.9.md#build-7) 已发布至 GitHub Latest 和开源 Sparkle 更新源。[发布证据及回滚](../../VERSION_HISTORY.md#macos-099-build-7)。
 
 ## macOS 开源 0.9.9 Build 6（已发布，进入维护模式）
 
