@@ -10,6 +10,8 @@
 
 <p align="center"><img src="https://img.shields.io/badge/macOS-14%2B-111111" alt="macOS 14+"> <a href="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml"><img src="https://github.com/Duoasa/QuotaView/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/Open_Source-GPL--3.0--only-blue.svg" alt="Open source · GPL-3.0-only"></a></p>
 
+<p align="center"><a href="https://trendshift.io/repositories/336817#achievements"><img src="https://trendshift.io/api/badge/trendshift/repositories/336817/daily?language=Swift" width="250" height="55" alt="QuotaView ranked #5 on Trendshift’s daily Swift chart"></a></p>
+
 <p align="center">
   <a href="docs/media/readme/1.0/en/form-notch-en.png"><img src="docs/media/readme/1.0/en/form-notch-en.png" width="48%" alt="Tasks from multiple agents in QuotaView 1.0 Official Edition"></a>
   <a href="docs/media/readme/1.0/en/usage-overview-en.png"><img src="docs/media/readme/1.0/en/usage-overview-en.png" width="48%" alt="Usage across agents in QuotaView 1.0 Pro"></a>

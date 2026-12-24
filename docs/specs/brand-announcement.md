@@ -2,6 +2,16 @@
 
 Spec ID：`QV-BRAND-ANNOUNCEMENT-001` · `Implemented / User Acceptance Pending` · 2026-11-05
 
+## 0.9.9 Build 7 公告
+
+开源版 Build 7（内部 303）首次启动在一个窗口中说明 Antigravity 会话跳转、灵动岛键盘焦点和 Claude Code 费用估算三项修复。六种语言的 Claude Code 修复说明均附上 [PR #191 · @code2rich](https://github.com/Duoasa/QuotaView/pull/191)，点击打开原始贡献。该链接仅由随包公告提供。保留原有官网、下载正式版及继续使用开源版入口。手动查看不消耗启动回执。
+
+圣诞跨年活动从北京时间 2026 年 12 月 24 日 00:00 起，至 2027 年 1 月 2 日 16:00 前有效。活动公告和官网链接排在三条问题修复之前。未展示活动时，常规版本说明仍排在问题修复之后。六语文案明确正式版 Pro 限时免费使用，节日促销 7 折，不列具体金额。
+
+- Build 4–6 通过官网 `/announcements/macos.json` 接收纯文本及官网域名，内部版本范围 296–302。
+- Build 7 随包公告按本机时间展示活动与固定官网链接。与旧版共用活动 ID `oss-holiday-pro-2026`，已读用户升级时只显示修复和常规版本说明。活动期间仍可手动重看，到期后重新打开只显示常规内容。
+- Build 7 可将远程正文中独立出现的 `quotaview.app` 链接到内置的 [QuotaView 官网](https://quotaview.app/)。远程内容无法指定其他目的地或更改下载按钮。
+
 ## 0.9.9 Build 6 公告
 
 macOS 开源版 0.9.9 Build 6（内部 302）为最后一次功能更新。「公告」置于「功能更新」和「改进」之前，按以下顺序展示。

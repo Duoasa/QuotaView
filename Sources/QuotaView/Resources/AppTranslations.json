@@ -1,26 +1,63 @@
 {
-  "The open-source edition is entering maintenance mode": {
-    "zh-Hant": "開源版進入維護模式",
-    "ja": "オープンソース版はメンテナンスに移行します",
-    "ko": "오픈 소스 버전 유지보수 단계로 전환",
-    "es": "La edición de código abierto entra en fase de mantenimiento"
+  "Antigravity conversation links": {
+    "zh-Hant": "Antigravity 對話跳轉",
+    "ja": "Antigravity の会話を開く",
+    "ko": "Antigravity 대화로 이동",
+    "es": "Enlaces a conversaciones de Antigravity"
   },
-  "Build 6 is the last feature update for the open-source edition. The source stays on GitHub and future updates will only fix bugs. All current features remain free, including up to 4 task cards.": {
-    "zh-Hant": "Build 6 是開源版最後一次功能更新。原始碼繼續在 GitHub 公開，之後僅修正錯誤。現有功能仍可免費使用，最多顯示 4 張任務卡。",
-    "ja": "オープンソース版の機能追加は Build 6 が最後です。ソースコードは引き続き GitHub で公開し、今後は不具合のみ修正します。最大 4 枚のタスクカードを含むすべての既存機能を引き続き無料で使えます。",
-    "ko": "Build 6은 오픈 소스 버전의 마지막 기능 업데이트입니다. 소스 코드는 GitHub에 계속 공개하며 앞으로는 버그만 수정합니다. 최대 4개의 작업 카드를 비롯한 기존 기능은 계속 무료로 사용할 수 있습니다.",
-    "es": "Build 6 es la última actualización con funciones nuevas para la edición de código abierto. El código seguirá disponible en GitHub y las próximas versiones solo corregirán errores. Todas las funciones actuales siguen siendo gratuitas, incluidas las 4 tarjetas de tareas."
+  "You can open the original conversation from the Island again in recent versions of Antigravity.": {
+    "zh-Hant": "修正新版 Antigravity 無法從動態島返回原對話的問題。",
+    "ja": "新しいバージョンの Antigravity でも、アイランドから元の会話を開けるようになりました。",
+    "ko": "최신 Antigravity에서도 아일랜드에서 원래 대화로 다시 이동할 수 있습니다.",
+    "es": "Ya puedes volver a la conversación original desde la isla en las versiones recientes de Antigravity."
   },
-  "QuotaView 1.0 is now available": {
-    "ja": "QuotaView 1.0 正式版をリリースしました",
-    "ko": "QuotaView 1.0 정식 버전 출시",
-    "es": "Ya está disponible QuotaView 1.0"
+  "Keyboard focus": {
+    "zh-Hant": "鍵盤焦點",
+    "ja": "キーボードフォーカス",
+    "ko": "키보드 포커스",
+    "es": "Foco del teclado"
   },
-  "New features and agent integrations are coming exclusively to the official edition. Pro shows your full task list and usage across agents. After the 48-hour trial, use free mode with 2 task cards or buy Pro with a one-time payment.": {
-    "zh-Hant": "新功能和新 Agent 僅在正式版推出。Pro 可檢視完整任務清單和跨 Agent 用量總覽。48 小時試用結束後，可選擇免費模式（2 張任務卡）或買斷 Pro。",
-    "ja": "今後の機能追加と新しいエージェントへの対応は正式版のみで行います。Pro なら全タスクと複数のエージェントの使用状況を一覧できます。48 時間の体験後は無料モード（タスクカード 2 枚）を使うか、買い切りで Pro を購入できます。",
-    "ko": "새 기능과 새 에이전트는 정식 버전에만 추가됩니다. Pro에서는 전체 작업 목록과 여러 에이전트의 사용량을 한눈에 볼 수 있습니다. 48시간 체험 후 무료 모드(작업 카드 2개)를 이용하거나 한 번 결제로 Pro를 구매할 수 있습니다.",
-    "es": "Solo la edición oficial recibirá nuevas funciones e integraciones. Pro muestra todas las tareas y un resumen del uso de tus agentes. Tras 48 horas de prueba, puedes usar el modo gratuito con 2 tarjetas de tareas o comprar Pro con un único pago."
+  "With keyboard navigation on, the blue focus ring around the quota button now disappears when the Island collapses.": {
+    "zh-Hant": "開啟鍵盤導覽時，收起動態島後不再殘留額度按鈕的藍色焦點框。",
+    "ja": "キーボードナビゲーションがオンでも、アイランドを閉じると利用枠ボタンの青いフォーカス枠が消えます。",
+    "ko": "키보드 탐색을 켠 상태에서 아일랜드를 접으면 한도 버튼의 파란색 포커스 테두리가 사라집니다.",
+    "es": "Con la navegación por teclado activada, el anillo azul del botón de cuota desaparece al contraer la isla."
+  },
+  "Claude Code cost estimates": {
+    "zh-Hant": "Claude Code 費用估算",
+    "ja": "Claude Code の推定料金",
+    "ko": "Claude Code 예상 비용",
+    "es": "Coste estimado de Claude Code"
+  },
+  "Daily estimates now account for separate cache read and write rates to avoid overstating costs.": {
+    "zh-Hant": "快取讀取與寫入分別按各自費率估算，修正每日費用偏高的問題。",
+    "ja": "キャッシュの読み込みと書き込みに別々の単価を適用し、1 日の推定料金が高く表示される問題を修正しました。",
+    "ko": "캐시 읽기와 쓰기에 각각의 단가를 적용해 일일 비용이 과다하게 표시되던 문제를 수정했습니다.",
+    "es": "El cálculo diario usa tarifas distintas para la lectura y la escritura de caché para evitar sobreestimar el coste."
+  },
+  "🎄 Use Pro free for the holidays": {
+    "zh-Hant": "🎄 聖誕跨年，正式版 Pro 限時免費使用",
+    "ja": "🎄 年末年始限定で正式版の Pro を無料でご利用いただけます",
+    "ko": "🎄 연말연시 한정 정식 버전 Pro 무료 이용",
+    "es": "🎄 Usa Pro gratis durante las fiestas"
+  },
+  "Ends Jan 2 at 00:00 PST.\nDownload the official Mac app and open it online to use all Pro features, including multi-agent widgets and Reset Radar. Expired trials are welcome. No card or automatic charge.\nSave 30% during the holiday sale. Existing open-source features stay free.": {
+    "zh-Hant": "至 1 月 2 日 16:00（UTC+8）止。\n下載正式版並連網開啟，即可使用全部 Pro 功能，包括多 Agent 桌面小工具和重設雷達。試用已到期也能參加，無須綁卡，到期不扣款。\n節日促銷 7 折。開源版現有功能繼續免費。",
+    "ja": "1 月 2 日 17:00（日本時間）まで。\n正式版をダウンロードしてオンラインで開くと、複数のエージェントを表示するウィジェットやリセットレーダーなど、すべての Pro 機能を使えます。試用終了後も対象で、カード登録や自動課金はありません。\n年末年始セールで 30% オフ。オープンソース版の既存機能は引き続き無料です。",
+    "ko": "1월 2일 오후 5시(한국 시간)까지입니다.\n정식 버전을 다운로드해 온라인으로 열면 여러 에이전트를 표시하는 위젯과 초기화 레이더 등 모든 Pro 기능을 이용할 수 있습니다. 체험 기간이 끝났어도 참여할 수 있으며 카드 등록이나 자동 결제는 없습니다.\n연말연시 30% 할인. 오픈 소스 버전의 기존 기능은 계속 무료입니다.",
+    "es": "Hasta el 2 de enero a las 08:00 UTC.\nDescarga la app oficial y ábrela con conexión a internet para usar todo Pro, incluidos los widgets para varios agentes y el Radar de reinicios. Tu prueba puede haber terminado. Sin tarjeta ni cargos automáticos.\nAhorra un 30 % estas fiestas. Las funciones actuales de la edición de código abierto siguen siendo gratuitas."
+  },
+  "Open source and official editions": {
+    "zh-Hant": "開源版與正式版",
+    "ja": "オープンソース版と正式版",
+    "ko": "오픈 소스 버전과 정식 버전",
+    "es": "Edición de código abierto y edición oficial"
+  },
+  "Existing open-source features stay free. Try multi-agent desktop widgets and Reset Radar in the official Mac app.": {
+    "zh-Hant": "開源版現有功能繼續免費。可在正式版體驗多 Agent 桌面小工具和重設雷達。",
+    "ja": "オープンソース版の既存機能は引き続き無料です。正式版では複数のエージェントを表示するウィジェットやリセットレーダーを試せます。",
+    "ko": "오픈 소스 버전의 기존 기능은 계속 무료입니다. 정식 버전에서 여러 에이전트를 표시하는 위젯과 초기화 레이더를 사용해 보세요.",
+    "es": "Las funciones actuales de la edición de código abierto siguen siendo gratuitas. Prueba los widgets para varios agentes y el Radar de reinicios en la app oficial para Mac."
   },
   "Learn more on the official website": {
     "ja": "公式サイトで正式版の詳細を見る",
@@ -56,46 +93,6 @@
     "ja": "不具合の修正",
     "ko": "버그 수정",
     "es": "Correcciones"
-  },
-  "Six new agents": {
-    "ja": "6つのAgentに新たに対応",
-    "ko": "Agent 6개 추가",
-    "es": "Seis agentes nuevos"
-  },
-  "QuotaView now supports 17 agents. Enable Orca, T3 Code, WorkBuddy, ZCode, Pi or Qoder in Settings → Agent integration.": {
-    "ja": "対応するAgentが17種類になりました。「設定 → Agent接続」で Orca、T3 Code、WorkBuddy、ZCode、Pi、Qoder を個別に有効にできます。",
-    "ko": "이제 Agent 17개를 지원합니다. 설정 → Agent 연결에서 Orca, T3 Code, WorkBuddy, ZCode, Pi, Qoder를 개별적으로 켤 수 있습니다.",
-    "es": "QuotaView ya admite 17 agentes. Activa Orca, T3 Code, WorkBuddy, ZCode, Pi o Qoder en Ajustes → Agentes."
-  },
-  "Usage by agent": {
-    "ja": "Agentごとの使用量",
-    "ko": "Agent별 사용량",
-    "es": "Uso por agente"
-  },
-  "Switch agents in Usage to see token counts and estimated costs for the past 30 days. Refresh updates only the selected agent.": {
-    "ja": "使用量画面でAgentを切り替えると、過去30日間のトークン使用量と推定費用を確認できます。更新は選択中のAgentにのみ適用されます。",
-    "ko": "사용량 화면에서 Agent를 전환해 최근 30일간의 토큰 사용량과 예상 비용을 확인하세요. 새로 고침은 선택한 Agent에만 적용됩니다.",
-    "es": "Cambia de agente en Uso para ver los tokens consumidos y el coste estimado de los últimos 30 días. Al actualizar, solo se recargan los datos del agente seleccionado."
-  },
-  "One card per task": {
-    "ja": "重複するタスクを統合",
-    "ko": "중복 작업 통합",
-    "es": "Una tarjeta por tarea"
-  },
-  "When Orca or T3 Code runs Codex, tasks matched to the same turn share one card. Approvals and answers go back to the original conversation.": {
-    "ja": "Orca または T3 Code から Codex を使うと、同じターンと確認できたタスクが1枚のカードにまとまります。承認や回答は元の会話に届きます。",
-    "ko": "Orca 또는 T3 Code에서 Codex를 실행하면 같은 대화 턴으로 확인된 작업이 카드 하나에 표시됩니다. 승인과 답변은 원래 대화로 전달됩니다.",
-    "es": "Cuando Orca o T3 Code ejecutan Codex, las tareas que corresponden al mismo turno comparten una tarjeta. Las aprobaciones y respuestas se envían a la conversación original."
-  },
-  "Switching Codex accounts or workspaces": {
-    "ja": "Codex アカウントやワークスペースの切り替え",
-    "ko": "Codex 계정 또는 워크스페이스 전환",
-    "es": "Cambio de cuenta o espacio de trabajo de Codex"
-  },
-  "After you switch, late responses from the previous account or workspace no longer overwrite your current quota or usage history.": {
-    "ja": "切り替え前のアカウントやワークスペースから応答が遅れて届いても、現在の残り枠や使用履歴が上書きされなくなりました。",
-    "ko": "전환 전에 보낸 요청의 응답이 늦게 도착해도 현재 계정의 잔여 한도와 사용 기록을 덮어쓰지 않습니다.",
-    "es": "Las respuestas que llegan después del cambio ya no sobrescriben la cuota ni el historial de uso de la cuenta o el espacio de trabajo actual."
   },
   "Last sample ": {
     "ja": "最終記録 ",

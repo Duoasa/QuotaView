@@ -966,7 +966,12 @@ struct IslandUtilityActions: View {
             .disabled(state.isRefreshingUsage || state.onRefreshUsage == nil)
             .accessibilityLabel(state.isRefreshingUsage ? state.text("刷新中", "Refreshing") : state.text("刷新用量", "Refresh usage"))
             .help(state.text("刷新用量", "Refresh usage"))
-            Button { state.onOpenSettings?() } label: {
+            Button {
+                if let event = NSApp.currentEvent, let panel = event.window as? IslandNotchPanel {
+                    panel.prepareToOpenSettings(via: event.type)
+                }
+                state.onOpenSettings?()
+            } label: {
                 Image(systemName: "gearshape").font(IslandChromeMetrics.iconFont).frame(width: IslandChromeMetrics.buttonSize, height: IslandChromeMetrics.buttonSize).contentShape(Rectangle())
             }
             .disabled(state.onOpenSettings == nil)
