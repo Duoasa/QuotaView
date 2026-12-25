@@ -133,23 +133,76 @@ final class ResetDustRenderingTests: XCTestCase {
         XCTAssertEqual(texture.height, image.height)
     }
 
+    private func makeSourceTexture(device: MTLDevice, queue: MTLCommandQueue,
+                                   width: Int, height: Int, bytes: [UInt8]) throws -> MTLTexture {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm,
+            width: width, height: height, mipmapped: false)
+        descriptor.storageMode = .private
+        descriptor.usage = [.shaderRead]
+        let texture = try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+        let staging = try XCTUnwrap(device.makeBuffer(bytes: bytes, length: bytes.count, options: .storageModeShared))
+        let command = try XCTUnwrap(queue.makeCommandBuffer())
+        let blit = try XCTUnwrap(command.makeBlitCommandEncoder())
+        blit.copy(from: staging, sourceOffset: 0, sourceBytesPerRow: width * 4,
+                  sourceBytesPerImage: bytes.count, sourceSize: MTLSize(width: width, height: height, depth: 1),
+                  to: texture, destinationSlice: 0, destinationLevel: 0, destinationOrigin: MTLOrigin())
+        blit.endEncoding()
+        command.commit()
+        command.waitUntilCompleted()
+        XCTAssertNil(command.error)
+        return texture
+    }
+
+    private func makeRenderTarget(device: MTLDevice, width: Int, height: Int) throws -> (texture: MTLTexture, readback: MTLBuffer) {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm,
+            width: width, height: height, mipmapped: false)
+        descriptor.storageMode = .private
+        descriptor.usage = [.renderTarget]
+        let texture = try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+        let readback = try XCTUnwrap(device.makeBuffer(length: width * height * 4, options: .storageModeShared))
+        return (texture, readback)
+    }
+
+    private func readPixels(from output: MTLTexture, readback: MTLBuffer,
+                            width: Int, height: Int, on command: MTLCommandBuffer) throws -> [UInt8] {
+        let blit = try XCTUnwrap(command.makeBlitCommandEncoder())
+        blit.copy(from: output, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(),
+                  sourceSize: MTLSize(width: width, height: height, depth: 1),
+                  to: readback, destinationOffset: 0, destinationBytesPerRow: width * 4,
+                  destinationBytesPerImage: width * height * 4)
+        blit.endEncoding()
+        command.commit()
+        command.waitUntilCompleted()
+        XCTAssertNil(command.error)
+        let pointer = readback.contents().bindMemory(to: UInt8.self, capacity: width * height * 4)
+        return Array(UnsafeBufferPointer(start: pointer, count: width * height * 4))
+    }
+
+    private func requireOffscreenRenderTargetReadback(device: MTLDevice, queue: MTLCommandQueue) throws {
+        let (probe, readback) = try makeRenderTarget(device: device, width: 1, height: 1)
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = probe
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].storeAction = .store
+        pass.colorAttachments[0].clearColor = MTLClearColorMake(1, 0, 0, 1)
+        let command = try XCTUnwrap(queue.makeCommandBuffer())
+        let encoder = try XCTUnwrap(command.makeRenderCommandEncoder(descriptor: pass))
+        encoder.endEncoding()
+        let pixels = try readPixels(from: probe, readback: readback, width: 1, height: 1, on: command)
+        if pixels != [0, 0, 255, 255] {
+            throw XCTSkip("Headless Metal device \(device.name) does not retain offscreen render-target output")
+        }
+    }
+
     func testFullSizeDustSpreadsOutsideCardAndSoftensCanvasEdges() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal unavailable") }
         let pipeline = try IslandResetDust.pipeline(device: device)
         let queue = try XCTUnwrap(device.makeCommandQueue())
-        let sourceDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm,
-            width: 1, height: 1, mipmapped: false)
-        sourceDescriptor.storageMode = .shared
-        let source = try XCTUnwrap(device.makeTexture(descriptor: sourceDescriptor))
-        let white: [UInt8] = [255, 255, 255, 255]
-        white.withUnsafeBytes { source.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0,
-            withBytes: $0.baseAddress!, bytesPerRow: 4) }
+        try requireOffscreenRenderTargetReadback(device: device, queue: queue)
+        let source = try makeSourceTexture(device: device, queue: queue, width: 1, height: 1, bytes: [255, 255, 255, 255])
         let size = IslandResetDust.renderCanvasSize, card = IslandResetDust.cardSize, padding = IslandResetDust.padding
         let width = Int(ceil(size.width)), height = Int(ceil(size.height))
-        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm,
-            width: width, height: height, mipmapped: false)
-        descriptor.storageMode = .shared; descriptor.usage = [.renderTarget]
-        let output = try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+        let (output, readback) = try makeRenderTarget(device: device, width: width, height: height)
         var minX = width, maxX = 0, minY = height, edgeAlpha = 0
         for time: Float in [0.35, 0.65, 1.0, 1.3] {
             let pass = MTLRenderPassDescriptor()
@@ -165,11 +218,8 @@ final class ResetDustRenderingTests: XCTestCase {
             encoder.setFragmentTexture(source, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6,
                 instanceCount: IslandResetDust.particleCount)
-            encoder.endEncoding(); command.commit(); command.waitUntilCompleted()
-            XCTAssertNil(command.error)
-            var pixels = [UInt8](repeating: 0, count: width * height * 4)
-            pixels.withUnsafeMutableBytes { output.getBytes($0.baseAddress!, bytesPerRow: width * 4,
-                from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0) }
+            encoder.endEncoding()
+            let pixels = try readPixels(from: output, readback: readback, width: width, height: height, on: command)
             for y in 0..<height { for x in 0..<width {
                 let alpha = Int(pixels[(y * width + x) * 4 + 3])
                 if alpha > 16 { minX = min(minX, x); maxX = max(maxX, x); minY = min(minY, y) }
@@ -187,18 +237,10 @@ final class ResetDustRenderingTests: XCTestCase {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("Metal unavailable") }
         let pipeline = try IslandResetDust.pipeline(device: device)
         let queue = try XCTUnwrap(device.makeCommandQueue())
-        let sourceDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm,
-            width: 2, height: 2, mipmapped: false)
-        sourceDescriptor.storageMode = .shared
-        let source = try XCTUnwrap(device.makeTexture(descriptor: sourceDescriptor))
-        let pixels: [UInt8] = [255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255]
-        pixels.withUnsafeBytes { source.replace(region: MTLRegionMake2D(0, 0, 2, 2), mipmapLevel: 0,
-            withBytes: $0.baseAddress!, bytesPerRow: 8) }
-        let outputDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm,
-            width: 128, height: 128, mipmapped: false)
-        outputDescriptor.storageMode = .shared
-        outputDescriptor.usage = [.renderTarget]
-        let output = try XCTUnwrap(device.makeTexture(descriptor: outputDescriptor))
+        try requireOffscreenRenderTargetReadback(device: device, queue: queue)
+        let source = try makeSourceTexture(device: device, queue: queue, width: 2, height: 2,
+            bytes: [255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255])
+        let (output, readback) = try makeRenderTarget(device: device, width: 128, height: 128)
         func frame(_ time: Float, topFade: SIMD4<Float> = .zero) throws -> [UInt8] {
             let pass = MTLRenderPassDescriptor()
             pass.colorAttachments[0].texture = output
@@ -213,13 +255,7 @@ final class ResetDustRenderingTests: XCTestCase {
             encoder.setFragmentTexture(source, index: 0)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: IslandResetDust.particleCount(for: CGSize(width: 32, height: 32)))
             encoder.endEncoding()
-            command.commit()
-            command.waitUntilCompleted()
-            XCTAssertNil(command.error)
-            var result = [UInt8](repeating: 0, count: 128 * 128 * 4)
-            result.withUnsafeMutableBytes { output.getBytes($0.baseAddress!, bytesPerRow: 128 * 4,
-                from: MTLRegionMake2D(0, 0, 128, 128), mipmapLevel: 0) }
-            return result
+            return try readPixels(from: output, readback: readback, width: 128, height: 128, on: command)
         }
         let faded = try frame(0, topFade: SIMD4<Float>(64, 32, 0, 0))
         XCTAssertLessThan(faded[(64 * 128 + 64) * 4 + 3], 10)
