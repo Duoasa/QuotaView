@@ -23,7 +23,7 @@
 <a name="editions"></a>
 <h2>Compare Mac editions</h2>
 
-This repository contains the open-source app. The [official Mac app 1.0.3 Build 4](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.3-build.4) is closed source. Its 48-hour Pro trial starts on first launch, with no credit card required. Afterward, keep using Free Mode or buy Pro once.
+This repository contains the open-source app. The [official Mac app 1.0.4 Build 23](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.4-build.23) is closed source. Its 48-hour Pro trial starts on first launch, with no credit card required. Afterward, keep using Free Mode or buy Pro once.
 
 > 🎄 **[Holiday offer · Free Pro for everyone](https://quotaview.app/holiday/)**
 >
@@ -31,7 +31,7 @@ This repository contains the open-source app. The [official Mac app 1.0.3 Build 
 >
 > During the event, you automatically get **30% off licenses and update renewals** at checkout. A perpetual license costs **$13.9** for 1 Mac, **$20.9** for 2, or **$27.9** for 3. One more year of updates costs **$6.9**. Prices are in USD before tax.
 
-| Features & licensing | Open Source 0.9.9 Build 7 | Official 1.0.3 Pro | Official 1.0.3 Free Mode |
+| Features & licensing | Open Source 0.9.9 Build 7 | Official 1.0.4 Pro | Official 1.0.4 Free Mode |
 | --- | :---: | :---: | :---: |
 | Price | Free | One-time | Free |
 | Top-level task card limit | 4 | Full list · 3–6 at a time | 2 |
@@ -39,6 +39,8 @@ This repository contains the open-source app. The [official Mac app 1.0.3 Build 
 | Task details | ✓ | ✓ | ✓ |
 | Per-agent usage, costs and heatmaps | ✓ | ✓ | ✓ |
 | Cache hit rate on task cards | ✗ | ✓ | ✓ |
+| Alert sounds for tasks and resets | ✗ | ✓ | ✓ |
+| Customizable keyboard shortcuts | ✗ | ✓ | ✓ |
 | Cross-agent usage overview | ✗ | ✓ | ✗ |
 | In-island approvals and replies | ✓ | ✓ | ✗ |
 | Jump to the original conversation | ✓ | ✓ | ✗ |
@@ -55,11 +57,12 @@ This repository contains the open-source app. The [official Mac app 1.0.3 Build 
 
 A perpetual license for one Mac normally costs US$19.90 and includes 365 days of in-app updates. Renewing updates is optional. Approvals, conversation shortcuts, and quota data depend on the client.
 
-**New in the official Mac app 1.0.3**
+**New in the official Mac app 1.0.4**
 
-- With Pro, jump from task details to the original conversation in **OpenCode Desktop** or **WorkBuddy**.
-- The **Open conversation** button works again in Antigravity task details.
-- The Island shows task status when you start or resume a conversation in **OpenCode 2.x**.
+- **Alert sounds (free in Official)**: Distinct cues for task start, completion, failure, pending input, and quota resets. Open **Settings → Sounds** to preview each cue, adjust linked per-event volume, mute it, or switch to macOS sounds.
+- **Customizable keyboard shortcuts (free in Official)**: Hold `⌃⌥` and tap `Tab` to switch tasks and release to jump back, or press `⌃⌥U` to check and cycle usage. Use `1–9` plus `⌘↩`, `⌘⌫`, and `⌘O` on approvals and questions, and customize or test keys live in **Settings → Keyboard Shortcuts**.
+- **Two-stage Reset Radar alerts**: Get an alert when a reset announcement is spotted and another when your quota or reset credit arrives, with Antigravity now clearing the pending message once quota is restored.
+- **Non-intrusive focus, completion catch-up & refreshed installer**: Island pop-ups leave your typing uninterrupted by default, completed cards wait cleanly until pending requests or radar alerts finish, and the installer now echoes the Island’s pill shape.
 
 **Reset Radar and cache hit rates**
 
