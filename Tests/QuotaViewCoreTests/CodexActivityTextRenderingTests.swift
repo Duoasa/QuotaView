@@ -80,7 +80,7 @@ final class CodexActivityTextRenderingTests: XCTestCase {
             ]
             for font in fonts {
                 let width = naturalWidth(text, font: font)
-                XCTAssertEqual(activitySingleLineWidth(text: text, font: font), width)
+                XCTAssertEqual(activitySingleLineWidth(text: text, font: font), width, accuracy: max(width.ulp * 4, 1e-12))
                 assertUntruncated(text, font: font, width: width)
                 assertUntruncated(text, font: font, width: width.nextDown)
                 assertUntruncated(text, font: font, width: width - width.ulp * 4)

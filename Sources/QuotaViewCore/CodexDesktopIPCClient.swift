@@ -1211,10 +1211,10 @@ indirect enum DesktopIPCJSON: Equatable, Codable, Sendable {
     init(from decoder: Decoder) throws {
         let value = try decoder.singleValueContainer()
         if value.decodeNil() { self = .null }
+        else if let string = try? value.decode(String.self) { self = .string(string) }
         else if let bool = try? value.decode(Bool.self) { self = .bool(bool) }
         else if let integer = try? value.decode(Int64.self) { self = .integer(integer) }
         else if let number = try? value.decode(Double.self), number.isFinite { self = .number(number) }
-        else if let string = try? value.decode(String.self) { self = .string(string) }
         else if let array = try? value.decode([Self].self) { self = .array(array) }
         else { self = .object(try value.decode([String: Self].self)) }
     }
@@ -1264,18 +1264,54 @@ indirect enum DesktopIPCJSON: Equatable, Codable, Sendable {
     }
     static func decode(_ data: Data, limit: Int, maximumNodes: Int = 100_000) throws -> Self {
         guard data.count <= limit else { throw CodexDesktopIPCError.resourceLimit }
-        let value = try JSONDecoder().decode(Self.self, from: data)
+        let raw: Any
+        do { raw = try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) }
+        catch { throw CodexDesktopIPCError.invalidMessage }
         var nodes = 0
-        func bounded(_ value: Self, depth: Int) -> Bool {
-            nodes += 1; guard depth <= 64, nodes <= maximumNodes else { return false }
+        func convert(_ value: Any, depth: Int) throws -> Self {
+            nodes += 1
+            guard depth <= 64, nodes <= maximumNodes else { throw CodexDesktopIPCError.resourceLimit }
             switch value {
-            case .object(let object): return object.values.allSatisfy { bounded($0, depth: depth + 1) }
-            case .array(let array): return array.allSatisfy { bounded($0, depth: depth + 1) }
-            default: return true
+            case is NSNull:
+                return .null
+            case let string as String:
+                return .string(string)
+            case let array as NSArray:
+                guard array.count <= maximumNodes - nodes else { throw CodexDesktopIPCError.resourceLimit }
+                var result: [Self] = []
+                result.reserveCapacity(array.count)
+                for element in array {
+                    result.append(try convert(element, depth: depth + 1))
+                }
+                return .array(result)
+            case let object as NSDictionary:
+                guard object.count <= maximumNodes - nodes else { throw CodexDesktopIPCError.resourceLimit }
+                var result: [String: Self] = [:]
+                result.reserveCapacity(object.count)
+                for (rawKey, child) in object {
+                    guard let key = rawKey as? String else { throw CodexDesktopIPCError.invalidMessage }
+                    result[key] = try convert(child, depth: depth + 1)
+                }
+                return .object(result)
+            case let number as NSNumber:
+                if CFGetTypeID(number) == CFBooleanGetTypeID() { return .bool(number.boolValue) }
+                if !CFNumberIsFloatType(number) {
+                    if number.objCType.pointee == CChar(UInt8(ascii: "Q")) {
+                        let unsigned = number.uint64Value
+                        if unsigned <= UInt64(Int64.max) { return .integer(Int64(unsigned)) }
+                        return .number(number.doubleValue)
+                    }
+                    return .integer(number.int64Value)
+                }
+                let double = number.doubleValue
+                guard double.isFinite else { throw CodexDesktopIPCError.invalidMessage }
+                if let exact = Int64(exactly: double) { return .integer(exact) }
+                return .number(double)
+            default:
+                throw CodexDesktopIPCError.invalidMessage
             }
         }
-        guard bounded(value, depth: 0) else { throw CodexDesktopIPCError.resourceLimit }
-        return value
+        return try convert(raw, depth: 0)
     }
     static func applying(_ patches: [Self], to state: Self, byteCount: inout Int) throws -> Self {
         var candidate = state

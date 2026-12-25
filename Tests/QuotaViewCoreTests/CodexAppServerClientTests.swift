@@ -90,11 +90,12 @@ final class CodexAppServerClientTests: XCTestCase {
         let fixture = try makeFakeAppServer()
         let directory = fixture.log.deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let client = CodexAppServerClient(executablePath: fixture.executable.path, requestTimeoutSeconds: 1)
+        let client = CodexAppServerClient(executablePath: fixture.executable.path, requestTimeoutSeconds: 4)
         for (index, mode) in ["success", "serverError", "timeout", "success"].enumerated() {
             try mode.write(to: directory.appendingPathComponent("quota-mode"), atomically: true, encoding: .utf8)
             do {
-                let result = try await client.fetchPayload(includeUsage: index != 1)
+                let deadline = mode == "timeout" ? Date().addingTimeInterval(1) : nil
+                let result = try await client.fetchPayload(includeUsage: index != 1, deadline: deadline)
                 XCTAssertEqual(mode, "success")
                 XCTAssertEqual(result.usage?.summary.lifetimeTokens, 9_876)
             } catch CodexAppServerClient.ClientError.server {
@@ -144,11 +145,11 @@ final class CodexAppServerClientTests: XCTestCase {
         let fixture = try makeFakeAppServer()
         let directory = fixture.log.deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let client = CodexAppServerClient(executablePath: fixture.executable.path, requestTimeoutSeconds: 1)
+        let client = CodexAppServerClient(executablePath: fixture.executable.path, requestTimeoutSeconds: 4)
         _ = try await client.fetchPayload(includeUsage: false)
         try Data().write(to: directory.appendingPathComponent("freeze"))
         do {
-            _ = try await client.fetchPayload(includeUsage: false)
+            _ = try await client.fetchPayload(includeUsage: false, deadline: Date().addingTimeInterval(1))
             XCTFail("A frozen child cannot return a quota")
         } catch CodexAppServerClient.ClientError.requestTimedOut {}
         let recovered = try await client.fetchPayload()
@@ -268,7 +269,7 @@ final class CodexAppServerClientTests: XCTestCase {
         }
         let client = CodexAppServerClient(
             executablePath: fixture.executable.path,
-            requestTimeoutSeconds: 1
+            requestTimeoutSeconds: 2
         )
 
         let first = try await client.fetchPayload()

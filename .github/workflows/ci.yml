@@ -4,7 +4,21 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - 'LICENSES/**'
+      - 'Windows/**'
+      - '.github/workflows/windows.yml'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - 'LICENSES/**'
+      - 'Windows/**'
+      - '.github/workflows/windows.yml'
   workflow_dispatch:
 
 permissions:
@@ -17,8 +31,8 @@ concurrency:
 jobs:
   test:
     name: Swift tests
-    runs-on: macos-26
-    timeout-minutes: 15
+    runs-on: macos-26-intel
+    timeout-minutes: 30
 
     steps:
       - name: Check out repository
@@ -58,7 +72,7 @@ jobs:
 
   macos-build:
     name: macOS app and embedded products
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
