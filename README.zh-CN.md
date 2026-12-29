@@ -4,7 +4,7 @@
 
 <p align="center"><strong>在 Mac 灵动岛里管理 AI 编程任务</strong><br>在屏幕顶部查看 Codex、Claude Code、Antigravity 等 Agent 的任务进度和剩余额度，处理审批请求，一键回到对应的会话。QuotaView 由 Duoasa 开发，支持 macOS 14 及以上版本。可用操作取决于客户端和版本。</p>
 
-<p align="center"><a href="https://quotaview.app/zh-hans/"><strong>QuotaView 官网</strong></a> · <a href="#highlights">开源版功能</a> · <strong><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_official">Mac 正式版 ↗</a></strong> · <a href="#supported-agents">支持的 Agent</a> · <a href="#installation">安装</a> · <a href="#windows">Windows</a></p>
+<p align="center"><a href="https://quotaview.app/zh-hans/"><strong>QuotaView 官网</strong></a> · <a href="#highlights">开源版功能</a> · <strong><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_official#tour">Mac 实机演示 ↗</a></strong> · <a href="#supported-agents">支持的 Agent</a> · <a href="#installation">安装</a> · <a href="#windows">Windows</a></p>
 
 <p align="center"><strong>简体中文</strong> · <a href="README.md">English</a></p>
 
@@ -18,12 +18,12 @@
   <br><sub><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_preview">Mac 正式版 · 1.0 截图</a> · 任务列表与 Pro 跨 Agent 用量总览 · <a href="#in-action">更多截图</a></sub>
 </p>
 
-<p align="center"><strong><a href="https://quotaview.app/download/macos">下载开源稳定版</a>　·　<a href="https://quotaview.app/download/macos/official">下载 Mac 正式版</a></strong>　·　<a href="#editions">版本对比 ↓</a></p>
+<p align="center"><strong><a href="https://quotaview.app/download/macos">下载开源版</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.7">0.9.9 Build 7</a>　·　<strong><a href="https://quotaview.app/download/macos/official">下载 Mac 正式版</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.4-build.23">1.0.4 Build 23</a>　·　<a href="#editions">版本对比 ↓</a></p>
 
 <a name="editions"></a>
 <h2>Mac 版本对比</h2>
 
-本仓库提供开源版源码。[正式版 1.0.4 Build 23](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.4-build.23) 闭源发布，首次打开可免费试用 Pro 48 小时，无需绑卡。试用结束后可继续使用免费模式，或买断 Pro。
+本仓库提供 Mac 开源版源码，现有功能继续免费，后续仅修复 Bug。正式版闭源发布，两个版本独立更新。首次打开正式版可免费试用 Pro 48 小时，无需绑卡。试用结束后可继续使用免费模式，或买断 Pro。
 
 > 🎄 **[圣诞跨年活动 · Pro 全员限免](https://quotaview.app/zh-hans/holiday/)**
 >
@@ -44,7 +44,7 @@
 | 跨 Agent 用量总览 | ✗ | ✓ | ✗ |
 | 岛内审批与问答 | ✓ | ✓ | ✗ |
 | 一键前往原对话 | ✓ | ✓ | ✗ |
-| 重置雷达 | ✗ | 持续使用 | 体验 1 次 |
+| 重置雷达 | ✗ | 持续使用 | 每台 Mac 体验 1 次 |
 | 查看 Codex 重置卡 | ✓ | ✓ | ✓ |
 | 在 App 内使用重置卡 | ✓ | ✓ | ✗ |
 | 任务特效 | 旧版 3 种 | 全部 3 种 + 后续新增 | 量子噪点 |
@@ -60,13 +60,13 @@
 **Mac 正式版 1.0.4 更新亮点**
 
 - **提示音效（正式版免费）**：任务开始、完成、失败、等待回应和额度重置，都有各自的提示音；前往「设置 → 声音」可逐项试听、调节联动音量、关闭或换用 macOS 系统音效。
-- **可自定义键盘快捷键（正式版免费）**：按住 `⌃⌥` 轻按 `Tab` 切换任务并松开跳转，按 `⌃⌥U` 查看或切换用量；审批与问答时按 `1–9` 选选项或批准范围，并用 `⌘↩` 确认、`⌘⌫` 拒绝、`⌘O` 转交，在「设置 → 快捷键」即可自定义并实时试按。
+- **免费模式和 Pro 都能自定义快捷键**。按 `⌃⌥Tab` 切换任务，按 `⌃⌥U` 切换用量。试用或买断 Pro 后，还可跳回原对话，在岛内用 `1–9` 选择、`⌘↩` 确认、`⌘⌫` 拒绝、`⌘O` 转交。前往「设置 → 快捷键」可自定义并实时试按。
 - **重置雷达双阶段提醒**：发现重置消息时提醒一次，确认额度或重置卡到账后再提醒一次；修复了 Antigravity 额度已恢复却仍显示「等待账户刷新」的问题。
 - **更稳的审批队列、焦点与完成提醒**：灵动岛默认不打断当前输入，审批、问答或雷达结束后会补弹完成卡片并播放完成动画；同步换上灵动岛同款胶囊安装窗口。
 
 **重置雷达与缓存命中率**
 
-- [重置雷达](https://quotaview.app/zh-hans/reset-radar/) 在灵动岛显示 Codex、Claude Code 和 Antigravity 的重置公告。免费模式可完整跟踪一次重置，从收到公告到确认到账，不限时。
+- [重置雷达](https://quotaview.app/zh-hans/reset-radar/) 支持 Codex、Claude Code 和 Antigravity 中的 Gemini。除 Pro 试用外，免费模式下每台 Mac 还能跟踪一次额度重置或 Codex 重置卡发放，从预告到确认到账不限时。雷达不会自动使用重置卡。
 - 当 Agent 提供缓存明细时，任务卡会显示**缓存命中率**，可在设置中关闭。估算费用时，命中缓存的 Token 不再重复按普通输入计费。
 
 [官网版本对比](https://quotaview.app/zh-hans/compare/) · [桌面小组件](https://quotaview.app/zh-hans/#widgets) · [从源码构建](#build)

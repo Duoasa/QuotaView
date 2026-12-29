@@ -4,7 +4,7 @@
 
 <p align="center"><strong>A Dynamic Island for AI coding agents on Mac</strong><br>Track tasks and remaining quotas for Codex, Claude Code, Antigravity, and other agents at the top of your screen. Review requests in place and jump back to the right conversation. Built by Duoasa for macOS 14+. Available actions depend on the client and edition.</p>
 
-<p align="center"><a href="https://quotaview.app/"><strong>QuotaView Official Website</strong></a> · <a href="#highlights">Open-source features</a> · <strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_official">Official Mac app ↗</a></strong> · <a href="#supported-agents">Agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows</a></p>
+<p align="center"><a href="https://quotaview.app/"><strong>QuotaView Official Website</strong></a> · <a href="#highlights">Open-source features</a> · <strong><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_official#tour">Watch the Mac demo ↗</a></strong> · <a href="#supported-agents">Agents</a> · <a href="#installation">Install</a> · <a href="#windows">Windows</a></p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
@@ -18,12 +18,12 @@
   <br><sub><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_preview">Official Mac app · 1.0 screenshots</a> · Task list and Pro usage overview · <a href="#in-action">More screenshots</a></sub>
 </p>
 
-<p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a> · <a href="https://quotaview.app/download/macos/official">Download the official Mac app</a></strong> · <a href="#editions">Compare editions ↓</a></p>
+<p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.7">0.9.9 Build 7</a> · <strong><a href="https://quotaview.app/download/macos/official">Download the official Mac app</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.4-build.23">1.0.4 Build 23</a> · <a href="#editions">Compare editions ↓</a></p>
 
 <a name="editions"></a>
 <h2>Compare Mac editions</h2>
 
-This repository contains the open-source app. The [official Mac app 1.0.4 Build 23](https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.4-build.23) is closed source. Its 48-hour Pro trial starts on first launch, with no credit card required. Afterward, keep using Free Mode or buy Pro once.
+This repository contains the open-source Mac app. It stays free and receives bug fixes. The official Mac app is closed source and has its own update channel. Its 48-hour Pro trial starts on first launch, with no credit card required. Afterward, keep using Free Mode or buy Pro once.
 
 > 🎄 **[Holiday offer · Free Pro for everyone](https://quotaview.app/holiday/)**
 >
@@ -44,7 +44,7 @@ This repository contains the open-source app. The [official Mac app 1.0.4 Build 
 | Cross-agent usage overview | ✗ | ✓ | ✗ |
 | In-island approvals and replies | ✓ | ✓ | ✗ |
 | Jump to the original conversation | ✓ | ✓ | ✗ |
-| Reset Radar | ✗ | Ongoing | One event |
+| Reset Radar | ✗ | Ongoing | One event per Mac |
 | View Codex reset credits | ✓ | ✓ | ✓ |
 | Use reset credits in the app | ✓ | ✓ | ✗ |
 | Task effects | Legacy 3 | All 3 + future effects | Quantum Noise |
@@ -60,13 +60,13 @@ A perpetual license for one Mac normally costs US$19.90 and includes 365 days of
 **New in the official Mac app 1.0.4**
 
 - **Alert sounds (free in Official)**: Distinct cues for task start, completion, failure, pending input, and quota resets. Open **Settings → Sounds** to preview each cue, adjust linked per-event volume, mute it, or switch to macOS sounds.
-- **Customizable keyboard shortcuts (free in Official)**: Hold `⌃⌥` and tap `Tab` to switch tasks and release to jump back, or press `⌃⌥U` to check and cycle usage. Use `1–9` plus `⌘↩`, `⌘⌫`, and `⌘O` on approvals and questions, and customize or test keys live in **Settings → Keyboard Shortcuts**.
+- **Customizable keyboard shortcuts** work in Free Mode and Pro. Use `⌃⌥Tab` to switch tasks and `⌃⌥U` to cycle through usage. With Pro, you can also jump back to a conversation and handle approvals and questions with `1–9`, `⌘↩`, `⌘⌫`, and `⌘O`. Customize and test keys in **Settings → Keyboard Shortcuts**.
 - **Two-stage Reset Radar alerts**: Get an alert when a reset announcement is spotted and another when your quota or reset credit arrives, with Antigravity now clearing the pending message once quota is restored.
 - **Non-intrusive focus, completion catch-up & refreshed installer**: Island pop-ups leave your typing uninterrupted by default, completed cards wait cleanly until pending requests or radar alerts finish, and the installer now echoes the Island’s pill shape.
 
 **Reset Radar and cache hit rates**
 
-- [Reset Radar](https://quotaview.app/reset-radar/) brings reset announcements for Codex, Claude Code, and Antigravity to the Island. Free Mode lets you follow one event from announcement to confirmation, however long it takes.
+- [Reset Radar](https://quotaview.app/reset-radar/) tracks Codex, Claude Code, and Gemini in Antigravity. Even after the Pro trial, each Mac can track one quota reset or Codex reset credit in Free Mode, from announcement to confirmation. There's no time limit, and Radar never spends a credit for you.
 - Task cards show the **cache hit rate** when the agent reports cache usage. You can hide it in Settings. Cost estimates no longer count cache hits a second time as regular input.
 
 [Compare editions online](https://quotaview.app/compare/) · [Desktop widgets](https://quotaview.app/#widgets) · [Build from source](#build)
