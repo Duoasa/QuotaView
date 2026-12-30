@@ -18,7 +18,7 @@
   <br><sub><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_preview">Official Mac app · 1.0 screenshots</a> · Task list and Pro usage overview · <a href="#in-action">More screenshots</a></sub>
 </p>
 
-<p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.7">0.9.9 Build 7</a> · <strong><a href="https://quotaview.app/download/macos/official">Download the official Mac app</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.4-build.23">1.0.4 Build 23</a> · <a href="#editions">Compare editions ↓</a></p>
+<p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.7">0.9.9 Build 7</a> · <strong><a href="https://quotaview.app/download/macos/official">Download the official Mac app</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.5-build.9">1.0.5 Build 9</a> · <a href="#editions">Compare editions ↓</a></p>
 
 <a name="editions"></a>
 <h2>Compare Mac editions</h2>
@@ -31,7 +31,7 @@ This repository contains the open-source Mac app. It stays free and receives bug
 >
 > During the event, you automatically get **30% off licenses and update renewals** at checkout. A perpetual license costs **$13.9** for 1 Mac, **$20.9** for 2, or **$27.9** for 3. One more year of updates costs **$6.9**. Prices are in USD before tax.
 
-| Features & licensing | Open Source 0.9.9 Build 7 | Official 1.0.4 Pro | Official 1.0.4 Free Mode |
+| Features & licensing | Open Source 0.9.9 Build 7 | Official 1.0.5 Pro | Official 1.0.5 Free Mode |
 | --- | :---: | :---: | :---: |
 | Price | Free | One-time | Free |
 | Top-level task card limit | 4 | Full list · 3–6 at a time | 2 |
@@ -57,12 +57,12 @@ This repository contains the open-source Mac app. It stays free and receives bug
 
 A perpetual license for one Mac normally costs US$19.90 and includes 365 days of in-app updates. Renewing updates is optional. Approvals, conversation shortcuts, and quota data depend on the client.
 
-**New in the official Mac app 1.0.4**
+**New in the official Mac app 1.0.5**
 
-- **Alert sounds (free in Official)**: Distinct cues for task start, completion, failure, pending input, and quota resets. Open **Settings → Sounds** to preview each cue, adjust linked per-event volume, mute it, or switch to macOS sounds.
-- **Customizable keyboard shortcuts** work in Free Mode and Pro. Use `⌃⌥Tab` to switch tasks and `⌃⌥U` to cycle through usage. With Pro, you can also jump back to a conversation and handle approvals and questions with `1–9`, `⌘↩`, `⌘⌫`, and `⌘O`. Customize and test keys in **Settings → Keyboard Shortcuts**.
-- **Two-stage Reset Radar alerts**: Get an alert when a reset announcement is spotted and another when your quota or reset credit arrives, with Antigravity now clearing the pending message once quota is restored.
-- **Non-intrusive focus, completion catch-up & refreshed installer**: Island pop-ups leave your typing uninterrupted by default, completed cards wait cleanly until pending requests or radar alerts finish, and the installer now echoes the Island’s pill shape.
+- **WorkBuddy and WorkBuddy AI** have separate integrations. Follow a conversation across model switches, preview replies and see tool activity.
+- **WorkBuddy credits** appear on task cards and in usage history. Optionally sign in to refresh your balance in the background. Cross-agent totals still use tokens.
+- **Reset Radar** displays scheduled resets in your Mac’s time zone and distinguishes Gemini’s five-hour and weekly limits.
+- **The Island** opens when you hover over the center or either side of the MacBook notch. Usage chart segments keep their positions when you change the date range.
 
 **Reset Radar and cache hit rates**
 
