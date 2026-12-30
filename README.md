@@ -35,7 +35,8 @@ This repository contains the open-source Mac app. It stays free and receives bug
 | --- | :---: | :---: | :---: |
 | Price | Free | One-time | Free |
 | Top-level task card limit | 4 | Full list · 3–6 at a time | 2 |
-| Supported agents | 17 | 17 | 17 |
+| Agent integrations | 17 | 18 | 18 |
+| WorkBuddy | International only | China and international | China and international |
 | Task details | ✓ | ✓ | ✓ |
 | Per-agent usage, costs and heatmaps | ✓ | ✓ | ✓ |
 | Cache hit rate on task cards | ✗ | ✓ | ✓ |
@@ -55,12 +56,13 @@ This repository contains the open-source Mac app. It stays free and receives bug
 | In-app update channel | Open Source | Official | Official |
 | macOS | [Download](https://quotaview.app/download/macos) | [Buy Pro](https://quotaview.app/pricing?utm_source=github&utm_medium=readme&utm_campaign=macos&utm_content=en_plans) | [Download](https://quotaview.app/download/macos/official) |
 
-A perpetual license for one Mac normally costs US$19.90 and includes 365 days of in-app updates. Renewing updates is optional. Approvals, conversation shortcuts, and quota data depend on the client.
+A perpetual license for one Mac normally costs US$19.90 and includes 365 days of in-app updates. Renewing updates is optional. See [current prices for all three tiers](https://quotaview.app/pricing). Support for approvals, conversation shortcuts, quotas and credits varies by client.
 
-**New in the official Mac app 1.0.5**
+**What’s new in QuotaView for Mac 1.0.5 Build 9 (official)**
 
-- **WorkBuddy and WorkBuddy AI** have separate integrations. Follow a conversation across model switches, preview replies and see tool activity.
-- **WorkBuddy credits** appear on task cards and in usage history. Optionally sign in to refresh your balance in the background. Cross-agent totals still use tokens.
+- **WorkBuddy (China) and WorkBuddy AI (international)** have separate switches. Follow the same conversation across model changes, preview replies and see tool activity. Handle approvals and questions in the original conversation.
+- **Task cards and usage history show WorkBuddy credits.** Cross-agent totals still use tokens. Tracking tasks and local usage requires no extra sign-in.
+- **Automatic balance updates are optional.** In Settings → Agent integration, select the edition and sign in with the same personal account you use in the desktop app. QuotaView then refreshes your balance in the background. Accessibility is a fallback for reading the balance.
 - **Reset Radar** displays scheduled resets in your Mac’s time zone and distinguishes Gemini’s five-hour and weekly limits.
 - **The Island** opens when you hover over the center or either side of the MacBook notch. Usage chart segments keep their positions when you change the date range.
 
@@ -69,7 +71,7 @@ A perpetual license for one Mac normally costs US$19.90 and includes 365 days of
 - [Reset Radar](https://quotaview.app/reset-radar/) tracks Codex, Claude Code, and Gemini in Antigravity. Even after the Pro trial, each Mac can track one quota reset or Codex reset credit in Free Mode, from announcement to confirmation. There's no time limit, and Radar never spends a credit for you.
 - Task cards show the **cache hit rate** when the agent reports cache usage. You can hide it in Settings. Cost estimates no longer count cache hits a second time as regular input.
 
-[Compare editions online](https://quotaview.app/compare/) · [Desktop widgets](https://quotaview.app/#widgets) · [Build from source](#build)
+[Compare editions online](https://quotaview.app/compare/) · [Official integration guide](https://quotaview.app/guide/) · [Desktop widgets](https://quotaview.app/#widgets) · [Build from source](#build)
 
 <p><sub>QuotaView is a Mac app by Duoasa. It is unrelated to the Google Cloud Service Usage API enum of the same name.</sub></p>
 
@@ -146,7 +148,7 @@ A perpetual license for one Mac normally costs US$19.90 and includes 365 days of
 <a name="supported-agents"></a>
 <h2>Supported agents</h2>
 
-<p>Choose which agents to enable in Settings → Agent integration. Devin Desktop and Devin CLI have separate switches.</p>
+<p>Choose from 17 integrations in Settings → Agent integration in the open-source app. Devin Desktop and Devin CLI have separate switches. The entry labeled WorkBuddy connects to WorkBuddy AI, the international edition.</p>
 
 <table class="agents">
 <tr>
@@ -168,7 +170,7 @@ A perpetual license for one Mac normally costs US$19.90 and includes 365 days of
 <td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/T3CodeApplicationIcon.imageset/T3Code.png" alt="" width="38"><br><strong>T3 Code</strong></td>
 </tr>
 <tr>
-<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/WorkBuddyProviderMark.imageset/WorkBuddyProviderMark.svg" alt="" width="38"><br><strong>WorkBuddy</strong></td>
+<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/WorkBuddyProviderMark.imageset/WorkBuddyProviderMark.svg" alt="" width="38"><br><strong>WorkBuddy AI</strong></td>
 <td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/ZCodeProviderMark.imageset/ZCode.png" alt="" width="38"><br><strong>ZCode</strong></td>
 <td align="center" width="25%" valign="top"><img src="docs/media/readme/agents/pi.svg" alt="" width="38"><br><strong>Pi</strong></td>
 <td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/QoderProviderIcon.imageset/Qoder.png" alt="" width="38"><br><strong>Qoder</strong></td>
@@ -197,7 +199,7 @@ A perpetual license for one Mac normally costs US$19.90 and includes 365 days of
 <tr><td>Devin CLI</td><td>Local CLI tasks</td><td>Supported commands in the Island</td><td>Organization quota shared with Desktop</td></tr>
 <tr><td>Orca</td><td>Workspace conversations and terminal tasks</td><td>Use the original client</td><td>Usage belongs to the agent running the task</td></tr>
 <tr><td>T3 Code</td><td>Local sessions and pending requests</td><td>Use the original client</td><td>Model and local token history</td></tr>
-<tr><td>WorkBuddy</td><td>Sessions, running tasks, and pending requests</td><td>Use WorkBuddy</td><td>Model and local token history</td></tr>
+<tr><td>WorkBuddy AI (international)</td><td>Sessions, running tasks, and pending requests</td><td>Use WorkBuddy AI</td><td>Model and local token history</td></tr>
 <tr><td>ZCode</td><td>Tasks, tools, and interruptions</td><td>Confirm in ZCode</td><td>Model and local token history</td></tr>
 <tr><td>Pi</td><td>Tasks, tools, and context compaction</td><td>Use Pi</td><td>Model and local token history</td></tr>
 <tr><td>Qoder</td><td>Tasks, tools, and subtasks</td><td>Confirm in Qoder</td><td>Model and token counts from the client</td></tr>

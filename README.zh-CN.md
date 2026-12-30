@@ -35,7 +35,8 @@
 | --- | :---: | :---: | :---: |
 | 价格 | 免费 | 一次买断 | 免费 |
 | 顶层任务卡上限 | 4 | 完整任务列表 · 同时显示 3–6 个 | 2 |
-| 接入 Agent 数量 | 17 | 17 | 17 |
+| Agent 接入项 | 17 | 18 | 18 |
+| WorkBuddy | 仅国际版 | 国内版和国际版 | 国内版和国际版 |
 | 任务详情 | ✓ | ✓ | ✓ |
 | 单 Agent 用量、成本与热图 | ✓ | ✓ | ✓ |
 | 任务卡缓存命中率 | ✗ | ✓ | ✓ |
@@ -55,12 +56,13 @@
 | 应用内更新渠道 | 开源版 | 正式版 | 正式版 |
 | macOS | [下载](https://quotaview.app/download/macos) | [购买 Pro](https://quotaview.app/zh-hans/pricing?utm_source=github&utm_medium=readme&utm_campaign=macos&utm_content=zh_plans) | [下载](https://quotaview.app/download/macos/official) |
 
-单台 Mac 买断原价 US$19.90，含 365 天 App 内更新。到期后可按需续购更新，Pro 授权永久有效。审批、跳转和额度查询取决于客户端。
+单台 Mac 买断原价 US$19.90，含 365 天 App 内更新。更新到期后可按需续购，Pro 授权永久有效。各档位当前价格见[定价页](https://quotaview.app/zh-hans/pricing)。审批、跳转、额度和积分支持因客户端而异。
 
-**Mac 正式版 1.0.5 更新亮点**
+**Mac 正式版 1.0.5 Build 9 更新亮点**
 
-- **WorkBuddy 国内版和 WorkBuddy AI 国际版分别接入**。切换模型后可继续跟踪同一会话，查看回复摘要和工具执行状态。
-- **任务卡片和用量历史显示 WorkBuddy 积分消耗**。可选登录后，积分余额会在后台刷新。跨 Agent 总览仍使用 Token 统计。
+- **WorkBuddy（国内版）和 WorkBuddy AI（国际版）可分别启用**。切换模型后可继续跟踪同一会话，查看回复摘要和工具执行进度。需要审批或回答问题时，请回到对应应用中的原对话。
+- **任务卡片和用量历史显示 WorkBuddy 消耗的积分**，跨 Agent 总览仍按 Token 汇总。查看任务与本机用量无需额外登录。
+- **积分余额可在后台自动刷新**。在「设置 → Agent 接入」中选择对应版本，使用与客户端相同的个人账号登录即可。登录为可选项。无法自动刷新时，可通过辅助功能读取余额。
 - **重置雷达**按 Mac 本地时区显示预告时间，并区分 Gemini 的 5 小时额度和周额度。
 - **灵动岛**支持从 MacBook 刘海中央或两侧悬停展开。切换统计周期时，占比色块保持原有顺序。
 
@@ -69,7 +71,7 @@
 - [重置雷达](https://quotaview.app/zh-hans/reset-radar/) 支持 Codex、Claude Code 和 Antigravity 中的 Gemini。除 Pro 试用外，免费模式下每台 Mac 还能跟踪一次额度重置或 Codex 重置卡发放，从预告到确认到账不限时。雷达不会自动使用重置卡。
 - 当 Agent 提供缓存明细时，任务卡会显示**缓存命中率**，可在设置中关闭。估算费用时，命中缓存的 Token 不再重复按普通输入计费。
 
-[官网版本对比](https://quotaview.app/zh-hans/compare/) · [桌面小组件](https://quotaview.app/zh-hans/#widgets) · [从源码构建](#build)
+[官网版本对比](https://quotaview.app/zh-hans/compare/) · [正式版接入指南](https://quotaview.app/zh-hans/guide/) · [桌面小组件](https://quotaview.app/zh-hans/#widgets) · [从源码构建](#build)
 
 <p><sub>QuotaView 是 Duoasa 开发的 Mac 应用，与 Google Cloud Service Usage API 中的同名枚举无关。</sub></p>
 
@@ -146,7 +148,7 @@
 <a name="supported-agents"></a>
 <h2>支持的 Agent</h2>
 
-<p>在「设置 → Agent 接入」中选择需要启用的 Agent。Devin Desktop 和 Devin CLI 可分别开关。</p>
+<p>开源版支持下列 17 个接入项，可在「设置 → Agent 接入」中按需启用。Devin Desktop 和 Devin CLI 可分别开关。列表中的 WorkBuddy 对应国际版 WorkBuddy AI。</p>
 
 <table class="agents">
 <tr>
@@ -168,7 +170,7 @@
 <td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/T3CodeApplicationIcon.imageset/T3Code.png" alt="" width="38"><br><strong>T3 Code</strong></td>
 </tr>
 <tr>
-<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/WorkBuddyProviderMark.imageset/WorkBuddyProviderMark.svg" alt="" width="38"><br><strong>WorkBuddy</strong></td>
+<td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/WorkBuddyProviderMark.imageset/WorkBuddyProviderMark.svg" alt="" width="38"><br><strong>WorkBuddy AI</strong></td>
 <td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/ZCodeProviderMark.imageset/ZCode.png" alt="" width="38"><br><strong>ZCode</strong></td>
 <td align="center" width="25%" valign="top"><img src="docs/media/readme/agents/pi.svg" alt="" width="38"><br><strong>Pi</strong></td>
 <td align="center" width="25%" valign="top"><img src="Sources/QuotaView/Resources/ProviderIcons.xcassets/QoderProviderIcon.imageset/Qoder.png" alt="" width="38"><br><strong>Qoder</strong></td>
@@ -197,7 +199,7 @@
 <tr><td>Devin CLI</td><td>本机命令行任务</td><td>兼容命令可在岛内审批</td><td>与桌面端共用组织额度</td></tr>
 <tr><td>Orca</td><td>工作区对话和终端任务</td><td>在原客户端处理</td><td>用量归属执行任务的 Agent</td></tr>
 <tr><td>T3 Code</td><td>本机会话和等待状态</td><td>在原客户端处理</td><td>模型与本机 Token 历史</td></tr>
-<tr><td>WorkBuddy</td><td>会话、运行和等待状态</td><td>在 WorkBuddy 中处理</td><td>模型与本机 Token 历史</td></tr>
+<tr><td>WorkBuddy AI（国际版）</td><td>会话、运行和等待状态</td><td>在 WorkBuddy AI 中处理</td><td>模型与本机 Token 历史</td></tr>
 <tr><td>ZCode</td><td>任务、工具和中断状态</td><td>在 ZCode 中确认</td><td>模型与本机 Token 历史</td></tr>
 <tr><td>Pi</td><td>任务、工具和上下文压缩</td><td>在 Pi 中处理</td><td>模型与本机 Token 历史</td></tr>
 <tr><td>Qoder</td><td>任务、工具和子任务</td><td>在 Qoder 中确认</td><td>客户端记录的模型与 Token</td></tr>
