@@ -18,7 +18,7 @@
   <br><sub><a href="https://quotaview.app/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=en_preview">Official Mac app · 1.0 screenshots</a> · Task list and Pro usage overview · <a href="#in-action">More screenshots</a></sub>
 </p>
 
-<p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.7">0.9.9 Build 7</a> · <strong><a href="https://quotaview.app/download/macos/official">Download the official Mac app</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.5-build.9">1.0.5 Build 9</a> · <a href="#editions">Compare editions ↓</a></p>
+<p align="center"><strong><a href="https://quotaview.app/download/macos">Download the open-source app</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.7">0.9.9 Build 7</a> · <strong><a href="https://quotaview.app/download/macos/official">Download the official Mac app</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.6-build.11">1.0.6 Build 11</a> · <a href="#editions">Compare editions ↓</a></p>
 
 <a name="editions"></a>
 <h2>Compare Mac editions</h2>
@@ -31,7 +31,7 @@ This repository contains the open-source Mac app. It stays free and receives bug
 >
 > During the event, you automatically get **30% off licenses and update renewals** at checkout. A perpetual license costs **$13.9** for 1 Mac, **$20.9** for 2, or **$27.9** for 3. One more year of updates costs **$6.9**. Prices are in USD before tax.
 
-| Features & licensing | Open Source 0.9.9 Build 7 | Official 1.0.5 Pro | Official 1.0.5 Free Mode |
+| Features & licensing | Open Source 0.9.9 Build 7 | Official 1.0.6 Pro | Official 1.0.6 Free Mode |
 | --- | :---: | :---: | :---: |
 | Price | Free | One-time | Free |
 | Top-level task card limit | 4 | Full list · 3–6 at a time | 2 |
@@ -58,13 +58,11 @@ This repository contains the open-source Mac app. It stays free and receives bug
 
 A perpetual license for one Mac normally costs US$19.90 and includes 365 days of in-app updates. Renewing updates is optional. See [current prices for all three tiers](https://quotaview.app/pricing). Support for approvals, conversation shortcuts, quotas and credits varies by client.
 
-**What’s new in QuotaView for Mac 1.0.5 Build 9 (official)**
+**What’s new in QuotaView for Mac 1.0.6 Build 11 (official)**
 
-- **WorkBuddy (China) and WorkBuddy AI (international)** have separate switches. Follow the same conversation across model changes, preview replies and see tool activity. Handle approvals and questions in the original conversation.
-- **Task cards and usage history show WorkBuddy credits.** Cross-agent totals still use tokens. Tracking tasks and local usage requires no extra sign-in.
-- **Automatic balance updates are optional.** In Settings → Agent integration, select the edition and sign in with the same personal account you use in the desktop app. QuotaView then refreshes your balance in the background. Accessibility is a fallback for reading the balance.
-- **Reset Radar** displays scheduled resets in your Mac’s time zone and distinguishes Gemini’s five-hour and weekly limits.
-- **The Island** opens when you hover over the center or either side of the MacBook notch. Usage chart segments keep their positions when you change the date range.
+- **MacBook Pro with PROLED XDR Display.** This is our first release with extensive optimizations for Dynamic Island on Mac. Enable Accessibility to let the task capsule make room for music, timers and other Live Activities. The usage capsule stays separate below. We’ll keep improving this experience in future releases.
+- Fixed a bug where the collapsed Island could block clicks in other apps and in the update window.
+- Improved the menus in Settings.
 
 **Reset Radar and cache hit rates**
 

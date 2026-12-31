@@ -18,7 +18,7 @@
   <br><sub><a href="https://quotaview.app/zh-hans/?utm_source=github&amp;utm_medium=readme&amp;utm_campaign=macos&amp;utm_content=zh_preview">Mac 正式版 · 1.0 截图</a> · 任务列表与 Pro 跨 Agent 用量总览 · <a href="#in-action">更多截图</a></sub>
 </p>
 
-<p align="center"><strong><a href="https://quotaview.app/download/macos">下载开源版</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.7">0.9.9 Build 7</a>　·　<strong><a href="https://quotaview.app/download/macos/official">下载 Mac 正式版</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.5-build.9">1.0.5 Build 9</a>　·　<a href="#editions">版本对比 ↓</a></p>
+<p align="center"><strong><a href="https://quotaview.app/download/macos">下载开源版</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/v0.9.9-build.7">0.9.9 Build 7</a>　·　<strong><a href="https://quotaview.app/download/macos/official">下载 Mac 正式版</a></strong> <a href="https://github.com/Duoasa/QuotaView/releases/tag/macos-official-v1.0.6-build.11">1.0.6 Build 11</a>　·　<a href="#editions">版本对比 ↓</a></p>
 
 <a name="editions"></a>
 <h2>Mac 版本对比</h2>
@@ -31,7 +31,7 @@
 >
 > 活动期间，**买断和续购均享 7 折**，结账时自动减免。买断 1 台 Mac **$13.9**、2 台 **$20.9**、3 台 **$27.9**，续购一年更新 **$6.9**（美元，税前）。
 
-| 功能与授权 | 开源版 0.9.9 Build 7 | 正式版 1.0.5 Pro | 正式版 1.0.5 免费模式 |
+| 功能与授权 | 开源版 0.9.9 Build 7 | 正式版 1.0.6 Pro | 正式版 1.0.6 免费模式 |
 | --- | :---: | :---: | :---: |
 | 价格 | 免费 | 一次买断 | 免费 |
 | 顶层任务卡上限 | 4 | 完整任务列表 · 同时显示 3–6 个 | 2 |
@@ -58,13 +58,11 @@
 
 单台 Mac 买断原价 US$19.90，含 365 天 App 内更新。更新到期后可按需续购，Pro 授权永久有效。各档位当前价格见[定价页](https://quotaview.app/zh-hans/pricing)。审批、跳转、额度和积分支持因客户端而异。
 
-**Mac 正式版 1.0.5 Build 9 更新亮点**
+**Mac 正式版 1.0.6 Build 11 更新亮点**
 
-- **WorkBuddy（国内版）和 WorkBuddy AI（国际版）可分别启用**。切换模型后可继续跟踪同一会话，查看回复摘要和工具执行进度。需要审批或回答问题时，请回到对应应用中的原对话。
-- **任务卡片和用量历史显示 WorkBuddy 消耗的积分**，跨 Agent 总览仍按 Token 汇总。查看任务与本机用量无需额外登录。
-- **积分余额可在后台自动刷新**。在「设置 → Agent 接入」中选择对应版本，使用与客户端相同的个人账号登录即可。登录为可选项。无法自动刷新时，可通过辅助功能读取余额。
-- **重置雷达**按 Mac 本地时区显示预告时间，并区分 Gemini 的 5 小时额度和周额度。
-- **灵动岛**支持从 MacBook 刘海中央或两侧悬停展开。切换统计周期时，占比色块保持原有顺序。
+- **MacBook Pro (PROLED XDR 显示屏)**。这是 QuotaView 首个针对系统灵动岛的深度优化版本。开启「辅助功能」后，任务胶囊会为音乐、计时器等实时活动留出空间，用量胶囊独立显示在下方。我们会在后续版本中持续优化灵动岛体验。
+- 修复了灵动岛收起后仍可能拦截屏幕中央点击，导致其他应用或更新弹窗无法操作的问题。
+- 优化了设置菜单。
 
 **重置雷达与缓存命中率**
 
